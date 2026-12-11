@@ -3,21 +3,34 @@ import type {
   ApiErrorResponse,
   ApiSuccessResponse,
   AuthSessionData,
+  BusinessProfileData,
   ContactInquiryInput,
   ContactInquiryReceipt,
   CreateOrganizationRequest,
+  CreatePropertyInput,
   ForgotPasswordRequest,
   HealthStatusData,
   LoginRequest,
+  OnboardingProgressData,
+  OnboardingStatePayload,
   OrganizationMemberItem,
+  OrganizationPreferencesData,
   OrganizationSummary,
   PermissionSummary,
+  PropertyData,
+  PropertySettingsData,
+  PropertyStatus,
   ReadinessStatusData,
   RegisterRequest,
   ResetPasswordRequest,
   RoleSummary,
   UpdateMemberRoleRequest,
+  UpdateOnboardingProgressInput,
   UpdateOrganizationRequest,
+  UpdatePropertyInput,
+  UpsertBusinessProfileInput,
+  UpsertOrganizationPreferencesInput,
+  UpsertPropertySettingsInput,
   VerifyEmailRequest,
   VersionInfoData,
 } from '@roomorah/shared-types';
@@ -130,7 +143,8 @@ export class RoomorahApiClient {
       }
     }
 
-    if (init.body && !headers['Content-Type']) {
+    const isFormData = typeof FormData !== 'undefined' && init.body instanceof FormData;
+    if (init.body && !isFormData && !headers['Content-Type']) {
       headers['Content-Type'] = 'application/json';
     }
 
@@ -354,6 +368,149 @@ export class RoomorahApiClient {
     return this.request(`/api/v1/organizations/${organizationId}/members/${membershipId}/role`, {
       method: 'PATCH',
       body: JSON.stringify(input),
+    });
+  }
+
+  // Phase 3: Business Profile & Logo
+  getBusinessProfile(): Promise<
+    ApiSuccessResponse<{ businessProfile: BusinessProfileData | null }>
+  > {
+    return this.request('/api/v1/business-profile');
+  }
+
+  createBusinessProfile(
+    input: UpsertBusinessProfileInput,
+  ): Promise<ApiSuccessResponse<{ businessProfile: BusinessProfileData }>> {
+    return this.request('/api/v1/business-profile', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  updateBusinessProfile(
+    input: Partial<UpsertBusinessProfileInput>,
+  ): Promise<ApiSuccessResponse<{ businessProfile: BusinessProfileData }>> {
+    return this.request('/api/v1/business-profile', {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  }
+
+  uploadBusinessLogo(
+    formData: FormData,
+  ): Promise<ApiSuccessResponse<{ businessProfile: BusinessProfileData }>> {
+    return this.request('/api/v1/business-profile/logo', {
+      method: 'POST',
+      body: formData,
+    });
+  }
+
+  deleteBusinessLogo(): Promise<ApiSuccessResponse<{ businessProfile: BusinessProfileData }>> {
+    return this.request('/api/v1/business-profile/logo', {
+      method: 'DELETE',
+    });
+  }
+
+  getBusinessLogoUrl(cacheBust?: string | number): string {
+    const suffix = cacheBust ? `?v=${encodeURIComponent(String(cacheBust))}` : '';
+    return `${this.baseUrl}/api/v1/business-profile/logo${suffix}`;
+  }
+
+  // Phase 3: Properties & Operational Settings
+  listProperties(params?: {
+    search?: string;
+    status?: PropertyStatus | '';
+  }): Promise<ApiSuccessResponse<{ properties: readonly PropertyData[] }>> {
+    const query = new URLSearchParams();
+    if (params?.search?.trim()) query.set('search', params.search.trim());
+    if (params?.status) query.set('status', params.status);
+    const qs = query.toString();
+    return this.request(`/api/v1/properties${qs ? `?${qs}` : ''}`);
+  }
+
+  createProperty(
+    input: CreatePropertyInput,
+  ): Promise<ApiSuccessResponse<{ property: PropertyData }>> {
+    return this.request('/api/v1/properties', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  getProperty(propertyId: string): Promise<ApiSuccessResponse<{ property: PropertyData }>> {
+    return this.request(`/api/v1/properties/${propertyId}`);
+  }
+
+  updateProperty(
+    propertyId: string,
+    input: UpdatePropertyInput,
+  ): Promise<ApiSuccessResponse<{ property: PropertyData }>> {
+    return this.request(`/api/v1/properties/${propertyId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  }
+
+  updatePropertyStatus(
+    propertyId: string,
+    status: PropertyStatus,
+  ): Promise<ApiSuccessResponse<{ property: PropertyData }>> {
+    return this.request(`/api/v1/properties/${propertyId}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+  }
+
+  getPropertySettings(
+    propertyId: string,
+  ): Promise<ApiSuccessResponse<{ settings: PropertySettingsData }>> {
+    return this.request(`/api/v1/properties/${propertyId}/settings`);
+  }
+
+  upsertPropertySettings(
+    propertyId: string,
+    input: UpsertPropertySettingsInput,
+  ): Promise<ApiSuccessResponse<{ settings: PropertySettingsData }>> {
+    return this.request(`/api/v1/properties/${propertyId}/settings`, {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
+  }
+
+  // Phase 3: Organization Financial & Billing Defaults
+  getOrganizationPreferences(): Promise<
+    ApiSuccessResponse<{ preferences: OrganizationPreferencesData | null }>
+  > {
+    return this.request('/api/v1/organization-preferences');
+  }
+
+  upsertOrganizationPreferences(
+    input: UpsertOrganizationPreferencesInput,
+  ): Promise<ApiSuccessResponse<{ preferences: OrganizationPreferencesData }>> {
+    return this.request('/api/v1/organization-preferences', {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
+  }
+
+  // Phase 3: Onboarding Wizard
+  getOnboarding(): Promise<ApiSuccessResponse<OnboardingStatePayload>> {
+    return this.request('/api/v1/onboarding');
+  }
+
+  updateOnboardingProgress(
+    input: UpdateOnboardingProgressInput,
+  ): Promise<ApiSuccessResponse<{ progress: OnboardingProgressData }>> {
+    return this.request('/api/v1/onboarding/progress', {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
+  }
+
+  completeOnboarding(): Promise<ApiSuccessResponse<{ progress: OnboardingProgressData }>> {
+    return this.request('/api/v1/onboarding/complete', {
+      method: 'POST',
+      body: JSON.stringify({}),
     });
   }
 }

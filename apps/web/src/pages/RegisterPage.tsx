@@ -36,12 +36,13 @@ export function RegisterPage() {
   const onSubmit = async (values: RegisterSchemaOutput) => {
     setSubmitError(null);
     try {
-      await registerAccount(values);
+      const session = await registerAccount(values);
       pushToast({
         type: 'success',
         title: t('auth.register.title'),
       });
-      navigate(localizedPath('/app'), { replace: true });
+      const canOnboard = session.activeWorkspace?.permissions.includes('onboarding.manage');
+      navigate(localizedPath(canOnboard ? '/app/onboarding' : '/app'), { replace: true });
     } catch (error) {
       if (error instanceof ApiClientError) {
         setSubmitError(error.message);

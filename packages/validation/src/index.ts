@@ -124,3 +124,193 @@ export const uuidParamSchema = z.string().uuid();
 
 export const localeSchema = z.enum(['en', 'ta', 'hi']);
 export const themeModeSchema = z.enum(['light', 'dark']);
+
+// =============================================================================
+// Phase 3: Business Profile, Properties, Settings, Preferences & Onboarding
+// =============================================================================
+
+export const businessPropertyTypeSchema = z.enum([
+  'pg_accommodation',
+  'hostel',
+  'coliving',
+  'rental_property',
+  'service_apartment',
+]);
+
+export const accommodationGenderTypeSchema = z.enum(['male', 'female', 'co_ed', 'not_specified']);
+
+export const propertyStatusSchema = z.enum(['active', 'inactive', 'under_maintenance']);
+
+export const foodAvailabilitySchema = z.enum(['available', 'not_available', 'optional']);
+
+export const lateFeeTypeSchema = z.enum(['fixed', 'percentage', 'none']);
+
+const optionalTrimmedString = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullish()
+    .transform((val) => (val === '' || val === undefined ? null : val));
+
+const optionalPhoneString = z
+  .string()
+  .trim()
+  .nullish()
+  .transform((val) => (val === '' || val === undefined ? null : val))
+  .refine((val) => !val || indianPhoneRegex.test(val), 'validation.phoneInvalid');
+
+const optionalWebsiteString = z
+  .string()
+  .trim()
+  .max(255)
+  .nullish()
+  .transform((val) => (val === '' || val === undefined ? null : val))
+  .refine((val) => {
+    if (!val) return true;
+    try {
+      const parsed = new URL(val);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch {
+      return false;
+    }
+  }, 'validation.websiteInvalid');
+
+const optionalEmailString = z
+  .string()
+  .trim()
+  .max(255)
+  .nullish()
+  .transform((val) => (val === '' || val === undefined ? null : val))
+  .refine((val) => !val || z.string().email().safeParse(val).success, 'validation.emailInvalid');
+
+const monetaryDecimalRegex = /^\d{1,10}(\.\d{1,2})?$/;
+
+export const businessProfileSchema = z.object({
+  businessName: z
+    .string()
+    .trim()
+    .min(2, 'validation.organizationNameMin')
+    .max(160, 'validation.organizationNameMax'),
+  displayName: z
+    .string()
+    .trim()
+    .min(2, 'validation.displayNameMin')
+    .max(160, 'validation.organizationNameMax'),
+  businessType: businessPropertyTypeSchema.default('pg_accommodation'),
+  primaryContactName: z.string().trim().min(2, 'validation.fullNameMin').max(120),
+  contactEmail: z.string().trim().email('validation.emailInvalid').max(255),
+  contactPhone: z.string().trim().regex(indianPhoneRegex, 'validation.phoneInvalid'),
+  alternatePhone: optionalPhoneString,
+  website: optionalWebsiteString,
+  addressLine1: z.string().trim().min(3, 'validation.addressMin').max(255),
+  addressLine2: optionalTrimmedString(255),
+  city: z.string().trim().min(2, 'validation.cityMin').max(100),
+  district: z.string().trim().min(2, 'validation.districtMin').max(100),
+  state: z.string().trim().min(2, 'validation.stateMin').max(100),
+  postalCode: z.string().trim().min(4, 'validation.postalCodeInvalid').max(20),
+  country: z.string().trim().min(2).max(80).default('India'),
+  description: optionalTrimmedString(2000),
+});
+
+export type BusinessProfileSchemaOutput = z.output<typeof businessProfileSchema>;
+
+export const updateBusinessProfileSchema = businessProfileSchema
+  .partial()
+  .refine((data) => Object.values(data).some((v) => v !== undefined), {
+    message: 'validation.atLeastOneField',
+  });
+
+export const propertySchema = z.object({
+  propertyName: z.string().trim().min(2, 'validation.propertyNameMin').max(160),
+  propertyCode: z
+    .string()
+    .trim()
+    .min(2, 'validation.propertyCodeMin')
+    .max(40)
+    .regex(/^[A-Za-z0-9_-]+$/, 'validation.propertyCodeFormat')
+    .transform((v) => v.toUpperCase()),
+  propertyType: businessPropertyTypeSchema.default('pg_accommodation'),
+  description: optionalTrimmedString(2000),
+  contactPerson: z.string().trim().min(2, 'validation.fullNameMin').max(120),
+  contactPhone: z.string().trim().regex(indianPhoneRegex, 'validation.phoneInvalid'),
+  email: optionalEmailString,
+  addressLine1: z.string().trim().min(3, 'validation.addressMin').max(255),
+  addressLine2: optionalTrimmedString(255),
+  city: z.string().trim().min(2, 'validation.cityMin').max(100),
+  district: z.string().trim().min(2, 'validation.districtMin').max(100),
+  state: z.string().trim().min(2, 'validation.stateMin').max(100),
+  postalCode: z.string().trim().min(4, 'validation.postalCodeInvalid').max(20),
+  country: z.string().trim().min(2).max(80).default('India'),
+  accommodationType: accommodationGenderTypeSchema.default('not_specified'),
+});
+
+export type PropertySchemaOutput = z.output<typeof propertySchema>;
+
+export const updatePropertySchema = propertySchema
+  .partial()
+  .refine((data) => Object.values(data).some((v) => v !== undefined), {
+    message: 'validation.atLeastOneField',
+  });
+
+export const updatePropertyStatusSchema = z.object({
+  status: propertyStatusSchema,
+});
+
+export const propertySettingsSchema = z.object({
+  checkInPolicy: z.string().trim().min(2, 'validation.policyMin').max(120),
+  checkOutPolicy: z.string().trim().min(2, 'validation.policyMin').max(120),
+  receptionPhone: optionalPhoneString,
+  emergencyContact: optionalTrimmedString(120),
+  visitorPolicy: optionalTrimmedString(1000),
+  foodAvailable: foodAvailabilitySchema.default('optional'),
+  wifiAvailable: z.boolean().default(true),
+  laundryAvailable: z.boolean().default(false),
+  parkingAvailable: z.boolean().default(false),
+  houseRules: optionalTrimmedString(2000),
+});
+
+export type PropertySettingsSchemaOutput = z.output<typeof propertySettingsSchema>;
+
+export const organizationPreferencesSchema = z
+  .object({
+    defaultCurrency: z.literal('INR').default('INR'),
+    billingFrequency: z.literal('monthly').default('monthly'),
+    rentDueDay: z.coerce
+      .number()
+      .int()
+      .min(1, 'validation.dueDayRange')
+      .max(28, 'validation.dueDayRange'),
+    gracePeriodDays: z.coerce
+      .number()
+      .int()
+      .min(0, 'validation.gracePeriodRange')
+      .max(30, 'validation.gracePeriodRange'),
+    lateFeeType: lateFeeTypeSchema.default('none'),
+    lateFeeValue: z.string().trim().regex(monetaryDecimalRegex, 'validation.monetaryInvalid'),
+    defaultSecurityDeposit: z
+      .string()
+      .trim()
+      .regex(monetaryDecimalRegex, 'validation.monetaryInvalid'),
+    paymentRemindersEnabled: z.boolean().default(true),
+    receiptDisplayName: z.string().trim().min(2, 'validation.displayNameMin').max(160),
+  })
+  .superRefine((data, ctx) => {
+    if (data.lateFeeType === 'percentage' && Number(data.lateFeeValue) > 100) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['lateFeeValue'],
+        message: 'validation.percentageMax100',
+      });
+    }
+  });
+
+export type OrganizationPreferencesSchemaOutput = z.output<typeof organizationPreferencesSchema>;
+
+export const onboardingProgressSchema = z.object({
+  currentStep: z.coerce.number().int().min(1).max(6),
+  completedSteps: z.array(z.number().int().min(1).max(6)).max(6),
+});
+
+export const MAX_LOGO_SIZE_BYTES = 2 * 1024 * 1024;
+export const ALLOWED_LOGO_MIME_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;

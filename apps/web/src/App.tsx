@@ -24,8 +24,15 @@ import { TermsPage } from './pages/TermsPage';
 import { UnauthorizedPage } from './pages/UnauthorizedPage';
 import { VerifyEmailPage } from './pages/VerifyEmailPage';
 import { AccountSettingsPage } from './pages/workspace/AccountSettingsPage';
+import { BusinessProfilePage } from './pages/workspace/BusinessProfilePage';
 import { DashboardPage } from './pages/workspace/DashboardPage';
+import { OnboardingWizardPage } from './pages/workspace/OnboardingWizardPage';
 import { OrganizationsPage } from './pages/workspace/OrganizationsPage';
+import { PreferencesPage } from './pages/workspace/PreferencesPage';
+import { PropertiesListPage } from './pages/workspace/PropertiesListPage';
+import { PropertyDetailsPage } from './pages/workspace/PropertyDetailsPage';
+import { PropertyFormPage } from './pages/workspace/PropertyFormPage';
+import { PropertySettingsPage } from './pages/workspace/PropertySettingsPage';
 import { TeamPage } from './pages/workspace/TeamPage';
 
 const queryClient = new QueryClient({
@@ -81,6 +88,70 @@ function renderLocalizedRoutes(prefix = '') {
     </Route>,
     <Route key={`${prefix}-app`} element={<AuthenticatedOutlet />}>
       <Route path={path('/app')} element={<DashboardPage />} />
+      <Route
+        path={path('/app/onboarding')}
+        element={
+          <ProtectedRoute requiredPermission="onboarding.view">
+            <OnboardingWizardPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/business-profile')}
+        element={
+          <ProtectedRoute requiredPermission="business_profile.view">
+            <BusinessProfilePage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/properties')}
+        element={
+          <ProtectedRoute requiredPermission="properties.view">
+            <PropertiesListPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/properties/new')}
+        element={
+          <ProtectedRoute requiredPermission="properties.create">
+            <PropertyFormPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/properties/:propertyId')}
+        element={
+          <ProtectedRoute requiredPermission="properties.view">
+            <PropertyDetailsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/properties/:propertyId/edit')}
+        element={
+          <ProtectedRoute requiredPermission="properties.update">
+            <PropertyFormPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/properties/:propertyId/settings')}
+        element={
+          <ProtectedRoute requiredPermission="property_settings.view">
+            <PropertySettingsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/preferences')}
+        element={
+          <ProtectedRoute requiredPermission="organization_preferences.view">
+            <PreferencesPage />
+          </ProtectedRoute>
+        }
+      />
       <Route path={path('/app/organizations')} element={<OrganizationsPage />} />
       <Route
         path={path('/app/team')}

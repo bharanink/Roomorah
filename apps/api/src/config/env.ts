@@ -47,6 +47,9 @@ const envSchema = z
     SMTP_USER: z.string().trim().optional(),
     SMTP_PASS: z.string().trim().optional(),
     APP_PUBLIC_URL: z.string().trim().url().default('http://localhost:5173'),
+    STORAGE_PROVIDER: z.enum(['local', 'supabase', 'memory']).default('local'),
+    SUPABASE_STORAGE_BUCKET: z.string().trim().min(1).default('roomorah-business-logos'),
+    SUPABASE_SERVICE_ROLE_KEY: z.string().trim().optional(),
   })
   .superRefine((data, ctx) => {
     if (

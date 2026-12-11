@@ -1,5 +1,12 @@
 import { createApiClient } from '@roomorah/api-client';
-import type { AuthSessionData } from '@roomorah/shared-types';
+import {
+  ALL_PERMISSION_KEYS,
+  type AuthSessionData,
+  type BusinessProfileData,
+  type OnboardingStatePayload,
+  type PropertyData,
+  type PropertySettingsData,
+} from '@roomorah/shared-types';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import React from 'react';
 import { Text } from 'react-native';
@@ -19,6 +26,7 @@ jest.mock('expo-router', () => ({
     replace: mockReplace,
     back: jest.fn(),
   }),
+  useLocalSearchParams: () => ({}),
   Stack: Object.assign(({ children }: { children: React.ReactNode }) => <>{children}</>, {
     Screen: () => null,
   }),
@@ -49,10 +57,16 @@ jest.mock('@react-native-async-storage/async-storage', () => {
   };
 });
 
+import { BusinessProfileMobileScreen } from '../../app/business-profile';
 import RootLayout from '../../app/_layout';
 import { HomeWorkspaceScreen } from '../../app/home';
 import WelcomeScreen from '../../app/index';
 import LoginScreen from '../../app/login';
+import { OnboardingMobileScreen } from '../../app/onboarding';
+import { PropertiesListMobileScreen } from '../../app/properties/index';
+import { NewPropertyMobileScreen } from '../../app/properties/new';
+import { PropertyDetailsMobileScreen } from '../../app/properties/[propertyId]';
+import { PropertySettingsMobileScreen } from '../../app/properties/[propertyId]/settings';
 import RegisterScreen from '../../app/register';
 
 const sampleAuthSession: AuthSessionData = {
@@ -409,6 +423,296 @@ describe('Roomorah Mobile Application (Expo)', () => {
     await waitFor(() => {
       expect(mockSecureStoreMap.get('roomorah_access_token')).toBeUndefined();
       expect(mockSecureStoreMap.get('roomorah_refresh_token')).toBeUndefined();
+    });
+  });
+
+  it('supports Phase 3 onboarding, business profile setup, PG property creation, settings & Tamil localization', async () => {
+    mockPush.mockClear();
+    mockReplace.mockClear();
+    mockSecureStoreMap.set('roomorah_access_token', 'mobile-access-123');
+    mockSecureStoreMap.set('roomorah_refresh_token', 'mobile-refresh-456');
+
+    const ownerSession: AuthSessionData = {
+      ...sampleAuthSession,
+      activeWorkspace: {
+        ...sampleAuthSession.activeWorkspace!,
+        permissions: [...ALL_PERMISSION_KEYS],
+      },
+    };
+
+    const mProfile: BusinessProfileData = {
+      id: 'bp-1',
+      organizationId: 'org-m-1',
+      businessName: 'Arjun Residency Pvt Ltd',
+      displayName: 'Arjun Residency PG',
+      businessType: 'pg_accommodation',
+      logoPath: null,
+      logoMimeType: null,
+      logoSizeBytes: null,
+      hasLogo: false,
+      primaryContactName: 'Arjun Kumar',
+      contactEmail: 'arjun@roomorah.in',
+      contactPhone: '+919840012345',
+      alternatePhone: null,
+      website: null,
+      addressLine1: '10 Anna Nagar Main Rd',
+      addressLine2: null,
+      city: 'Chennai',
+      district: 'Chennai',
+      state: 'Tamil Nadu',
+      postalCode: '600040',
+      country: 'India',
+      description: null,
+      createdAt: '2026-12-11T00:00:00.000Z',
+      updatedAt: '2026-12-11T00:00:00.000Z',
+    };
+
+    const mProp: PropertyData = {
+      id: 'prop-m-1',
+      organizationId: 'org-m-1',
+      propertyName: 'Arjun Mens Block',
+      propertyCode: 'ARJ-01',
+      propertyType: 'pg_accommodation',
+      description: null,
+      contactPerson: 'Arjun Kumar',
+      contactPhone: '+919840012345',
+      email: null,
+      addressLine1: '10 Anna Nagar Main Rd',
+      addressLine2: null,
+      city: 'Chennai',
+      district: 'Chennai',
+      state: 'Tamil Nadu',
+      postalCode: '600040',
+      country: 'India',
+      accommodationType: 'male',
+      status: 'active',
+      createdAt: '2026-12-11T00:00:00.000Z',
+      updatedAt: '2026-12-11T00:00:00.000Z',
+    };
+
+    const mSettings: PropertySettingsData = {
+      id: 'ps-m-1',
+      organizationId: 'org-m-1',
+      propertyId: mProp.id,
+      checkInPolicy: '10:00 AM',
+      checkOutPolicy: '11:00 AM',
+      receptionPhone: '+919840012345',
+      emergencyContact: null,
+      visitorPolicy: 'Until 7 PM',
+      foodAvailable: 'available',
+      wifiAvailable: true,
+      laundryAvailable: false,
+      parkingAvailable: false,
+      houseRules: null,
+      extraSettings: {},
+      createdAt: '2026-12-11T00:00:00.000Z',
+      updatedAt: '2026-12-11T00:00:00.000Z',
+    };
+
+    const mOnboarding: OnboardingStatePayload = {
+      progress: {
+        id: 'onb-m-1',
+        organizationId: 'org-m-1',
+        currentStep: 2,
+        completedSteps: [1],
+        isCompleted: false,
+        completedAt: null,
+        createdAt: '2026-12-11T00:00:00.000Z',
+        updatedAt: '2026-12-11T00:00:00.000Z',
+      },
+      businessProfile: mProfile,
+      properties: [mProp],
+      firstPropertySettings: mSettings,
+      organizationPreferences: {
+        id: 'pref-m-1',
+        organizationId: 'org-m-1',
+        defaultCurrency: 'INR',
+        billingFrequency: 'monthly',
+        rentDueDay: 5,
+        gracePeriodDays: 3,
+        lateFeeType: 'none',
+        lateFeeValue: '0.00',
+        defaultSecurityDeposit: '8000.00',
+        paymentRemindersEnabled: true,
+        receiptDisplayName: 'Arjun PG',
+        createdAt: '2026-12-11T00:00:00.000Z',
+        updatedAt: '2026-12-11T00:00:00.000Z',
+      },
+    };
+
+    let createdProfile = false;
+
+    const apiFetch = jest
+      .fn()
+      .mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = (init?.method ?? 'GET').toUpperCase();
+        const jsonOk = (data: unknown, status = 200) =>
+          new Response(
+            JSON.stringify({
+              success: true,
+              data,
+              meta: { requestId: 'm-p3', timestamp: '2026-12-11T00:00:00Z', version: '0.1.0' },
+            }),
+            { status, headers: { 'Content-Type': 'application/json' } },
+          );
+
+        if (url.endsWith('/auth/me')) return jsonOk(ownerSession);
+        if (url.endsWith('/onboarding')) return jsonOk(mOnboarding);
+        if (url.endsWith('/onboarding/complete')) {
+          return jsonOk({ progress: { ...mOnboarding.progress, isCompleted: true } });
+        }
+        if (url.endsWith('/business-profile') && method === 'GET') {
+          return jsonOk({ businessProfile: createdProfile ? mProfile : null });
+        }
+        if (url.endsWith('/business-profile') && (method === 'POST' || method === 'PATCH')) {
+          createdProfile = true;
+          return jsonOk({ businessProfile: mProfile }, 201);
+        }
+        if (url.includes('/api/v1/properties/') && url.endsWith('/settings')) {
+          return jsonOk({ settings: mSettings });
+        }
+        if (url.includes('/api/v1/properties/') && method === 'GET') {
+          return jsonOk({ property: mProp });
+        }
+        if (url.includes('/api/v1/properties') && method === 'POST') {
+          return jsonOk({ property: mProp }, 201);
+        }
+        if (url.includes('/api/v1/properties') && method === 'GET') {
+          return jsonOk({ properties: [mProp] });
+        }
+        return jsonOk({});
+      });
+
+    const apiClient = createApiClient({
+      baseUrl: 'http://localhost:4000',
+      fetchImpl: apiFetch as unknown as typeof fetch,
+      getAccessToken: () => mockSecureStoreMap.get('roomorah_access_token') ?? null,
+    });
+
+    // 1) Onboarding screen shows progress and triggers completion
+    const { unmount: unmountOnb } = render(
+      <MobileThemeProvider initialTheme="light">
+        <MobileLocaleProvider initialLocale="en">
+          <MobileAuthProvider client={apiClient}>
+            <OnboardingMobileScreen client={apiClient} />
+          </MobileAuthProvider>
+        </MobileLocaleProvider>
+      </MobileThemeProvider>,
+    );
+    await waitFor(() => {
+      expect(screen.getByText(/Step 2 of 6/i)).toBeTruthy();
+      expect(screen.getByText(/Arjun Residency PG/i)).toBeTruthy();
+    });
+    fireEvent.press(screen.getByTestId('mobile-onboarding-complete-btn'));
+    await waitFor(() => {
+      expect(mockReplace).toHaveBeenCalledWith('/home');
+    });
+    unmountOnb();
+
+    // 2) Business Profile setup saves cleanly
+    const { unmount: unmountBiz } = render(
+      <MobileThemeProvider initialTheme="light">
+        <MobileLocaleProvider initialLocale="en">
+          <MobileAuthProvider client={apiClient}>
+            <BusinessProfileMobileScreen client={apiClient} />
+          </MobileAuthProvider>
+        </MobileLocaleProvider>
+      </MobileThemeProvider>,
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId('mobile-biz-save-btn')).toBeTruthy();
+    });
+    fireEvent.changeText(screen.getByTestId('mobile-biz-name'), mProfile.businessName);
+    fireEvent.changeText(screen.getByTestId('mobile-biz-display'), mProfile.displayName);
+    fireEvent.changeText(
+      screen.getByTestId('mobile-biz-contact-name'),
+      mProfile.primaryContactName,
+    );
+    fireEvent.changeText(screen.getByTestId('mobile-biz-email'), mProfile.contactEmail);
+    fireEvent.changeText(screen.getByTestId('mobile-biz-phone'), mProfile.contactPhone);
+    fireEvent.changeText(screen.getByTestId('mobile-biz-addr1'), mProfile.addressLine1);
+    fireEvent.changeText(screen.getByTestId('mobile-biz-city'), mProfile.city);
+    fireEvent.changeText(screen.getByTestId('mobile-biz-district'), mProfile.district);
+    fireEvent.changeText(screen.getByTestId('mobile-biz-state'), mProfile.state);
+    fireEvent.changeText(screen.getByTestId('mobile-biz-pin'), mProfile.postalCode);
+    fireEvent.press(screen.getByTestId('mobile-biz-save-btn'));
+    await waitFor(() => {
+      expect(screen.getByText(/Business profile saved\./i)).toBeTruthy();
+    });
+    unmountBiz();
+
+    // 3) Property listing, creation, details, settings & Tamil language switch
+    const { unmount: unmountList } = render(
+      <MobileThemeProvider initialTheme="light">
+        <MobileLocaleProvider initialLocale="ta">
+          <MobileAuthProvider client={apiClient}>
+            <PropertiesListMobileScreen client={apiClient} />
+          </MobileAuthProvider>
+        </MobileLocaleProvider>
+      </MobileThemeProvider>,
+    );
+    await waitFor(() => {
+      expect(screen.getByText('Arjun Mens Block')).toBeTruthy();
+      expect(screen.getByText('பிஜி கட்டிடங்கள்')).toBeTruthy();
+    });
+    fireEvent.press(screen.getByTestId('mobile-prop-details-ARJ-01'));
+    expect(mockPush).toHaveBeenCalledWith(`/properties/${mProp.id}`);
+    unmountList();
+
+    const { unmount: unmountNew } = render(
+      <MobileThemeProvider initialTheme="light">
+        <MobileLocaleProvider initialLocale="en">
+          <MobileAuthProvider client={apiClient}>
+            <NewPropertyMobileScreen client={apiClient} />
+          </MobileAuthProvider>
+        </MobileLocaleProvider>
+      </MobileThemeProvider>,
+    );
+    fireEvent.changeText(screen.getByTestId('mobile-prop-name'), mProp.propertyName);
+    fireEvent.changeText(screen.getByTestId('mobile-prop-code'), mProp.propertyCode);
+    fireEvent.changeText(screen.getByTestId('mobile-prop-contact'), mProp.contactPerson);
+    fireEvent.changeText(screen.getByTestId('mobile-prop-phone'), mProp.contactPhone);
+    fireEvent.changeText(screen.getByTestId('mobile-prop-addr1'), mProp.addressLine1);
+    fireEvent.changeText(screen.getByTestId('mobile-prop-city'), mProp.city);
+    fireEvent.changeText(screen.getByTestId('mobile-prop-district'), mProp.district);
+    fireEvent.changeText(screen.getByTestId('mobile-prop-state'), mProp.state);
+    fireEvent.changeText(screen.getByTestId('mobile-prop-pin'), mProp.postalCode);
+    fireEvent.press(screen.getByTestId('mobile-prop-save-btn'));
+    await waitFor(() => {
+      expect(mockReplace).toHaveBeenCalledWith(`/properties/${mProp.id}`);
+    });
+    unmountNew();
+
+    const { unmount: unmountDetails } = render(
+      <MobileThemeProvider initialTheme="light">
+        <MobileLocaleProvider initialLocale="en">
+          <MobileAuthProvider client={apiClient}>
+            <PropertyDetailsMobileScreen client={apiClient} overridePropertyId={mProp.id} />
+          </MobileAuthProvider>
+        </MobileLocaleProvider>
+      </MobileThemeProvider>,
+    );
+    await waitFor(() => {
+      expect(screen.getByText(/Check-In Policy: 10:00 AM/i)).toBeTruthy();
+    });
+    unmountDetails();
+
+    render(
+      <MobileThemeProvider initialTheme="light">
+        <MobileLocaleProvider initialLocale="en">
+          <MobileAuthProvider client={apiClient}>
+            <PropertySettingsMobileScreen client={apiClient} overridePropertyId={mProp.id} />
+          </MobileAuthProvider>
+        </MobileLocaleProvider>
+      </MobileThemeProvider>,
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId('mobile-settings-save-btn')).toBeTruthy();
+    });
+    fireEvent.press(screen.getByTestId('mobile-settings-save-btn'));
+    await waitFor(() => {
+      expect(screen.getByText(/Property operational settings saved\./i)).toBeTruthy();
     });
   });
 });

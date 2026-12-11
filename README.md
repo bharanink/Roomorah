@@ -1,9 +1,9 @@
-# Roomorah — Smart PG Management SaaS Platform (Phase 1)
+# Roomorah — Smart PG Management SaaS Platform
 
 > **Smart PG Management. Simplified.**  
 > Manage rooms, tenants, rent, payments and everyday PG operations from one simple platform built for Indian Paying Guest owners.
 
-This repository implements **Phase 1: Project Foundation, Architecture & Design System** across web, mobile, backend API, shared packages, database migrations, SEO, multilingual infrastructure (`en`, `ta`, `hi`), and automated tests.
+This repository implements **Phases 1–3**: multi-platform monorepo foundation (`web`, `mobile`, `api`), custom authentication, multi-tenancy, PostgreSQL RLS, RBAC, **PG Business Profile & Private Logo Upload**, **Multi-Property Registration**, **Operational Policies**, **INR Financial Defaults**, and the **6-Step Organization Onboarding Wizard** across English, Tamil, and Hindi.
 
 ---
 
@@ -27,7 +27,7 @@ roomorah/
     scripts/      # SQL migration runner (db-migrate.mjs) & local PG runner (local-pg.mjs)
   supabase/
     config.toml   # Supabase project ref (fnaxjakgdhfwljqylppd)
-    migrations/   # 0001..0007 SQL-first schema & RLS source of truth
+    migrations/   # 0001..0014 SQL-first schema & RLS source of truth
     seed.sql      # Idempotent baseline seed data
   docs/
     architecture/ # Architecture, design system, i18n, and Light/Dark mode guides

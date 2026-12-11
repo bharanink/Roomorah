@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  businessProfileSchema,
   contactInquirySchema,
   createOrganizationSchema,
   forgotPasswordSchema,
   localeSchema,
   loginSchema,
+  onboardingProgressSchema,
+  organizationPreferencesSchema,
+  propertySchema,
+  propertySettingsSchema,
   registerSchema,
   resetPasswordSchema,
   themeModeSchema,
@@ -103,5 +108,86 @@ describe('@roomorah/validation', () => {
     expect(themeModeSchema.safeParse('light').success).toBe(true);
     expect(themeModeSchema.safeParse('dark').success).toBe(true);
     expect(themeModeSchema.safeParse('system').success).toBe(false);
+  });
+
+  it('validates Phase 3 business profile, property, settings, financial defaults, and onboarding schemas', () => {
+    expect(
+      businessProfileSchema.safeParse({
+        businessName: 'Sunrise PG Homes',
+        displayName: 'Sunrise PG',
+        businessType: 'pg_accommodation',
+        primaryContactName: 'Karthik S',
+        contactEmail: 'karthik@example.in',
+        contactPhone: '9840012345',
+        addressLine1: '12 Velachery Main Road',
+        city: 'Chennai',
+        district: 'Chennai',
+        state: 'Tamil Nadu',
+        postalCode: '600042',
+        country: 'India',
+      }).success,
+    ).toBe(true);
+
+    const propResult = propertySchema.safeParse({
+      propertyName: 'Sunrise Men PG - Block A',
+      propertyCode: 'sun-01',
+      propertyType: 'pg_accommodation',
+      contactPerson: 'Suresh',
+      contactPhone: '+91 9840012345',
+      addressLine1: '45 Anna Salai',
+      city: 'Chennai',
+      district: 'Chennai',
+      state: 'Tamil Nadu',
+      postalCode: '600002',
+      country: 'India',
+      accommodationType: 'male',
+    });
+    expect(propResult.success).toBe(true);
+    if (propResult.success) {
+      expect(propResult.data.propertyCode).toBe('SUN-01');
+    }
+
+    expect(
+      propertySettingsSchema.safeParse({
+        checkInPolicy: '12:00 PM onwards',
+        checkOutPolicy: '11:00 AM',
+        foodAvailable: 'available',
+        wifiAvailable: true,
+        laundryAvailable: true,
+        parkingAvailable: false,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      organizationPreferencesSchema.safeParse({
+        defaultCurrency: 'INR',
+        billingFrequency: 'monthly',
+        rentDueDay: 5,
+        gracePeriodDays: 3,
+        lateFeeType: 'percentage',
+        lateFeeValue: '120.00',
+        defaultSecurityDeposit: '10000.00',
+        paymentRemindersEnabled: true,
+        receiptDisplayName: 'Sunrise PG',
+      }).success,
+    ).toBe(false);
+
+    expect(
+      organizationPreferencesSchema.safeParse({
+        defaultCurrency: 'INR',
+        billingFrequency: 'monthly',
+        rentDueDay: 5,
+        gracePeriodDays: 3,
+        lateFeeType: 'fixed',
+        lateFeeValue: '250.00',
+        defaultSecurityDeposit: '10000.00',
+        paymentRemindersEnabled: true,
+        receiptDisplayName: 'Sunrise PG',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      onboardingProgressSchema.safeParse({ currentStep: 3, completedSteps: [1, 2] }).success,
+    ).toBe(true);
   });
 });

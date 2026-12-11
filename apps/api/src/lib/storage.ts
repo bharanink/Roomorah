@@ -1,0 +1,237 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import type { AppEnv } from '../config/env.js';
+import { badRequest, serviceUnavailable } from './errors.js';
+
+export type AllowedLogoMime = 'image/png' | 'image/jpeg' | 'image/webp';
+
+export const MAX_LOGO_BYTES = 2 * 1024 * 1024;
+
+export interface LogoStorageAdapter {
+  putObject(objectPath: string, data: Buffer, mimeType: AllowedLogoMime): Promise<void>;
+  getObject(objectPath: string): Promise<{ data: Buffer; mimeType: string } | null>;
+  deleteObject(objectPath: string): Promise<void>;
+}
+
+const MIME_TO_EXT: Record<AllowedLogoMime, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp',
+};
+
+export function detectImageMimeFromMagicBytes(buffer: Buffer): AllowedLogoMime | null {
+  if (buffer.length < 12) return null;
+
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47 &&
+    buffer[4] === 0x0d &&
+    buffer[5] === 0x0a &&
+    buffer[6] === 0x1a &&
+    buffer[7] === 0x0a
+  ) {
+    return 'image/png';
+  }
+
+  // JPEG: FF D8 FF
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return 'image/jpeg';
+  }
+
+  // WebP: RIFF....WEBP
+  if (
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return 'image/webp';
+  }
+
+  return null;
+}
+
+export function validateLogoFile(
+  buffer: Buffer,
+  declaredMimeType?: string,
+): { mimeType: AllowedLogoMime; sizeBytes: number } {
+  if (buffer.length === 0) {
+    throw badRequest('Logo file cannot be empty');
+  }
+  if (buffer.length > MAX_LOGO_BYTES) {
+    throw badRequest('Logo image must be 2 MB or smaller');
+  }
+
+  const detected = detectImageMimeFromMagicBytes(buffer);
+  if (!detected) {
+    throw badRequest('Invalid logo file format. Only PNG, JPEG, and WebP images are supported.');
+  }
+
+  if (
+    declaredMimeType &&
+    declaredMimeType !== 'application/octet-stream' &&
+    declaredMimeType !== detected
+  ) {
+    // Allow image/jpg alias for image/jpeg
+    const isJpegAlias = detected === 'image/jpeg' && declaredMimeType === 'image/jpg';
+    if (!isJpegAlias) {
+      throw badRequest('Uploaded file content does not match declared image MIME type');
+    }
+  }
+
+  return { mimeType: detected, sizeBytes: buffer.length };
+}
+
+export function buildOrganizationLogoPath(
+  organizationId: string,
+  mimeType: AllowedLogoMime,
+): string {
+  if (!/^[0-9a-f-]{36}$/i.test(organizationId)) {
+    throw badRequest('Invalid organization identifier for storage path');
+  }
+  const ext = MIME_TO_EXT[mimeType];
+  return `organizations/${organizationId}/logo/${randomUUID()}.${ext}`;
+}
+
+export function assertOrganizationLogoPath(organizationId: string, objectPath: string): void {
+  const expectedPrefix = `organizations/${organizationId}/logo/`;
+  if (!objectPath.startsWith(expectedPrefix) || objectPath.includes('..')) {
+    throw badRequest('Cross-tenant or invalid storage path access denied');
+  }
+}
+
+export class InMemoryLogoStorageAdapter implements LogoStorageAdapter {
+  private readonly store = new Map<string, { data: Buffer; mimeType: string }>();
+
+  async putObject(objectPath: string, data: Buffer, mimeType: AllowedLogoMime): Promise<void> {
+    this.store.set(objectPath, { data: Buffer.from(data), mimeType });
+  }
+
+  async getObject(objectPath: string): Promise<{ data: Buffer; mimeType: string } | null> {
+    return this.store.get(objectPath) ?? null;
+  }
+
+  async deleteObject(objectPath: string): Promise<void> {
+    this.store.delete(objectPath);
+  }
+
+  size(): number {
+    return this.store.size;
+  }
+}
+
+export class LocalLogoStorageAdapter implements LogoStorageAdapter {
+  private readonly baseDir: string;
+
+  constructor(baseDir = path.resolve(process.cwd(), '../../.storage/business-logos')) {
+    this.baseDir = baseDir;
+  }
+
+  private resolveSafePath(objectPath: string): string {
+    const normalized = path.normalize(objectPath).replace(/^([/\\])+/, '');
+    const full = path.resolve(this.baseDir, normalized);
+    if (!full.startsWith(this.baseDir)) {
+      throw badRequest('Unsafe storage path');
+    }
+    return full;
+  }
+
+  async putObject(objectPath: string, data: Buffer): Promise<void> {
+    const target = this.resolveSafePath(objectPath);
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(target, data);
+  }
+
+  async getObject(objectPath: string): Promise<{ data: Buffer; mimeType: string } | null> {
+    const target = this.resolveSafePath(objectPath);
+    try {
+      const data = await readFile(target);
+      const mimeType = detectImageMimeFromMagicBytes(data) ?? 'application/octet-stream';
+      return { data, mimeType };
+    } catch {
+      return null;
+    }
+  }
+
+  async deleteObject(objectPath: string): Promise<void> {
+    const target = this.resolveSafePath(objectPath);
+    await unlink(target).catch(() => {});
+  }
+}
+
+export class SupabaseLogoStorageAdapter implements LogoStorageAdapter {
+  private readonly baseUrl: string;
+  private readonly bucket: string;
+  private readonly serviceKey: string;
+
+  constructor(env: AppEnv) {
+    if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
+      throw serviceUnavailable('Supabase Storage credentials are not configured');
+    }
+    this.baseUrl = env.SUPABASE_URL.replace(/\/+$/, '');
+    this.bucket = env.SUPABASE_STORAGE_BUCKET;
+    this.serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
+  }
+
+  private objectUrl(objectPath: string): string {
+    return `${this.baseUrl}/storage/v1/object/${encodeURIComponent(this.bucket)}/${objectPath}`;
+  }
+
+  async putObject(objectPath: string, data: Buffer, mimeType: AllowedLogoMime): Promise<void> {
+    const res = await fetch(this.objectUrl(objectPath), {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.serviceKey}`,
+        apikey: this.serviceKey,
+        'Content-Type': mimeType,
+        'x-upsert': 'true',
+      },
+      body: new Uint8Array(data),
+    });
+    if (!res.ok) {
+      throw serviceUnavailable('Failed to upload logo to Supabase Storage');
+    }
+  }
+
+  async getObject(objectPath: string): Promise<{ data: Buffer; mimeType: string } | null> {
+    const res = await fetch(this.objectUrl(objectPath), {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${this.serviceKey}`,
+        apikey: this.serviceKey,
+      },
+    });
+    if (res.status === 404) return null;
+    if (!res.ok) {
+      throw serviceUnavailable('Failed to retrieve logo from Supabase Storage');
+    }
+    const buf = Buffer.from(await res.arrayBuffer());
+    const mimeType = res.headers.get('content-type') || 'application/octet-stream';
+    return { data: buf, mimeType };
+  }
+
+  async deleteObject(objectPath: string): Promise<void> {
+    await fetch(this.objectUrl(objectPath), {
+      method: 'DELETE',
+      headers: {
+        Authorization: `Bearer ${this.serviceKey}`,
+        apikey: this.serviceKey,
+      },
+    }).catch(() => {});
+  }
+}
+
+export function createLogoStorageAdapter(env: AppEnv): LogoStorageAdapter {
+  if (env.STORAGE_PROVIDER === 'memory' || env.NODE_ENV === 'test') {
+    return new InMemoryLogoStorageAdapter();
+  }
+  if (env.STORAGE_PROVIDER === 'supabase') {
+    return new SupabaseLogoStorageAdapter(env);
+  }
+  if (env.NODE_ENV === 'production') {
+    return new SupabaseLogoStorageAdapter(env);
+  }
+  return new LocalLogoStorageAdapter();
+}

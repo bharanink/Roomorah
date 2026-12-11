@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
+import multipart from '@fastify/multipart';
 import rateLimit from '@fastify/rate-limit';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
@@ -12,12 +13,18 @@ import { type EmailAdapter, createEmailAdapter } from './lib/email.js';
 import { AppError } from './lib/errors.js';
 import { createPrismaClient, createPrismaDatabaseProbe, type DatabaseProbe } from './lib/prisma.js';
 import { buildErrorResponse } from './lib/response.js';
+import { createLogoStorageAdapter, type LogoStorageAdapter } from './lib/storage.js';
 import { createAuthMiddleware } from './plugins/auth.js';
 import { registerAuthRoutes } from './routes/v1/auth.routes.js';
+import { registerBusinessRoutes } from './routes/v1/business.routes.js';
 import { registerOrganizationRoutes } from './routes/v1/organization.routes.js';
 import { registerSystemRoutes } from './routes/v1/system.routes.js';
 import { AuthService } from './services/auth.service.js';
+import { BusinessProfileService } from './services/business-profile.service.js';
+import { OnboardingService } from './services/onboarding.service.js';
 import { OrganizationService } from './services/organization.service.js';
+import { PreferencesService } from './services/preferences.service.js';
+import { PropertyService } from './services/property.service.js';
 import { RbacService } from './services/rbac.service.js';
 import { SystemService } from './services/system.service.js';
 
@@ -26,6 +33,7 @@ export interface BuildAppOptions {
   prisma?: PrismaClient;
   dbProbe?: DatabaseProbe;
   emailAdapter?: EmailAdapter;
+  logoStorage?: LogoStorageAdapter;
   logger?: boolean;
 }
 
@@ -36,6 +44,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const prisma = options.prisma ?? createPrismaClient(env.DATABASE_URL);
   const dbProbe = options.dbProbe ?? createPrismaDatabaseProbe(prisma);
   const emailAdapter = options.emailAdapter ?? createEmailAdapter(env);
+  const logoStorage = options.logoStorage ?? createLogoStorageAdapter(env);
 
   const app = Fastify({
     logger:
@@ -67,6 +76,12 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   });
 
   await app.register(cookie);
+  await app.register(multipart, {
+    limits: {
+      fileSize: 3 * 1024 * 1024,
+      files: 1,
+    },
+  });
   await app.register(rateLimit, {
     global: false,
   });
@@ -104,7 +119,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       info: {
         title: 'Roomorah API',
         description:
-          'Phase 2 REST API for Roomorah — Authentication, Multi-Tenancy, RBAC, and System Core.',
+          'Phase 3 REST API for Roomorah — Authentication, Multi-Tenancy, RBAC, Business Profile, PG Properties & Onboarding.',
         version: env.API_VERSION,
       },
       servers: [
@@ -119,6 +134,20 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
         { name: 'Authentication', description: 'Roomorah authentication, sessions, and recovery' },
         { name: 'Organizations', description: 'Multi-tenant organization management & switching' },
         { name: 'RBAC', description: 'Organization membership, roles, and permissions' },
+        {
+          name: 'Business Profile',
+          description: 'Organization PG business profile and private logo upload',
+        },
+        { name: 'Properties', description: 'Multi-property PG registration and status management' },
+        {
+          name: 'Property Settings',
+          description: 'Per-property operational policies and amenities',
+        },
+        {
+          name: 'Organization Preferences',
+          description: 'INR financial defaults and billing settings',
+        },
+        { name: 'Onboarding', description: 'Multi-step organization onboarding progress' },
       ],
     },
   });
@@ -135,6 +164,10 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const authService = new AuthService(prisma, env, emailAdapter);
   const organizationService = new OrganizationService(prisma, env);
   const rbacService = new RbacService(prisma, env);
+  const businessProfileService = new BusinessProfileService(prisma, env, logoStorage);
+  const propertyService = new PropertyService(prisma, env);
+  const preferencesService = new PreferencesService(prisma, env);
+  const onboardingService = new OnboardingService(prisma, env);
   const authenticate = createAuthMiddleware(prisma, env);
 
   app.setNotFoundHandler((request, reply) => {
@@ -216,6 +249,14 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
         env,
         organizationService,
         rbacService,
+        authenticate,
+      });
+      await registerBusinessRoutes(v1, {
+        env,
+        businessProfileService,
+        propertyService,
+        preferencesService,
+        onboardingService,
         authenticate,
       });
     },

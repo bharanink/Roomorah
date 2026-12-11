@@ -79,11 +79,15 @@ model Organization {
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  owner           User                     @relation("OrganizationOwner", fields: [ownerId], references: [id], onDelete: Restrict)
-  memberships     OrganizationMembership[]
-  roles           Role[]
-  refreshSessions RefreshSession[]
-  auditLogs       AuditLog[]
+  owner                   User                     @relation("OrganizationOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  memberships             OrganizationMembership[]
+  roles                   Role[]
+  refreshSessions         RefreshSession[]
+  auditLogs               AuditLog[]
+  businessProfile         BusinessProfile?
+  properties              Property[]
+  organizationPreferences OrganizationPreferences?
+  onboardingProgress      OnboardingProgress?
 
   @@index([ownerId, status], map: "idx_organizations_owner")
   @@map("organizations")
@@ -212,4 +216,128 @@ model AuditLog {
   @@index([organizationId, createdAt(sort: Desc)], map: "idx_audit_logs_org_created")
   @@index([actorUserId, createdAt(sort: Desc)], map: "idx_audit_logs_actor_created")
   @@map("audit_logs")
+}
+
+model BusinessProfile {
+  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId     String   @unique @map("organization_id") @db.Uuid
+  businessName       String   @map("business_name") @db.VarChar(160)
+  displayName        String   @map("display_name") @db.VarChar(160)
+  businessType       String   @default("pg_accommodation") @map("business_type") @db.VarChar(40)
+  logoPath           String?  @map("logo_path") @db.VarChar(512)
+  logoMimeType       String?  @map("logo_mime_type") @db.VarChar(64)
+  logoSizeBytes      Int?     @map("logo_size_bytes")
+  primaryContactName String   @map("primary_contact_name") @db.VarChar(120)
+  contactEmail       String   @map("contact_email") @db.VarChar(255)
+  contactPhone       String   @map("contact_phone") @db.VarChar(32)
+  alternatePhone     String?  @map("alternate_phone") @db.VarChar(32)
+  website            String?  @db.VarChar(255)
+  addressLine1       String   @map("address_line_1") @db.VarChar(255)
+  addressLine2       String?  @map("address_line_2") @db.VarChar(255)
+  city               String   @db.VarChar(100)
+  district           String   @db.VarChar(100)
+  state              String   @db.VarChar(100)
+  postalCode         String   @map("postal_code") @db.VarChar(20)
+  country            String   @default("India") @db.VarChar(80)
+  description        String?  @db.Text
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@map("business_profiles")
+}
+
+model Property {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId    String   @map("organization_id") @db.Uuid
+  propertyName      String   @map("property_name") @db.VarChar(160)
+  propertyCode      String   @map("property_code") @db.VarChar(40)
+  propertyType      String   @default("pg_accommodation") @map("property_type") @db.VarChar(40)
+  description       String?  @db.Text
+  contactPerson     String   @map("contact_person") @db.VarChar(120)
+  contactPhone      String   @map("contact_phone") @db.VarChar(32)
+  email             String?  @db.VarChar(255)
+  addressLine1      String   @map("address_line_1") @db.VarChar(255)
+  addressLine2      String?  @map("address_line_2") @db.VarChar(255)
+  city              String   @db.VarChar(100)
+  district          String   @db.VarChar(100)
+  state             String   @db.VarChar(100)
+  postalCode        String   @map("postal_code") @db.VarChar(20)
+  country           String   @default("India") @db.VarChar(80)
+  accommodationType String   @default("not_specified") @map("accommodation_type") @db.VarChar(24)
+  status            String   @default("active") @db.VarChar(24)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  settings     PropertySettings?
+
+  @@unique([organizationId, propertyCode], map: "properties_org_code_key")
+  @@unique([organizationId, id], map: "properties_org_id_composite_key")
+  @@index([organizationId, status], map: "idx_properties_org_status")
+  @@index([organizationId, propertyName], map: "idx_properties_org_name")
+  @@index([organizationId, city], map: "idx_properties_org_city")
+  @@map("properties")
+}
+
+model PropertySettings {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId   String   @map("organization_id") @db.Uuid
+  propertyId       String   @unique @map("property_id") @db.Uuid
+  checkInPolicy    String   @default("12:00 PM onwards") @map("check_in_policy") @db.VarChar(120)
+  checkOutPolicy   String   @default("11:00 AM") @map("check_out_policy") @db.VarChar(120)
+  receptionPhone   String?  @map("reception_phone") @db.VarChar(32)
+  emergencyContact String?  @map("emergency_contact") @db.VarChar(120)
+  visitorPolicy    String?  @map("visitor_policy") @db.Text
+  foodAvailable    String   @default("optional") @map("food_available") @db.VarChar(24)
+  wifiAvailable    Boolean  @default(true) @map("wifi_available")
+  laundryAvailable Boolean  @default(false) @map("laundry_available")
+  parkingAvailable Boolean  @default(false) @map("parking_available")
+  houseRules       String?  @map("house_rules") @db.Text
+  extraSettings    Json     @default("{}") @map("extra_settings")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  property Property @relation(fields: [organizationId, propertyId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, propertyId], map: "property_settings_org_prop_key")
+  @@index([organizationId, propertyId], map: "idx_property_settings_org_prop")
+  @@map("property_settings")
+}
+
+model OrganizationPreferences {
+  id                      String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId          String   @unique @map("organization_id") @db.Uuid
+  defaultCurrency         String   @default("INR") @map("default_currency") @db.VarChar(8)
+  billingFrequency        String   @default("monthly") @map("billing_frequency") @db.VarChar(24)
+  rentDueDay              Int      @default(5) @map("rent_due_day") @db.SmallInt
+  gracePeriodDays         Int      @default(3) @map("grace_period_days") @db.SmallInt
+  lateFeeType             String   @default("none") @map("late_fee_type") @db.VarChar(24)
+  lateFeeValue            Decimal  @default(0.00) @map("late_fee_value") @db.Decimal(12, 2)
+  defaultSecurityDeposit  Decimal  @default(0.00) @map("default_security_deposit") @db.Decimal(12, 2)
+  paymentRemindersEnabled Boolean  @default(true) @map("payment_reminders_enabled")
+  receiptDisplayName      String   @map("receipt_display_name") @db.VarChar(160)
+  createdAt               DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@map("organization_preferences")
+}
+
+model OnboardingProgress {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String    @unique @map("organization_id") @db.Uuid
+  currentStep    Int       @default(1) @map("current_step") @db.SmallInt
+  completedSteps Int[]     @default([]) @map("completed_steps")
+  isCompleted    Boolean   @default(false) @map("is_completed")
+  completedAt    DateTime? @map("completed_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, isCompleted], map: "idx_onboarding_org_completed")
+  @@map("onboarding_progress")
 }

@@ -29,6 +29,15 @@ function RootNavigator() {
       >
         <Stack.Screen name="index" options={{ title: t('brand.name'), headerShown: false }} />
         <Stack.Screen name="home" options={{ title: t('mobile.home.title') }} />
+        <Stack.Screen name="onboarding" options={{ title: t('onboarding.title') }} />
+        <Stack.Screen name="business-profile" options={{ title: t('business.title') }} />
+        <Stack.Screen name="properties/index" options={{ title: t('properties.title') }} />
+        <Stack.Screen name="properties/new" options={{ title: t('properties.add') }} />
+        <Stack.Screen name="properties/[propertyId]" options={{ title: t('properties.details') }} />
+        <Stack.Screen
+          name="properties/[propertyId]/settings"
+          options={{ title: t('propSettings.title') }}
+        />
         <Stack.Screen name="login" options={{ title: t('nav.login') }} />
         <Stack.Screen name="register" options={{ title: t('nav.register') }} />
         <Stack.Screen name="forgot-password" options={{ title: t('auth.forgot.title') }} />

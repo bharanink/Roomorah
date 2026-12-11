@@ -1,13 +1,17 @@
 import { SUPPORTED_LOCALES, getLocaleMetadata } from '@roomorah/i18n';
 import type { SupportedLocale } from '@roomorah/shared-types';
 import {
+  BriefcaseBusiness,
   Building2,
   Globe,
+  Home,
+  IndianRupee,
   LayoutDashboard,
   LogOut,
   Menu,
   Moon,
   Settings,
+  Sparkles,
   Sun,
   Users,
   X,
@@ -43,6 +47,34 @@ export function AuthenticatedLayout({ children }: { children: ReactNode }) {
       icon: LayoutDashboard,
       visible: true,
       end: true,
+    },
+    {
+      label: t('workspace.nav.onboarding'),
+      to: localizedPath('/app/onboarding'),
+      icon: Sparkles,
+      visible: hasPermission('onboarding.view'),
+      end: false,
+    },
+    {
+      label: t('workspace.nav.businessProfile'),
+      to: localizedPath('/app/business-profile'),
+      icon: BriefcaseBusiness,
+      visible: hasPermission('business_profile.view'),
+      end: false,
+    },
+    {
+      label: t('workspace.nav.properties'),
+      to: localizedPath('/app/properties'),
+      icon: Home,
+      visible: hasPermission('properties.view'),
+      end: false,
+    },
+    {
+      label: t('workspace.nav.preferences'),
+      to: localizedPath('/app/preferences'),
+      icon: IndianRupee,
+      visible: hasPermission('organization_preferences.view'),
+      end: false,
     },
     {
       label: t('workspace.nav.organizations'),

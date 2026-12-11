@@ -23,8 +23,16 @@ export function HomeWorkspaceScreen({ client = mobileApiClient }: { client?: Roo
   const router = useRouter();
   const { palette } = useMobileTheme();
   const { t, formatCurrency } = useMobileLocale();
-  const { status, user, organizations, activeWorkspace, switchOrganization, logout, logoutAll } =
-    useMobileAuth();
+  const {
+    status,
+    user,
+    organizations,
+    activeWorkspace,
+    hasPermission,
+    switchOrganization,
+    logout,
+    logoutAll,
+  } = useMobileAuth();
   const { width } = useWindowDimensions();
   const metrics = getResponsiveLayoutMetrics(width);
 
@@ -107,6 +115,32 @@ export function HomeWorkspaceScreen({ client = mobileApiClient }: { client?: Roo
                 />
               ))}
             </View>
+          ) : null}
+
+          {hasPermission('onboarding.view') ? (
+            <MobileButton
+              testID="mobile-nav-onboarding-btn"
+              label={t('workspace.nav.onboarding')}
+              onPress={() => router.push('/onboarding')}
+            />
+          ) : null}
+
+          {hasPermission('business_profile.view') ? (
+            <MobileButton
+              testID="mobile-nav-business-btn"
+              label={t('workspace.nav.businessProfile')}
+              variant="outline"
+              onPress={() => router.push('/business-profile')}
+            />
+          ) : null}
+
+          {hasPermission('properties.view') ? (
+            <MobileButton
+              testID="mobile-nav-properties-btn"
+              label={t('workspace.nav.properties')}
+              variant="outline"
+              onPress={() => router.push('/properties')}
+            />
           ) : null}
 
           <MobileButton

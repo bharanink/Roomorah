@@ -95,3 +95,18 @@ pnpm dev:mobile
    ```powershell
    pnpm --filter @roomorah/mobile validate:expo
    ```
+
+---
+
+## 6. Supabase Storage & Free-Tier Considerations
+
+1. In Supabase Dashboard (`fnaxjakgdhfwljqylppd`) → **Storage**, create a **private** bucket named `roomorah-business-logos` (do **not** enable public bucket access).
+2. Configure server-only backend environment variables in Render (never expose `SUPABASE_SERVICE_ROLE_KEY` to Cloudflare Pages or Expo):
+   - `STORAGE_PROVIDER=supabase`
+   - `SUPABASE_URL=https://fnaxjakgdhfwljqylppd.supabase.co`
+   - `SUPABASE_STORAGE_BUCKET=roomorah-business-logos`
+   - `SUPABASE_SERVICE_ROLE_KEY=<service-role-key-from-supabase-dashboard>`
+3. **Free-Tier Architecture & Limitations**:
+   - **Supabase Free Tier**: 500 MB database, 1 GB file storage, paused after 7 days of inactivity. Keep logos `<= 2 MB` (`PNG`, `JPEG`, `WebP`) and perform regular logical backups (`pg_dump`) + storage exports before exceeding free quotas.
+   - **Render Free Web Service**: Spins down after idle periods (cold-start latency on first request). Keep connection pool sizes modest (`connection_limit=10`).
+   - **Cloudflare Pages Free Tier**: Hosts static Vite bundle globally without commercial uptime SLA; use `VITE_API_BASE_URL` pointing to your Fastify origin.

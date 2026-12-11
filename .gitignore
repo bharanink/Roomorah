@@ -28,8 +28,9 @@ Thumbs.db
 .vscode/
 .idea/
 
-# Local test databases
+# Local test databases & dev storage
 tmp/
 *.sqlite
 *.db
 .pglite/
+.storage/

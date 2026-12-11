@@ -172,6 +172,11 @@ async function cmdVerify() {
     'permissions',
     'role_permissions',
     'audit_logs',
+    'business_profiles',
+    'properties',
+    'property_settings',
+    'organization_preferences',
+    'onboarding_progress',
   ];
 
   await withPgClient(async (client) => {
@@ -194,6 +199,11 @@ async function cmdVerify() {
       'organization_memberships',
       'roles',
       'audit_logs',
+      'business_profiles',
+      'properties',
+      'property_settings',
+      'organization_preferences',
+      'onboarding_progress',
     ];
     for (const table of rlsRequired) {
       if (!tableMap.get(table)) {

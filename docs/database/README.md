@@ -17,6 +17,12 @@ erDiagram
   users ||--o{ password_reset_tokens : resets
   users ||--o{ audit_logs : triggers
   organizations ||--o{ audit_logs : scopes
+  organizations ||--o| business_profiles : maintains
+  organizations ||--o{ properties : owns
+  properties ||--o| property_settings : configures
+  organizations ||--o{ property_settings : scopes
+  organizations ||--o| organization_preferences : configures
+  organizations ||--o| onboarding_progress : tracks
 ```
 
 ---
@@ -32,6 +38,13 @@ All schema changes live in version-controlled SQL migration files under `supabas
 5. `0005_security_policies.sql` — Non-owner `roomorah_app` role (`NOBYPASSRLS`), `REVOKE ALL FROM PUBLIC`, `GRANT`s, and `ENABLE` + `FORCE ROW LEVEL SECURITY`.
 6. `0006_audit_logs.sql` — Append-only `audit_logs` table (`RESTRICT` on user/org deletion) + RLS.
 7. `0007_indexes_and_constraints.sql` — Performance indexes and check constraints.
+8. `0008_business_profile.sql` — `business_profiles` table + forced RLS + `roomorah_app` grants.
+9. `0009_properties.sql` — `properties` table + unique `(organization_id, property_code)` + composite unique `(organization_id, id)` + forced RLS.
+10. `0010_property_settings.sql` — `property_settings` table + composite FK preventing cross-org property linking + forced RLS.
+11. `0011_organization_preferences.sql` — `organization_preferences` table (`NUMERIC(12,2)` monetary columns for late fee and security deposit) + forced RLS.
+12. `0012_onboarding_progress.sql` — `onboarding_progress` table tracking `current_step`, `completed_steps`, `is_completed`, and `completed_at` + forced RLS.
+13. `0013_phase3_rbac_permissions.sql` — Idempotently inserts 9 Phase 3 RBAC permissions (`business_profile.*`, `properties.deactivate`, `property_settings.*`, `organization_preferences.*`, `onboarding.*`) and maps them to system roles.
+14. `0014_business_profile_indexes_and_constraints.sql` — Phase 3 search/filter indexes and additional data-integrity constraints.
 
 ### Strict Rules
 
