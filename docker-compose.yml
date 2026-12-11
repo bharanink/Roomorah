@@ -1,0 +1,57 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: roomorah-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: roomorah
+      POSTGRES_PASSWORD: roomorah_dev_password
+      POSTGRES_DB: roomorah
+    ports:
+      - '5432:5432'
+    volumes:
+      - roomorah_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U roomorah -d roomorah']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/api.Dockerfile
+    container_name: roomorah-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      API_HOST: 0.0.0.0
+      API_PORT: 4000
+      API_VERSION: 0.1.0
+      LOG_LEVEL: info
+      CORS_ORIGIN: http://localhost:5173,http://localhost:8080
+      DATABASE_URL: postgresql://roomorah:roomorah_dev_password@postgres:5432/roomorah?schema=public
+    ports:
+      - '4000:4000'
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:4000/api/v1/ready || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  web:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/web.Dockerfile
+    container_name: roomorah-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - '8080:80'
+
+volumes:
+  roomorah_pg_data:

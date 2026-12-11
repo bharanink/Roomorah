@@ -1,0 +1,41 @@
+{
+  "name": "roomorah",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Roomorah - Smart PG Management SaaS Platform",
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=20.11.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "dev:api": "pnpm --filter @roomorah/api dev",
+    "dev:web": "pnpm --filter @roomorah/web dev",
+    "dev:mobile": "pnpm --filter @roomorah/mobile start",
+    "build": "pnpm -r --workspace-concurrency=2 build",
+    "build:packages": "pnpm --filter \"./packages/*\" build",
+    "build:api": "pnpm --filter @roomorah/api build",
+    "build:web": "pnpm --filter @roomorah/web build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint",
+    "format": "prettier --write \"**/*.{ts,tsx,js,mjs,cjs,json,md,css,yml,yaml}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,cjs,json,md,css,yml,yaml}\"",
+    "test": "pnpm --filter @roomorah/i18n test && pnpm --filter @roomorah/validation test && pnpm --filter @roomorah/api-client test && pnpm --filter @roomorah/api test && pnpm --filter @roomorah/web test && pnpm --filter @roomorah/mobile test",
+    "test:seo": "pnpm --filter @roomorah/web test:seo",
+    "test:e2e": "pnpm --filter @roomorah/web test:e2e",
+    "db:generate": "pnpm --filter @roomorah/api db:generate",
+    "db:status": "node infrastructure/scripts/db-migrate.mjs status",
+    "db:migrate:create": "node infrastructure/scripts/db-migrate.mjs create",
+    "db:migrate:apply": "node infrastructure/scripts/db-migrate.mjs apply",
+    "db:verify": "node infrastructure/scripts/db-migrate.mjs verify",
+    "db:seed": "node infrastructure/scripts/db-migrate.mjs seed"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.18.0",
+    "eslint": "^9.18.0",
+    "globals": "^15.14.0",
+    "prettier": "^3.4.2",
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.20.0"
+  }
+}

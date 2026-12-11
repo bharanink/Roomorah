@@ -1,0 +1,52 @@
+import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
+import { MobileAuthProvider } from '../src/contexts/MobileAuthContext';
+import { MobileLocaleProvider, useMobileLocale } from '../src/contexts/MobileLocaleContext';
+import { MobileThemeProvider, useMobileTheme } from '../src/contexts/MobileThemeContext';
+
+void SplashScreen.preventAutoHideAsync().catch(() => {});
+
+function RootNavigator() {
+  const { palette, theme } = useMobileTheme();
+  const { t } = useMobileLocale();
+
+  useEffect(() => {
+    void SplashScreen.hideAsync().catch(() => {});
+  }, []);
+
+  return (
+    <>
+      <StatusBar style={theme === 'dark' ? 'light' : 'dark'} />
+      <Stack
+        screenOptions={{
+          headerStyle: { backgroundColor: palette.surface },
+          headerTintColor: palette.textPrimary,
+          headerTitleStyle: { fontWeight: '700' },
+          contentStyle: { backgroundColor: palette.canvas },
+        }}
+      >
+        <Stack.Screen name="index" options={{ title: t('brand.name'), headerShown: false }} />
+        <Stack.Screen name="home" options={{ title: t('mobile.home.title') }} />
+        <Stack.Screen name="login" options={{ title: t('nav.login') }} />
+        <Stack.Screen name="register" options={{ title: t('nav.register') }} />
+        <Stack.Screen name="forgot-password" options={{ title: t('auth.forgot.title') }} />
+        <Stack.Screen name="reset-password" options={{ title: t('auth.reset.title') }} />
+        <Stack.Screen name="verify-email" options={{ title: t('auth.verify.title') }} />
+      </Stack>
+    </>
+  );
+}
+
+export default function RootLayout() {
+  return (
+    <MobileThemeProvider>
+      <MobileLocaleProvider>
+        <MobileAuthProvider>
+          <RootNavigator />
+        </MobileAuthProvider>
+      </MobileLocaleProvider>
+    </MobileThemeProvider>
+  );
+}

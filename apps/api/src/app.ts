@@ -1,0 +1,232 @@
+import { randomUUID } from 'node:crypto';
+import cookie from '@fastify/cookie';
+import cors from '@fastify/cors';
+import helmet from '@fastify/helmet';
+import rateLimit from '@fastify/rate-limit';
+import swagger from '@fastify/swagger';
+import swaggerUi from '@fastify/swagger-ui';
+import type { PrismaClient } from '@prisma/client';
+import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
+import type { AppEnv } from './config/env.js';
+import { type EmailAdapter, createEmailAdapter } from './lib/email.js';
+import { AppError } from './lib/errors.js';
+import { createPrismaClient, createPrismaDatabaseProbe, type DatabaseProbe } from './lib/prisma.js';
+import { buildErrorResponse } from './lib/response.js';
+import { createAuthMiddleware } from './plugins/auth.js';
+import { registerAuthRoutes } from './routes/v1/auth.routes.js';
+import { registerOrganizationRoutes } from './routes/v1/organization.routes.js';
+import { registerSystemRoutes } from './routes/v1/system.routes.js';
+import { AuthService } from './services/auth.service.js';
+import { OrganizationService } from './services/organization.service.js';
+import { RbacService } from './services/rbac.service.js';
+import { SystemService } from './services/system.service.js';
+
+export interface BuildAppOptions {
+  env: AppEnv;
+  prisma?: PrismaClient;
+  dbProbe?: DatabaseProbe;
+  emailAdapter?: EmailAdapter;
+  logger?: boolean;
+}
+
+export async function buildApp(options: BuildAppOptions): Promise<FastifyInstance> {
+  const { env } = options;
+
+  const ownsPrisma = !options.prisma;
+  const prisma = options.prisma ?? createPrismaClient(env.DATABASE_URL);
+  const dbProbe = options.dbProbe ?? createPrismaDatabaseProbe(prisma);
+  const emailAdapter = options.emailAdapter ?? createEmailAdapter(env);
+
+  const app = Fastify({
+    logger:
+      options.logger === false
+        ? false
+        : {
+            level: env.LOG_LEVEL,
+            redact: [
+              'req.headers.authorization',
+              'req.headers.cookie',
+              'req.body.password',
+              'req.body.confirmPassword',
+              'req.body.newPassword',
+              'req.body.token',
+            ],
+          },
+    genReqId: (req) => {
+      const incoming = req.headers['x-request-id'];
+      if (typeof incoming === 'string' && incoming.trim().length > 0 && incoming.length <= 128) {
+        return incoming.trim();
+      }
+      return randomUUID();
+    },
+  });
+
+  app.addHook('onSend', async (request, reply, payload) => {
+    reply.header('x-request-id', request.id);
+    return payload;
+  });
+
+  await app.register(cookie);
+  await app.register(rateLimit, {
+    global: false,
+  });
+
+  await app.register(helmet, {
+    contentSecurityPolicy: false,
+  });
+
+  const allowedOrigins = env.CORS_ORIGIN.split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
+  await app.register(cors, {
+    origin: (origin, cb) => {
+      if (!origin || allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
+        cb(null, true);
+        return;
+      }
+      cb(new Error('Origin not allowed by CORS'), false);
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'X-Request-Id',
+      'X-CSRF-Token',
+      'X-Client-Type',
+    ],
+  });
+
+  await app.register(swagger, {
+    openapi: {
+      openapi: '3.0.3',
+      info: {
+        title: 'Roomorah API',
+        description:
+          'Phase 2 REST API for Roomorah — Authentication, Multi-Tenancy, RBAC, and System Core.',
+        version: env.API_VERSION,
+      },
+      servers: [
+        {
+          url: `http://localhost:${env.API_PORT}`,
+          description: 'Local development server',
+        },
+      ],
+      tags: [
+        { name: 'System', description: 'Health, readiness, and API version endpoints' },
+        { name: 'Public', description: 'Public website intake endpoints' },
+        { name: 'Authentication', description: 'Roomorah authentication, sessions, and recovery' },
+        { name: 'Organizations', description: 'Multi-tenant organization management & switching' },
+        { name: 'RBAC', description: 'Organization membership, roles, and permissions' },
+      ],
+    },
+  });
+
+  await app.register(swaggerUi, {
+    routePrefix: '/api/v1/docs',
+    uiConfig: {
+      docExpansion: 'list',
+      deepLinking: false,
+    },
+  });
+
+  const systemService = new SystemService(env, dbProbe);
+  const authService = new AuthService(prisma, env, emailAdapter);
+  const organizationService = new OrganizationService(prisma, env);
+  const rbacService = new RbacService(prisma, env);
+  const authenticate = createAuthMiddleware(prisma, env);
+
+  app.setNotFoundHandler((request, reply) => {
+    return reply.status(404).send(
+      buildErrorResponse(
+        {
+          code: 'NOT_FOUND',
+          message: `Route ${request.method} ${request.url} was not found`,
+        },
+        request.id,
+        env.API_VERSION,
+      ),
+    );
+  });
+
+  app.setErrorHandler((error: FastifyError | AppError, request, reply) => {
+    if (error instanceof AppError) {
+      return reply.status(error.statusCode).send(
+        buildErrorResponse(
+          {
+            code: error.code,
+            message: error.message,
+            details: error.details,
+          },
+          request.id,
+          env.API_VERSION,
+        ),
+      );
+    }
+
+    request.log.error({ err: error, requestId: request.id }, 'Unhandled request error');
+
+    if ('validation' in error && error.validation) {
+      return reply.status(400).send(
+        buildErrorResponse(
+          {
+            code: 'BAD_REQUEST',
+            message: 'Invalid request payload or parameters',
+          },
+          request.id,
+          env.API_VERSION,
+        ),
+      );
+    }
+
+    if (error.statusCode && error.statusCode >= 400 && error.statusCode < 500) {
+      return reply.status(error.statusCode).send(
+        buildErrorResponse(
+          {
+            code: error.statusCode === 429 ? 'RATE_LIMITED' : 'REQUEST_ERROR',
+            message:
+              error.statusCode === 429
+                ? 'Too many requests. Please wait a moment and try again.'
+                : 'The request could not be processed',
+          },
+          request.id,
+          env.API_VERSION,
+        ),
+      );
+    }
+
+    return reply.status(500).send(
+      buildErrorResponse(
+        {
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'An unexpected error occurred',
+        },
+        request.id,
+        env.API_VERSION,
+      ),
+    );
+  });
+
+  await app.register(
+    async (v1) => {
+      await registerSystemRoutes(v1, { env, systemService });
+      await registerAuthRoutes(v1, { env, authService, authenticate });
+      await registerOrganizationRoutes(v1, {
+        env,
+        organizationService,
+        rbacService,
+        authenticate,
+      });
+    },
+    { prefix: '/api/v1' },
+  );
+
+  if (ownsPrisma) {
+    app.addHook('onClose', async () => {
+      await dbProbe.disconnect();
+    });
+  }
+
+  return app;
+}

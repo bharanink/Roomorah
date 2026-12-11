@@ -1,0 +1,363 @@
+import type {
+  ActiveWorkspaceContext,
+  ApiErrorResponse,
+  ApiSuccessResponse,
+  AuthSessionData,
+  ContactInquiryInput,
+  ContactInquiryReceipt,
+  CreateOrganizationRequest,
+  ForgotPasswordRequest,
+  HealthStatusData,
+  LoginRequest,
+  OrganizationMemberItem,
+  OrganizationSummary,
+  PermissionSummary,
+  ReadinessStatusData,
+  RegisterRequest,
+  ResetPasswordRequest,
+  RoleSummary,
+  UpdateMemberRoleRequest,
+  UpdateOrganizationRequest,
+  VerifyEmailRequest,
+  VersionInfoData,
+} from '@roomorah/shared-types';
+
+export type ApiClientErrorKind = 'network' | 'timeout' | 'http' | 'parse';
+
+export class ApiClientError extends Error {
+  readonly kind: ApiClientErrorKind;
+  readonly status?: number;
+  readonly code?: string;
+  readonly requestId?: string;
+
+  constructor(
+    message: string,
+    options: {
+      kind: ApiClientErrorKind;
+      status?: number;
+      code?: string;
+      requestId?: string;
+      cause?: unknown;
+    },
+  ) {
+    super(message, { cause: options.cause });
+    this.name = 'ApiClientError';
+    this.kind = options.kind;
+    this.status = options.status;
+    this.code = options.code;
+    this.requestId = options.requestId;
+  }
+}
+
+export interface ApiClientConfig {
+  baseUrl: string;
+  timeoutMs?: number;
+  fetchImpl?: typeof fetch;
+  defaultHeaders?: Record<string, string>;
+  credentials?: RequestCredentials;
+  clientType?: 'web' | 'mobile';
+  getAccessToken?: () => string | null;
+  getCsrfToken?: () => string | null;
+}
+
+const DEFAULT_TIMEOUT_MS = 10_000;
+
+function normalizeBaseUrl(baseUrl: string): string {
+  return baseUrl.replace(/\/+$/, '');
+}
+
+function readBrowserCookie(name: string): string | null {
+  if (typeof document === 'undefined' || !document.cookie) return null;
+  const pairs = document.cookie.split(';');
+  for (const pair of pairs) {
+    const [rawKey, ...rest] = pair.trim().split('=');
+    if (rawKey === name) {
+      return decodeURIComponent(rest.join('='));
+    }
+  }
+  return null;
+}
+
+export class RoomorahApiClient {
+  private readonly baseUrl: string;
+  private readonly timeoutMs: number;
+  private readonly fetchImpl?: typeof fetch;
+  private readonly defaultHeaders: Record<string, string>;
+  private readonly credentials?: RequestCredentials;
+  private readonly clientType?: 'web' | 'mobile';
+  private readonly getAccessToken?: () => string | null;
+  private readonly getCsrfToken?: () => string | null;
+
+  constructor(config: ApiClientConfig) {
+    if (!config.baseUrl) {
+      throw new Error('RoomorahApiClient requires a non-empty baseUrl');
+    }
+    this.baseUrl = normalizeBaseUrl(config.baseUrl);
+    this.timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.fetchImpl = config.fetchImpl;
+    this.defaultHeaders = config.defaultHeaders ?? {};
+    this.credentials = config.credentials;
+    this.clientType = config.clientType;
+    this.getAccessToken = config.getAccessToken;
+    this.getCsrfToken = config.getCsrfToken;
+  }
+
+  async request<T>(path: string, init: RequestInit = {}): Promise<ApiSuccessResponse<T>> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+
+    const url = `${this.baseUrl}${path.startsWith('/') ? path : `/${path}`}`;
+    const method = (init.method ?? 'GET').toUpperCase();
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      ...this.defaultHeaders,
+      ...(init.headers as Record<string, string> | undefined),
+    };
+
+    if (this.clientType) {
+      headers['X-Client-Type'] = this.clientType;
+    }
+
+    const accessToken = this.getAccessToken?.();
+    if (accessToken && !headers['Authorization']) {
+      headers['Authorization'] = `Bearer ${accessToken}`;
+    }
+
+    if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS' && !accessToken) {
+      const csrfToken = this.getCsrfToken?.() ?? readBrowserCookie('rmh_csrf');
+      if (csrfToken && !headers['X-CSRF-Token']) {
+        headers['X-CSRF-Token'] = csrfToken;
+      }
+    }
+
+    if (init.body && !headers['Content-Type']) {
+      headers['Content-Type'] = 'application/json';
+    }
+
+    let response: Response;
+    try {
+      const fetchFn = this.fetchImpl ?? globalThis.fetch;
+      response = await fetchFn(url, {
+        ...init,
+        headers,
+        credentials: init.credentials ?? this.credentials,
+        signal: controller.signal,
+      });
+    } catch (error) {
+      clearTimeout(timer);
+      if (error instanceof Error && error.name === 'AbortError') {
+        throw new ApiClientError('Request timed out while contacting Roomorah API', {
+          kind: 'timeout',
+          cause: error,
+        });
+      }
+      throw new ApiClientError('Network error while contacting Roomorah API', {
+        kind: 'network',
+        cause: error,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+
+    let payload: ApiSuccessResponse<T> | ApiErrorResponse;
+    try {
+      payload = (await response.json()) as ApiSuccessResponse<T> | ApiErrorResponse;
+    } catch (error) {
+      throw new ApiClientError(`Invalid JSON response (HTTP ${response.status})`, {
+        kind: 'parse',
+        status: response.status,
+        cause: error,
+      });
+    }
+
+    if (!response.ok || !payload.success) {
+      const errorPayload = !payload.success ? payload : undefined;
+      throw new ApiClientError(
+        errorPayload?.error.message ?? `API request failed with status ${response.status}`,
+        {
+          kind: 'http',
+          status: response.status,
+          code: errorPayload?.error.code,
+          requestId: errorPayload?.meta?.requestId,
+        },
+      );
+    }
+
+    return payload;
+  }
+
+  // System & Public
+  getHealth(): Promise<ApiSuccessResponse<HealthStatusData>> {
+    return this.request<HealthStatusData>('/api/v1/health');
+  }
+
+  getReady(): Promise<ApiSuccessResponse<ReadinessStatusData>> {
+    return this.request<ReadinessStatusData>('/api/v1/ready');
+  }
+
+  getVersion(): Promise<ApiSuccessResponse<VersionInfoData>> {
+    return this.request<VersionInfoData>('/api/v1/version');
+  }
+
+  submitContactInquiry(
+    input: ContactInquiryInput,
+  ): Promise<ApiSuccessResponse<ContactInquiryReceipt>> {
+    return this.request<ContactInquiryReceipt>('/api/v1/contact', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  // Authentication
+  register(input: RegisterRequest): Promise<ApiSuccessResponse<AuthSessionData>> {
+    return this.request<AuthSessionData>('/api/v1/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  login(input: LoginRequest): Promise<ApiSuccessResponse<AuthSessionData>> {
+    return this.request<AuthSessionData>('/api/v1/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  logout(refreshToken?: string): Promise<ApiSuccessResponse<{ loggedOut: boolean }>> {
+    return this.request<{ loggedOut: boolean }>('/api/v1/auth/logout', {
+      method: 'POST',
+      body: JSON.stringify(refreshToken ? { refreshToken } : {}),
+    });
+  }
+
+  logoutAll(): Promise<ApiSuccessResponse<{ revokedSessions: number }>> {
+    return this.request<{ revokedSessions: number }>('/api/v1/auth/logout-all', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  }
+
+  refresh(refreshToken?: string): Promise<ApiSuccessResponse<AuthSessionData>> {
+    return this.request<AuthSessionData>('/api/v1/auth/refresh', {
+      method: 'POST',
+      body: JSON.stringify(refreshToken ? { refreshToken } : {}),
+    });
+  }
+
+  getMe(): Promise<ApiSuccessResponse<AuthSessionData>> {
+    return this.request<AuthSessionData>('/api/v1/auth/me');
+  }
+
+  forgotPassword(
+    input: ForgotPasswordRequest,
+  ): Promise<ApiSuccessResponse<{ accepted: boolean; message: string }>> {
+    return this.request<{ accepted: boolean; message: string }>('/api/v1/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  resetPassword(
+    input: ResetPasswordRequest,
+  ): Promise<ApiSuccessResponse<{ passwordReset: boolean }>> {
+    return this.request<{ passwordReset: boolean }>('/api/v1/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  verifyEmail(input: VerifyEmailRequest): Promise<ApiSuccessResponse<{ verified: boolean }>> {
+    return this.request<{ verified: boolean }>('/api/v1/auth/verify-email', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  resendVerification(
+    email?: string,
+  ): Promise<ApiSuccessResponse<{ sent: boolean; message: string }>> {
+    return this.request<{ sent: boolean; message: string }>('/api/v1/auth/resend-verification', {
+      method: 'POST',
+      body: JSON.stringify(email ? { email } : {}),
+    });
+  }
+
+  // Organizations & Memberships
+  createOrganization(input: CreateOrganizationRequest): Promise<
+    ApiSuccessResponse<{
+      organization: OrganizationSummary;
+      activeWorkspace: ActiveWorkspaceContext;
+    }>
+  > {
+    return this.request('/api/v1/organizations', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  listOrganizations(): Promise<
+    ApiSuccessResponse<{ organizations: readonly OrganizationSummary[] }>
+  > {
+    return this.request('/api/v1/organizations');
+  }
+
+  getOrganization(
+    organizationId: string,
+  ): Promise<ApiSuccessResponse<{ organization: OrganizationSummary }>> {
+    return this.request(`/api/v1/organizations/${organizationId}`);
+  }
+
+  updateOrganization(
+    organizationId: string,
+    input: UpdateOrganizationRequest,
+  ): Promise<ApiSuccessResponse<{ organization: OrganizationSummary }>> {
+    return this.request(`/api/v1/organizations/${organizationId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  }
+
+  switchOrganization(organizationId: string): Promise<ApiSuccessResponse<AuthSessionData>> {
+    return this.request(`/api/v1/organizations/${organizationId}/switch`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  }
+
+  listMembers(
+    organizationId: string,
+  ): Promise<ApiSuccessResponse<{ members: readonly OrganizationMemberItem[] }>> {
+    return this.request(`/api/v1/organizations/${organizationId}/members`);
+  }
+
+  getMyMembership(organizationId: string): Promise<ApiSuccessResponse<ActiveWorkspaceContext>> {
+    return this.request(`/api/v1/organizations/${organizationId}/members/me`);
+  }
+
+  listRoles(
+    organizationId: string,
+  ): Promise<ApiSuccessResponse<{ roles: readonly RoleSummary[] }>> {
+    return this.request(`/api/v1/organizations/${organizationId}/roles`);
+  }
+
+  listPermissions(
+    organizationId: string,
+  ): Promise<ApiSuccessResponse<{ permissions: readonly PermissionSummary[] }>> {
+    return this.request(`/api/v1/organizations/${organizationId}/permissions`);
+  }
+
+  updateMemberRole(
+    organizationId: string,
+    membershipId: string,
+    input: UpdateMemberRoleRequest,
+  ): Promise<ApiSuccessResponse<{ member: OrganizationMemberItem }>> {
+    return this.request(`/api/v1/organizations/${organizationId}/members/${membershipId}/role`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  }
+}
+
+export function createApiClient(config: ApiClientConfig): RoomorahApiClient {
+  return new RoomorahApiClient(config);
+}

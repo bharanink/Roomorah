@@ -1,0 +1,105 @@
+# Roomorah Backend API & Environment Reference
+
+## 1. API Design & Conventions
+
+- **Base Prefix**: `/api/v1`
+- **Documentation UI**: `GET /api/v1/docs` (Swagger UI)
+- **OpenAPI Spec JSON**: `GET /api/v1/docs/json`
+- **Request Tracing**: Every request accepts or generates an `X-Request-Id` header echoed in responses and included in `meta.requestId`.
+
+### Standard Response Envelope
+
+Success:
+
+```json
+{
+  "success": true,
+  "data": {},
+  "meta": {
+    "requestId": "uuid",
+    "timestamp": "2026-12-11T15:00:00.000Z",
+    "version": "0.1.0"
+  }
+}
+```
+
+Error:
+
+```json
+{
+  "success": false,
+  "error": {
+    "code": "SERVICE_UNAVAILABLE",
+    "message": "Human-readable safe error message"
+  },
+  "meta": {
+    "requestId": "uuid",
+    "timestamp": "2026-12-11T15:00:00.000Z",
+    "version": "0.1.0"
+  }
+}
+```
+
+Internal exceptions never expose stack traces, credentials, or database connection details.
+
+---
+
+## 2. API Endpoints (`/api/v1`)
+
+| Method  | Path                                                               | Description                                                         | Auth / Scope                |
+| ------- | ------------------------------------------------------------------ | ------------------------------------------------------------------- | --------------------------- |
+| `GET`   | `/api/v1/health`                                                   | Liveness check                                                      | Public                      |
+| `GET`   | `/api/v1/ready`                                                    | Readiness check verifying live PostgreSQL connectivity (`SELECT 1`) | Public                      |
+| `GET`   | `/api/v1/version`                                                  | Service version metadata                                            | Public                      |
+| `POST`  | `/api/v1/contact`                                                  | Public PG operator contact inquiry                                  | Public                      |
+| `POST`  | `/api/v1/auth/register`                                            | Register user + first PG org + `BUSINESS_OWNER` role                | Public                      |
+| `POST`  | `/api/v1/auth/login`                                               | Sign in (Web HttpOnly cookies / Mobile tokens)                      | Public                      |
+| `POST`  | `/api/v1/auth/logout`                                              | Revoke current refresh session                                      | Cookie/Bearer + CSRF        |
+| `POST`  | `/api/v1/auth/logout-all`                                          | Revoke all active user sessions                                     | Authenticated + CSRF        |
+| `POST`  | `/api/v1/auth/refresh`                                             | Rotate refresh token & issue new access token                       | Refresh Token + CSRF        |
+| `GET`   | `/api/v1/auth/me`                                                  | Active user profile, organizations, active workspace & permissions  | Authenticated               |
+| `POST`  | `/api/v1/auth/forgot-password`                                     | Request single-use password reset token                             | Public                      |
+| `POST`  | `/api/v1/auth/reset-password`                                      | Reset password & revoke all active sessions                         | Public (Token)              |
+| `POST`  | `/api/v1/auth/verify-email`                                        | Verify email with single-use token                                  | Public (Token)              |
+| `POST`  | `/api/v1/auth/resend-verification`                                 | Resend email verification token                                     | Auth or Email + CSRF        |
+| `POST`  | `/api/v1/organizations`                                            | Create a new PG organization                                        | Authenticated + CSRF        |
+| `GET`   | `/api/v1/organizations`                                            | List user's active organizations                                    | Authenticated               |
+| `GET`   | `/api/v1/organizations/:organizationId`                            | Get active organization (`organization.view`)                       | Active Tenant + RBAC        |
+| `PATCH` | `/api/v1/organizations/:organizationId`                            | Update active organization (`organization.update`)                  | Active Tenant + RBAC + CSRF |
+| `POST`  | `/api/v1/organizations/:organizationId/switch`                     | Switch session active organization                                  | Authenticated Member + CSRF |
+| `GET`   | `/api/v1/organizations/:organizationId/members`                    | List org members (`users.view`)                                     | Active Tenant + RBAC        |
+| `GET`   | `/api/v1/organizations/:organizationId/members/me`                 | Get active role & permissions                                       | Active Tenant               |
+| `GET`   | `/api/v1/organizations/:organizationId/roles`                      | List available org roles                                            | Active Tenant + RBAC        |
+| `GET`   | `/api/v1/organizations/:organizationId/permissions`                | List platform permissions                                           | Active Tenant + RBAC        |
+| `PATCH` | `/api/v1/organizations/:organizationId/members/:membershipId/role` | Update member role (`users.manage`, audited)                        | Active Tenant + RBAC + CSRF |
+
+---
+
+## 3. Environment Variable Reference
+
+| Variable                               | Required     | Default                                       | Description                                                                         |
+| -------------------------------------- | ------------ | --------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `NODE_ENV`                             | No           | `development`                                 | `development` \| `test` \| `production`                                             |
+| `API_HOST`                             | No           | `0.0.0.0`                                     | Fastify bind host                                                                   |
+| `API_PORT`                             | No           | `4000`                                        | Fastify TCP port (`1`-`65535`)                                                      |
+| `API_VERSION`                          | No           | `0.1.0`                                       | Version returned in API metadata                                                    |
+| `LOG_LEVEL`                            | No           | `info`                                        | Pino log level (`fatal`..`silent`)                                                  |
+| `CORS_ORIGIN`                          | No           | `http://localhost:5173,http://localhost:8081` | Comma-separated allowed origins                                                     |
+| `DATABASE_URL`                         | **Yes**      | —                                             | Runtime PostgreSQL connection URI (Supabase Session Pooler with `?sslmode=require`) |
+| `DIRECT_URL`                           | No           | —                                             | Direct/migration PostgreSQL connection URI used by SQL migrations & Prisma          |
+| `SUPABASE_URL`                         | No           | `https://fnaxjakgdhfwljqylppd.supabase.co`    | Supabase project URL reference                                                      |
+| `DB_APP_ROLE`                          | No           | —                                             | Optional non-owner role (`roomorah_app`) activated via `SET LOCAL ROLE`             |
+| `JWT_ACCESS_SECRET`                    | Prod **Yes** | Dev fallback                                  | 32+ char HS256 signing secret for short-lived access tokens                         |
+| `ACCESS_TOKEN_TTL_SECONDS`             | No           | `900`                                         | Access token lifetime in seconds                                                    |
+| `REFRESH_TOKEN_TTL_DAYS`               | No           | `30`                                          | Refresh session lifetime in days                                                    |
+| `COOKIE_SECURE`                        | No           | `NODE_ENV=production`                         | Whether auth cookies require HTTPS                                                  |
+| `COOKIE_SAME_SITE`                     | No           | `lax`                                         | `lax` \| `strict` \| `none`                                                         |
+| `EMAIL_PROVIDER`                       | No           | `local`                                       | `local` \| `smtp` \| `none`                                                         |
+| `EMAIL_FROM`                           | No           | `Roomorah <no-reply@roomorah.in>`             | Sender header for verification/reset emails                                         |
+| `SMTP_HOST` / `PORT` / `USER` / `PASS` | Cond.        | —                                             | SMTP credentials when `EMAIL_PROVIDER=smtp`                                         |
+| `APP_PUBLIC_URL`                       | No           | `http://localhost:5173`                       | Base web URL used inside verification/reset links                                   |
+| `VITE_API_BASE_URL`                    | No           | `http://localhost:4000`                       | API base URL used by Vite web app                                                   |
+| `VITE_SITE_URL`                        | No           | `https://roomorah.in`                         | Canonical site URL for SEO metadata                                                 |
+| `EXPO_PUBLIC_API_BASE_URL`             | No           | `http://localhost:4000`                       | API base URL used by Expo mobile app                                                |
+
+Invalid environment configurations throw `EnvValidationError` and terminate startup safely.

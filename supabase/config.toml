@@ -1,0 +1,19 @@
+# Roomorah Supabase CLI Configuration
+# Target project reference: fnaxjakgdhfwljqylppd
+
+project_id = "fnaxjakgdhfwljqylppd"
+
+[api]
+enabled = false
+
+[db]
+port = 54322
+major_version = 16
+
+[db.migrations]
+enabled = true
+schema_paths = []
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]

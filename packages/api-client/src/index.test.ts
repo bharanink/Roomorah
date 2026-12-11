@@ -1,0 +1,156 @@
+import { describe, expect, it, vi } from 'vitest';
+import { ApiClientError, createApiClient } from './index.js';
+
+describe('@roomorah/api-client', () => {
+  it('fetches health status cleanly', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            status: 'ok',
+            service: 'roomorah-api',
+            environment: 'test',
+            uptimeSeconds: 12,
+          },
+          meta: {
+            requestId: 'req-1',
+            timestamp: '2026-12-11T00:00:00.000Z',
+            version: '0.1.0',
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    const client = createApiClient({
+      baseUrl: 'http://localhost:4000/',
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+
+    const res = await client.getHealth();
+    expect(res.success).toBe(true);
+    expect(res.data.status).toBe('ok');
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:4000/api/v1/health',
+      expect.objectContaining({ headers: expect.objectContaining({ Accept: 'application/json' }) }),
+    );
+  });
+
+  it('attaches Bearer token and clientType header for mobile requests', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: { organizations: [] },
+          meta: { requestId: 'req-m', timestamp: '2026-12-11T00:00:00.000Z', version: '0.1.0' },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    const client = createApiClient({
+      baseUrl: 'http://localhost:4000',
+      clientType: 'mobile',
+      getAccessToken: () => 'token-abc',
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+
+    await client.listOrganizations();
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:4000/api/v1/organizations',
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          Authorization: 'Bearer token-abc',
+          'X-Client-Type': 'mobile',
+        }),
+      }),
+    );
+  });
+
+  it('attaches X-CSRF-Token on cookie-based state-changing requests', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: { loggedOut: true },
+          meta: { requestId: 'req-c', timestamp: '2026-12-11T00:00:00.000Z', version: '0.1.0' },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    const client = createApiClient({
+      baseUrl: 'http://localhost:4000',
+      credentials: 'include',
+      getCsrfToken: () => 'csrf-xyz',
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+
+    await client.logout();
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:4000/api/v1/auth/logout',
+      expect.objectContaining({
+        credentials: 'include',
+        headers: expect.objectContaining({ 'X-CSRF-Token': 'csrf-xyz' }),
+      }),
+    );
+  });
+
+  it('classifies HTTP 503 readiness failures as ApiClientError kind=http', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          success: false,
+          error: {
+            code: 'SERVICE_UNAVAILABLE',
+            message: 'Database connectivity check failed',
+          },
+          meta: {
+            requestId: 'req-2',
+            timestamp: '2026-12-11T00:00:00.000Z',
+            version: '0.1.0',
+          },
+        }),
+        { status: 503, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    const client = createApiClient({
+      baseUrl: 'http://localhost:4000',
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+
+    await expect(client.getReady()).rejects.toMatchObject({
+      name: 'ApiClientError',
+      kind: 'http',
+      status: 503,
+      code: 'SERVICE_UNAVAILABLE',
+      requestId: 'req-2',
+    });
+  });
+
+  it('classifies offline/network failures as ApiClientError kind=network', async () => {
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+    const client = createApiClient({
+      baseUrl: 'http://localhost:4000',
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+
+    await expect(client.getVersion()).rejects.toBeInstanceOf(ApiClientError);
+    await expect(client.getVersion()).rejects.toMatchObject({ kind: 'network' });
+  });
+
+  it('classifies aborted requests as ApiClientError kind=timeout', async () => {
+    const abortError = new Error('The operation was aborted');
+    abortError.name = 'AbortError';
+    const fetchMock = vi.fn().mockRejectedValue(abortError);
+    const client = createApiClient({
+      baseUrl: 'http://localhost:4000',
+      timeoutMs: 100,
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+
+    await expect(client.getHealth()).rejects.toMatchObject({ kind: 'timeout' });
+  });
+});

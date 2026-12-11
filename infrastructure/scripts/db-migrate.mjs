@@ -1,0 +1,242 @@
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const rootDir = path.resolve(__dirname, '..', '..');
+const migrationsDir = path.join(rootDir, 'supabase', 'migrations');
+const seedFilePath = path.join(rootDir, 'supabase', 'seed.sql');
+const apiPackageJson = path.join(rootDir, 'apps', 'api', 'package.json');
+const require = createRequire(apiPackageJson);
+
+const { Client } = require('pg');
+
+function getMigrationFiles() {
+  if (!existsSync(migrationsDir)) return [];
+  return readdirSync(migrationsDir)
+    .filter((file) => /^\d{4}_.+\.sql$/.test(file))
+    .sort();
+}
+
+function sha256(content) {
+  return createHash('sha256').update(content, 'utf8').digest('hex');
+}
+
+function getConnectionString() {
+  const url = process.env.DIRECT_URL || process.env.DATABASE_URL;
+  if (!url) {
+    throw new Error('DIRECT_URL or DATABASE_URL environment variable is required.');
+  }
+  return url;
+}
+
+async function withPgClient(fn) {
+  const client = new Client({ connectionString: getConnectionString() });
+  await client.connect();
+  try {
+    return await fn(client);
+  } finally {
+    await client.end();
+  }
+}
+
+async function ensureMigrationsTable(client) {
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS public.schema_migrations (
+      version    VARCHAR(128) PRIMARY KEY,
+      checksum   VARCHAR(64)  NOT NULL,
+      applied_at TIMESTAMPTZ  NOT NULL DEFAULT now()
+    );
+  `);
+}
+
+async function cmdCreate(nameArg) {
+  if (!nameArg) {
+    throw new Error('Usage: pnpm db:migrate:create -- <migration_name>');
+  }
+  const safeName = nameArg
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  if (!safeName) {
+    throw new Error('Migration name must contain alphanumeric characters.');
+  }
+  const existing = getMigrationFiles();
+  const lastNum = existing.length > 0 ? Number(existing[existing.length - 1].slice(0, 4)) : 0;
+  const nextPrefix = String(lastNum + 1).padStart(4, '0');
+  const fileName = `${nextPrefix}_${safeName}.sql`;
+  const targetPath = path.join(migrationsDir, fileName);
+  const template = `-- =============================================================================
+-- Migration: ${fileName}
+-- Purpose:   Describe the database schema change here.
+-- Rollback:  Document safe rollback SQL statements here.
+-- =============================================================================
+
+BEGIN;
+
+-- Write additive, non-destructive SQL changes here.
+
+COMMIT;
+`;
+  writeFileSync(targetPath, template, 'utf8');
+  console.log(`Created SQL migration: supabase/migrations/${fileName}`);
+}
+
+async function cmdStatus() {
+  const files = getMigrationFiles();
+  await withPgClient(async (client) => {
+    await ensureMigrationsTable(client);
+    const { rows } = await client.query(
+      'SELECT version, checksum, applied_at FROM public.schema_migrations ORDER BY version ASC',
+    );
+    const appliedMap = new Map(rows.map((r) => [r.version, r]));
+    console.log('Migration Status:');
+    for (const file of files) {
+      const content = readFileSync(path.join(migrationsDir, file), 'utf8');
+      const currentHash = sha256(content);
+      const record = appliedMap.get(file);
+      if (!record) {
+        console.log(`  [PENDING] ${file}`);
+      } else if (record.checksum !== currentHash) {
+        console.log(`  [DRIFT!]  ${file} (checksum mismatch with applied migration)`);
+      } else {
+        console.log(`  [APPLIED] ${file} (${new Date(record.applied_at).toISOString()})`);
+      }
+    }
+  });
+}
+
+async function cmdApply() {
+  const files = getMigrationFiles();
+  await withPgClient(async (client) => {
+    await ensureMigrationsTable(client);
+    const { rows } = await client.query(
+      'SELECT version, checksum FROM public.schema_migrations ORDER BY version ASC',
+    );
+    const appliedMap = new Map(rows.map((r) => [r.version, r.checksum]));
+
+    let appliedCount = 0;
+    for (const file of files) {
+      const sql = readFileSync(path.join(migrationsDir, file), 'utf8');
+      const hash = sha256(sql);
+      const existingHash = appliedMap.get(file);
+      if (existingHash) {
+        if (existingHash !== hash) {
+          throw new Error(
+            `Refusing to continue: applied migration ${file} was modified after application.`,
+          );
+        }
+        continue;
+      }
+
+      console.log(`Applying ${file}...`);
+      await client.query(sql);
+      await client.query(
+        'INSERT INTO public.schema_migrations (version, checksum) VALUES ($1, $2)',
+        [file, hash],
+      );
+      appliedCount += 1;
+    }
+
+    console.log(
+      appliedCount === 0
+        ? 'Database is up to date. No pending SQL migrations.'
+        : `Successfully applied ${appliedCount} SQL migration(s).`,
+    );
+  });
+}
+
+async function cmdSeed() {
+  const sql = readFileSync(seedFilePath, 'utf8');
+  await withPgClient(async (client) => {
+    await client.query(sql);
+    console.log('Executed supabase/seed.sql successfully.');
+  });
+}
+
+async function cmdVerify() {
+  const expectedTables = [
+    'schema_migrations',
+    'platform_metadata',
+    'system_heartbeats',
+    'users',
+    'refresh_sessions',
+    'email_verification_tokens',
+    'password_reset_tokens',
+    'organizations',
+    'organization_memberships',
+    'roles',
+    'permissions',
+    'role_permissions',
+    'audit_logs',
+  ];
+
+  await withPgClient(async (client) => {
+    const tablesRes = await client.query(
+      `SELECT tablename, rowsecurity FROM pg_tables WHERE schemaname = 'public'`,
+    );
+    const tableMap = new Map(tablesRes.rows.map((r) => [r.tablename, r.rowsecurity]));
+    for (const table of expectedTables) {
+      if (!tableMap.has(table)) {
+        throw new Error(`Missing expected table: public.${table}`);
+      }
+    }
+
+    const rlsRequired = [
+      'users',
+      'refresh_sessions',
+      'email_verification_tokens',
+      'password_reset_tokens',
+      'organizations',
+      'organization_memberships',
+      'roles',
+      'audit_logs',
+    ];
+    for (const table of rlsRequired) {
+      if (!tableMap.get(table)) {
+        throw new Error(`RLS is not enabled on public.${table}`);
+      }
+    }
+
+    const rolesCount = await client.query(
+      'SELECT COUNT(*)::int AS cnt FROM public.roles WHERE is_system_role = true',
+    );
+    const permsCount = await client.query('SELECT COUNT(*)::int AS cnt FROM public.permissions');
+    console.log(
+      `Schema verification passed: ${expectedTables.length} tables, ${rolesCount.rows[0].cnt} system roles, ${permsCount.rows[0].cnt} permissions, RLS active on ${rlsRequired.length} tables.`,
+    );
+  });
+}
+
+const [, , command, arg] = process.argv;
+
+try {
+  switch (command) {
+    case 'create':
+      await cmdCreate(arg);
+      break;
+    case 'status':
+      await cmdStatus();
+      break;
+    case 'apply':
+      await cmdApply();
+      break;
+    case 'seed':
+      await cmdSeed();
+      break;
+    case 'verify':
+      await cmdVerify();
+      break;
+    default:
+      console.error(
+        'Usage: node infrastructure/scripts/db-migrate.mjs <status|create <name>|apply|seed|verify>',
+      );
+      process.exit(1);
+  }
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exit(1);
+}

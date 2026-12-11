@@ -1,0 +1,56 @@
+/* Roomorah Design System Tokens — Strictly Light and Dark Modes */
+:root {
+  --bg-canvas: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f1f5f9;
+  --bg-elevated: #ffffff;
+
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+
+  --border-subtle: #e2e8f0;
+  --border-strong: #cbd5e1;
+
+  --brand-primary: #4f46e5;
+  --brand-primary-hover: #4338ca;
+  --brand-secondary: #0d9488;
+  --brand-accent: #f97316;
+
+  --status-success-bg: #ecfdf5;
+  --status-success-fg: #047857;
+  --status-warning-bg: #fffbeb;
+  --status-warning-fg: #b45309;
+  --status-error-bg: #fef2f2;
+  --status-error-fg: #b91c1c;
+  --status-info-bg: #eff6ff;
+  --status-info-fg: #1d4ed8;
+}
+
+.dark {
+  --bg-canvas: #0b1120;
+  --bg-surface: #111827;
+  --bg-subtle: #1e293b;
+  --bg-elevated: #172033;
+
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+
+  --border-subtle: #1e293b;
+  --border-strong: #334155;
+
+  --brand-primary: #6366f1;
+  --brand-primary-hover: #818cf8;
+  --brand-secondary: #14b8a6;
+  --brand-accent: #fb923c;
+
+  --status-success-bg: rgba(16, 185, 129, 0.14);
+  --status-success-fg: #6ee7b7;
+  --status-warning-bg: rgba(245, 158, 11, 0.14);
+  --status-warning-fg: #fcd34d;
+  --status-error-bg: rgba(239, 68, 68, 0.14);
+  --status-error-fg: #fca5a5;
+  --status-info-bg: rgba(59, 130, 246, 0.14);
+  --status-info-fg: #93c5fd;
+}

@@ -1,0 +1,7 @@
+{
+  "extends": "@roomorah/typescript-config/react.json",
+  "compilerOptions": {
+    "types": ["vite/client", "vitest/globals"]
+  },
+  "include": ["src", "vite.config.ts", "playwright.config.ts"]
+}

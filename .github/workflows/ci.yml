@@ -1,0 +1,80 @@
+name: Roomorah CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    name: Typecheck, Lint, Build, Test & E2E
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: roomorah
+          POSTGRES_PASSWORD: roomorah_dev_password
+          POSTGRES_DB: roomorah
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql://roomorah:roomorah_dev_password@localhost:5432/roomorah?schema=public
+      DIRECT_URL: postgresql://roomorah:roomorah_dev_password@localhost:5432/roomorah?schema=public
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Build shared packages
+        run: pnpm build:packages
+
+      - name: Generate Prisma client and apply SQL migrations
+        run: |
+          pnpm db:generate
+          pnpm db:migrate:apply
+          pnpm db:seed
+          pnpm db:verify
+
+      - name: Typecheck workspace
+        run: pnpm typecheck
+
+      - name: Lint workspace
+        run: pnpm lint
+
+      - name: Format check
+        run: pnpm format:check
+
+      - name: Run unit, integration, and SEO tests
+        run: pnpm test && pnpm test:seo
+
+      - name: Build API and Web
+        run: pnpm build:api && pnpm build:web
+
+      - name: Install Playwright Chromium
+        run: pnpm --filter @roomorah/web exec playwright install --with-deps chromium
+
+      - name: Run Playwright E2E tests
+        run: pnpm test:e2e

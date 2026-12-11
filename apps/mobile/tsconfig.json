@@ -1,0 +1,7 @@
+{
+  "extends": "@roomorah/typescript-config/react-native.json",
+  "compilerOptions": {
+    "types": ["jest"]
+  },
+  "include": ["app/**/*.ts", "app/**/*.tsx", "src/**/*.ts", "src/**/*.tsx"]
+}
