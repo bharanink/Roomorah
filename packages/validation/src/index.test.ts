@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
+  availabilityCalendarQuerySchema,
   bedListQuerySchema,
   bedSchema,
   buildingSchema,
   businessProfileSchema,
+  cancelAllocationSchema,
+  checkinAllocationSchema,
+  checkoutAllocationSchema,
   contactInquirySchema,
+  createBedAllocationSchema,
+  createBedReservationSchema,
   createOrganizationSchema,
+  createTenantSchema,
   dashboardActivityQuerySchema,
   dashboardFilterQuerySchema,
   dashboardPreferencesUpdateSchema,
@@ -23,11 +30,19 @@ import {
   roomListQuerySchema,
   roomSchema,
   roomTypePricingDefaultSchema,
+  tenantExportQuerySchema,
+  tenantListQuerySchema,
+  tenantNoteSchema,
   themeModeSchema,
+  transferAllocationSchema,
+  updateBedAllocationSchema,
   updateBedStatusSchema,
   updateMemberRoleSchema,
   updateRoomSchema,
+  updateTenantSchema,
+  updateTenantStatusSchema,
   verifyEmailSchema,
+  verifyTenantDocumentSchema,
 } from './index.js';
 
 describe('@roomorah/validation', () => {
@@ -350,5 +365,144 @@ describe('@roomorah/validation', () => {
     expect(bedListQuerySchema.safeParse({ status: 'available', page: 1, limit: 25 }).success).toBe(
       true,
     );
+  });
+
+  it('validates Phase 6 tenant registration, patch preservation, blacklist reason rule, notes & exports', () => {
+    const valid = createTenantSchema.safeParse({
+      fullName: 'Karthik Raj',
+      phoneNumber: '+919876543210',
+      email: 'karthik@example.in',
+      occupation: 'Software Engineer',
+      organizationOrCollege: 'Roomorah Labs',
+      emergencyContacts: [
+        {
+          contactName: 'Ramesh Raj',
+          relationship: 'Father',
+          phoneNumber: '+919840011223',
+        },
+      ],
+      guardians: [
+        {
+          guardianName: 'Lakshmi Raj',
+          relationship: 'Mother',
+          phoneNumber: '+919840022334',
+        },
+      ],
+    });
+    expect(valid.success).toBe(true);
+
+    // Omitted PATCH fields stay undefined and empty PATCH is rejected
+    expect(updateTenantSchema.safeParse({}).success).toBe(false);
+    const patchOnlyName = updateTenantSchema.safeParse({ fullName: 'Karthik R' });
+    expect(patchOnlyName.success).toBe(true);
+    if (patchOnlyName.success) {
+      expect(patchOnlyName.data.email).toBeUndefined();
+    }
+
+    // Blacklisting without a reason must fail validation
+    expect(updateTenantStatusSchema.safeParse({ status: 'blacklisted' }).success).toBe(false);
+    expect(
+      updateTenantStatusSchema.safeParse({
+        status: 'blacklisted',
+        reason: 'Repeated property damage violation',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      verifyTenantDocumentSchema.safeParse({
+        verificationStatus: 'verified',
+        verificationNotes: 'Original Aadhaar inspected',
+      }).success,
+    ).toBe(true);
+
+    expect(tenantNoteSchema.safeParse({ content: 'Prefers top bunk bed' }).success).toBe(true);
+    expect(tenantNoteSchema.safeParse({ content: 'a' }).success).toBe(false);
+    expect(tenantListQuerySchema.safeParse({ sortBy: 'fullName', sortOrder: 'asc' }).success).toBe(
+      true,
+    );
+    expect(tenantExportQuerySchema.safeParse({ format: 'pdf', status: 'active' }).success).toBe(
+      true,
+    );
+  });
+
+  it('validates Phase 7 bed allocation, reservation, check-in checklist, check-out, transfer & calendar schemas', () => {
+    const tenantId = '550e8400-e29b-41d4-a716-446655440010';
+    const bedId = '550e8400-e29b-41d4-a716-446655440020';
+
+    expect(
+      createBedAllocationSchema.safeParse({
+        tenantId,
+        bedId,
+        startDate: '2026-12-15',
+        expectedEndDate: '2027-06-15',
+        agreedMonthlyRent: '9500.00',
+        securityDeposit: '15000.00',
+        initialStatus: 'confirmed',
+      }).success,
+    ).toBe(true);
+
+    // Expected end before start rejected
+    expect(
+      createBedAllocationSchema.safeParse({
+        tenantId,
+        bedId,
+        startDate: '2026-12-15',
+        expectedEndDate: '2026-12-10',
+        agreedMonthlyRent: '9500.00',
+      }).success,
+    ).toBe(false);
+
+    expect(updateBedAllocationSchema.safeParse({}).success).toBe(false);
+    expect(cancelAllocationSchema.safeParse({ reason: 'ok' }).success).toBe(false);
+    expect(cancelAllocationSchema.safeParse({ reason: 'Tenant postponed move-in' }).success).toBe(
+      true,
+    );
+
+    // Check-in requires all 4 checklist confirmations
+    expect(
+      checkinAllocationSchema.safeParse({
+        identityConfirmed: true,
+        documentsVerified: true,
+        bedAvailabilityConfirmed: true,
+        roomConditionConfirmed: false,
+      }).success,
+    ).toBe(false);
+    expect(
+      checkinAllocationSchema.safeParse({
+        identityConfirmed: true,
+        documentsVerified: true,
+        bedAvailabilityConfirmed: true,
+        roomConditionConfirmed: true,
+        inventoryChecklist: [{ itemName: 'Room Key', condition: 'good' }],
+      }).success,
+    ).toBe(true);
+
+    expect(
+      checkoutAllocationSchema.safeParse({
+        checkoutReason: 'Relocating city',
+        roomCondition: 'good',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      transferAllocationSchema.safeParse({
+        toBedId: bedId,
+        effectiveDate: '2026-12-20',
+        transferReason: 'Upgrading to single AC room',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      createBedReservationSchema.safeParse({
+        tenantId,
+        bedId,
+        reservationStartDate: '2026-12-15',
+        expectedMoveInDate: '2026-12-20',
+        expiryDate: '2026-12-22',
+        agreedMonthlyRent: '8500.00',
+      }).success,
+    ).toBe(true);
+
+    expect(availabilityCalendarQuerySchema.safeParse({ view: 'monthly' }).success).toBe(true);
   });
 });

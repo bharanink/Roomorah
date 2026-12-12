@@ -122,7 +122,24 @@ export const ALL_PERMISSION_KEYS = [
   'pricing.manage',
   'occupancy.view',
   'tenants.view',
+  'tenants.create',
+  'tenants.update',
+  'tenants.archive',
+  'tenants.status.update',
+  'tenants.documents.view',
+  'tenants.documents.manage',
+  'tenants.notes.manage',
+  'tenants.export',
   'tenants.manage',
+  'allocations.view',
+  'allocations.create',
+  'allocations.update',
+  'allocations.cancel',
+  'allocations.checkin',
+  'allocations.checkout',
+  'allocations.transfer',
+  'reservations.manage',
+  'allocations.history.view',
   'bookings.view',
   'bookings.manage',
   'rent.view',
@@ -661,6 +678,8 @@ export interface DashboardOverviewPayload {
   recentActivities: readonly DashboardActivityItem[];
   notifications: DashboardNotificationsPayload;
   availableQuickActions: readonly QuickActionKey[];
+  tenantSummary?: TenantSummaryData | null;
+  allocationSummary?: AllocationDashboardSummaryData | null;
 }
 
 export type PublicRouteId =
@@ -961,4 +980,690 @@ export interface PricingHistoryListPayload {
   limit: number;
   total: number;
   totalPages: number;
+}
+
+// =============================================================================
+// Phase 6: Tenant Management, Registration, Documents, Notes & Status Contracts
+// =============================================================================
+
+export type TenantStatus = 'pending' | 'active' | 'inactive' | 'blacklisted' | 'archived';
+export type TenantGender = 'male' | 'female' | 'other' | 'prefer_not_to_say';
+export type TenantDocumentType =
+  | 'aadhaar'
+  | 'government_id'
+  | 'passport'
+  | 'driving_licence'
+  | 'college_id'
+  | 'company_id'
+  | 'passport_photo'
+  | 'rental_agreement'
+  | 'other';
+export type TenantDocumentVerificationStatus = 'pending' | 'verified' | 'rejected' | 'expired';
+
+export interface TenantEmergencyContactData {
+  id: string;
+  organizationId: string;
+  tenantId: string;
+  contactName: string;
+  relationship: string;
+  phoneNumber: string;
+  alternatePhone: string | null;
+  address: string | null;
+  isPrimary: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TenantEmergencyContactInput {
+  contactName: string;
+  relationship: string;
+  phoneNumber: string;
+  alternatePhone?: string | null;
+  address?: string | null;
+  isPrimary?: boolean;
+}
+
+export interface TenantGuardianData {
+  id: string;
+  organizationId: string;
+  tenantId: string;
+  guardianName: string;
+  relationship: string;
+  phoneNumber: string;
+  address: string | null;
+  isPrimary: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TenantGuardianInput {
+  guardianName: string;
+  relationship: string;
+  phoneNumber: string;
+  address?: string | null;
+  isPrimary?: boolean;
+}
+
+export interface TenantDocumentData {
+  id: string;
+  organizationId: string;
+  tenantId: string;
+  documentType: TenantDocumentType;
+  documentLabel: string;
+  mimeType: string;
+  sizeBytes: number;
+  uploadedAt: string;
+  expiryDate: string | null;
+  verificationStatus: TenantDocumentVerificationStatus;
+  verifiedByUserId: string | null;
+  verifiedByName?: string | null;
+  verifiedAt: string | null;
+  verificationNotes: string | null;
+  replacedByDocumentId: string | null;
+  isArchived: boolean;
+  archivedAt: string | null;
+  uploadedByUserId: string | null;
+  uploadedByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface VerifyTenantDocumentInput {
+  verificationStatus: TenantDocumentVerificationStatus;
+  verificationNotes?: string | null;
+}
+
+export interface TenantNoteData {
+  id: string;
+  organizationId: string;
+  tenantId: string;
+  content: string;
+  createdByUserId: string | null;
+  createdByName?: string | null;
+  updatedByUserId: string | null;
+  updatedByName?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TenantStatusHistoryItem {
+  id: string;
+  organizationId: string;
+  tenantId: string;
+  previousStatus: TenantStatus | null;
+  newStatus: TenantStatus;
+  reason: string | null;
+  changedByUserId: string | null;
+  changedByName?: string | null;
+  createdAt: string;
+}
+
+export interface TenantStayRecord {
+  id: string;
+  allocationCode?: string;
+  propertyId: string;
+  propertyName: string;
+  buildingName?: string | null;
+  floorName?: string | null;
+  roomId: string;
+  roomNumber: string;
+  bedId: string;
+  bedLabel: string;
+  agreedMonthlyRent?: string;
+  checkInDate: string;
+  checkOutDate: string | null;
+  status: string;
+}
+
+export interface TenantData {
+  id: string;
+  organizationId: string;
+  propertyId: string | null;
+  propertyName?: string | null;
+  tenantCode: string;
+  fullName: string;
+  hasPhoto: boolean;
+  photoMimeType: string | null;
+  dateOfBirth: string | null;
+  gender: TenantGender | null;
+  phoneNumber: string;
+  alternatePhone: string | null;
+  email: string | null;
+  currentAddress: string | null;
+  permanentAddress: string | null;
+  occupation: string | null;
+  organizationOrCollege: string | null;
+  designationOrCourse: string | null;
+  status: TenantStatus;
+  statusReason: string | null;
+  customFields: Record<string, string | number | boolean | null>;
+  registeredAt: string;
+  createdAt: string;
+  updatedAt: string;
+  documentsCount?: number;
+  verifiedDocumentsCount?: number;
+  notesCount?: number;
+  currentAllocation?: TenantStayRecord | null;
+}
+
+export interface TenantDetailData extends TenantData {
+  emergencyContacts: readonly TenantEmergencyContactData[];
+  guardians: readonly TenantGuardianData[];
+  documents: readonly TenantDocumentData[];
+  notes: readonly TenantNoteData[];
+  statusHistory: readonly TenantStatusHistoryItem[];
+  stayHistory: readonly TenantStayRecord[];
+}
+
+export interface TenantSummaryData {
+  totalTenants: number;
+  pendingTenants: number;
+  activeTenants: number;
+  inactiveTenants: number;
+  blacklistedTenants: number;
+  archivedTenants: number;
+  verifiedDocumentsCount: number;
+  pendingDocumentsCount: number;
+}
+
+export interface TenantListPayload {
+  items: readonly TenantData[];
+  summary: TenantSummaryData;
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface TenantHistoryPayload {
+  registeredAt: string;
+  statusHistory: readonly TenantStatusHistoryItem[];
+  documentHistory: readonly TenantDocumentData[];
+  stayHistory: readonly TenantStayRecord[];
+  activityTimeline: readonly DashboardActivityItem[];
+}
+
+export interface CreateTenantInput {
+  propertyId?: string | null;
+  fullName: string;
+  dateOfBirth?: string | null;
+  gender?: TenantGender | null;
+  phoneNumber: string;
+  alternatePhone?: string | null;
+  email?: string | null;
+  currentAddress?: string | null;
+  permanentAddress?: string | null;
+  occupation?: string | null;
+  organizationOrCollege?: string | null;
+  designationOrCourse?: string | null;
+  customFields?: Record<string, string | number | boolean | null>;
+  emergencyContacts?: readonly TenantEmergencyContactInput[];
+  guardians?: readonly TenantGuardianInput[];
+}
+
+export interface UpdateTenantInput {
+  propertyId?: string | null;
+  fullName?: string;
+  dateOfBirth?: string | null;
+  gender?: TenantGender | null;
+  phoneNumber?: string;
+  alternatePhone?: string | null;
+  email?: string | null;
+  currentAddress?: string | null;
+  permanentAddress?: string | null;
+  occupation?: string | null;
+  organizationOrCollege?: string | null;
+  designationOrCourse?: string | null;
+  customFields?: Record<string, string | number | boolean | null>;
+  emergencyContacts?: readonly TenantEmergencyContactInput[];
+  guardians?: readonly TenantGuardianInput[];
+}
+
+export interface UpdateTenantStatusInput {
+  status: TenantStatus;
+  reason?: string | null;
+}
+
+export interface TenantListQuery {
+  propertyId?: string;
+  status?: TenantStatus;
+  registeredFrom?: string;
+  registeredTo?: string;
+  search?: string;
+  sortBy?: 'fullName' | 'registeredAt' | 'tenantCode';
+  sortOrder?: 'asc' | 'desc';
+  page?: number;
+  limit?: number;
+}
+
+// =============================================================================
+// Phase 7: Bed Allocation, Reservations, Check-in, Check-out, Transfers & Calendar
+// =============================================================================
+
+export type AllocationStatus =
+  'reserved' | 'confirmed' | 'checked_in' | 'checked_out' | 'cancelled' | 'expired' | 'transferred';
+
+export type ReservationStatus = 'pending' | 'confirmed' | 'checked_in' | 'cancelled' | 'expired';
+
+export type CheckoutRoomCondition = 'good' | 'needs_cleaning' | 'damaged' | 'maintenance_required';
+
+export type AvailabilityCalendarView = 'daily' | 'weekly' | 'monthly';
+
+export interface ChecklistItemEntry {
+  itemName: string;
+  condition?: string | null;
+  returned?: boolean;
+  notes?: string | null;
+}
+
+export interface BedAllocationData {
+  id: string;
+  organizationId: string;
+  allocationCode: string;
+  tenantId: string;
+  tenantCode: string;
+  tenantFullName: string;
+  tenantPhone: string;
+  propertyId: string;
+  propertyName: string;
+  buildingId: string;
+  buildingName: string;
+  floorId: string;
+  floorName: string;
+  roomId: string;
+  roomNumber: string;
+  roomType: RoomType;
+  bedId: string;
+  bedCode: string;
+  bedLabel: string;
+  sourceReservationId: string | null;
+  startDate: string;
+  expectedEndDate: string | null;
+  actualCheckinAt: string | null;
+  actualCheckoutAt: string | null;
+  agreedMonthlyRent: string;
+  securityDeposit: string;
+  status: AllocationStatus;
+  specialInstructions: string | null;
+  cancellationReason: string | null;
+  assignedStaffUserId: string | null;
+  assignedStaffName: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TenantCheckinRecordData {
+  id: string;
+  organizationId: string;
+  allocationId: string;
+  tenantId: string;
+  propertyId: string;
+  roomId: string;
+  bedId: string;
+  checkinAt: string;
+  expectedCheckoutDate: string | null;
+  agreedMonthlyRent: string;
+  securityDeposit: string;
+  identityConfirmed: boolean;
+  documentsVerified: boolean;
+  bedAvailabilityConfirmed: boolean;
+  roomConditionConfirmed: boolean;
+  roomConditionNotes: string | null;
+  inventoryChecklist: readonly ChecklistItemEntry[];
+  specialInstructions: string | null;
+  assignedStaffUserId: string | null;
+  assignedStaffName: string | null;
+  performedByUserId: string | null;
+  performedByName: string | null;
+  createdAt: string;
+}
+
+export interface TenantCheckoutRecordData {
+  id: string;
+  organizationId: string;
+  allocationId: string;
+  tenantId: string;
+  propertyId: string;
+  roomId: string;
+  bedId: string;
+  checkoutAt: string;
+  checkoutReason: string;
+  roomCondition: CheckoutRoomCondition;
+  resultingBedStatus: 'available' | 'maintenance';
+  damageNotes: string | null;
+  outstandingBalanceReference: string | null;
+  inventoryReturnChecklist: readonly ChecklistItemEntry[];
+  additionalNotes: string | null;
+  staffUserId: string | null;
+  staffName: string | null;
+  performedByUserId: string | null;
+  performedByName: string | null;
+  createdAt: string;
+}
+
+export interface BedTransferHistoryItem {
+  id: string;
+  organizationId: string;
+  tenantId: string;
+  tenantCode?: string;
+  tenantFullName?: string;
+  fromAllocationId: string;
+  toAllocationId: string;
+  fromPropertyId: string;
+  fromPropertyName?: string;
+  fromRoomId: string;
+  fromRoomNumber?: string;
+  fromBedId: string;
+  fromBedLabel?: string;
+  fromMonthlyRent: string;
+  toPropertyId: string;
+  toPropertyName?: string;
+  toRoomId: string;
+  toRoomNumber?: string;
+  toBedId: string;
+  toBedLabel?: string;
+  toMonthlyRent: string;
+  effectiveDate: string;
+  transferReason: string;
+  performedByUserId: string | null;
+  performedByName: string | null;
+  createdAt: string;
+}
+
+export interface AllocationHistoryItem {
+  id: string;
+  organizationId: string;
+  allocationId: string | null;
+  reservationId: string | null;
+  tenantId: string;
+  propertyId: string;
+  propertyName?: string;
+  roomId: string;
+  roomNumber?: string;
+  bedId: string;
+  bedLabel?: string;
+  eventType: string;
+  previousStatus: string | null;
+  newStatus: string;
+  monthlyRent: string | null;
+  effectiveAt: string;
+  reason: string | null;
+  actorUserId: string | null;
+  actorName: string | null;
+  createdAt: string;
+}
+
+export interface BedAllocationDetailData extends BedAllocationData {
+  checkinRecord: TenantCheckinRecordData | null;
+  checkoutRecord: TenantCheckoutRecordData | null;
+  transferHistory: readonly BedTransferHistoryItem[];
+  historyEvents: readonly AllocationHistoryItem[];
+}
+
+export interface BedReservationData {
+  id: string;
+  organizationId: string;
+  reservationCode: string;
+  tenantId: string;
+  tenantCode: string;
+  tenantFullName: string;
+  tenantPhone: string;
+  propertyId: string;
+  propertyName: string;
+  buildingId: string;
+  buildingName: string;
+  floorId: string;
+  floorName: string;
+  roomId: string;
+  roomNumber: string;
+  bedId: string;
+  bedCode: string;
+  bedLabel: string;
+  reservationStartDate: string;
+  expectedMoveInDate: string;
+  expiryDate: string;
+  agreedMonthlyRent: string;
+  securityDeposit: string;
+  status: ReservationStatus;
+  cancellationReason: string | null;
+  cancelledAt: string | null;
+  convertedAllocationId: string | null;
+  convertedAt: string | null;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AllocationDashboardSummaryData {
+  totalBeds: number;
+  occupiedBeds: number;
+  availableBeds: number;
+  reservedBeds: number;
+  maintenanceBeds: number;
+  occupancyPercentage: number;
+  activeAllocationsCount: number;
+  pendingConfirmationsCount: number;
+  activeReservationsCount: number;
+  upcomingCheckinsCount: number;
+  upcomingCheckoutsCount: number;
+  recentTransfersCount: number;
+  recentTransfers: readonly BedTransferHistoryItem[];
+}
+
+export interface AllocationListPayload {
+  items: readonly BedAllocationData[];
+  summary: AllocationDashboardSummaryData;
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface ReservationListPayload {
+  items: readonly BedReservationData[];
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface AvailabilityBedSlot {
+  bedId: string;
+  bedCode: string;
+  bedLabel: string;
+  propertyId: string;
+  propertyName: string;
+  buildingName: string;
+  floorName: string;
+  roomId: string;
+  roomNumber: string;
+  roomType: RoomType;
+  monthlyRent: string;
+  securityDeposit: string | null;
+  currentStatus: BedStatus;
+  activeAllocation: {
+    id: string;
+    allocationCode: string;
+    tenantId: string;
+    tenantFullName: string;
+    startDate: string;
+    expectedEndDate: string | null;
+    status: AllocationStatus;
+  } | null;
+  upcomingReservations: readonly {
+    id: string;
+    reservationCode: string;
+    tenantId: string;
+    tenantFullName: string;
+    reservationStartDate: string;
+    expectedMoveInDate: string;
+    expiryDate: string;
+    status: ReservationStatus;
+  }[];
+}
+
+export interface AvailabilityOverviewPayload {
+  summary: AllocationDashboardSummaryData;
+  beds: readonly AvailabilityBedSlot[];
+  upcomingCheckins: readonly {
+    id: string;
+    code: string;
+    sourceType: 'allocation' | 'reservation';
+    tenantId: string;
+    tenantFullName: string;
+    propertyName: string;
+    roomNumber: string;
+    bedLabel: string;
+    expectedDate: string;
+    status: string;
+  }[];
+  upcomingCheckouts: readonly {
+    allocationId: string;
+    allocationCode: string;
+    tenantId: string;
+    tenantFullName: string;
+    propertyName: string;
+    roomNumber: string;
+    bedLabel: string;
+    expectedEndDate: string;
+  }[];
+}
+
+export interface AvailabilityCalendarCell {
+  date: string;
+  status:
+    | 'available'
+    | 'occupied'
+    | 'reserved'
+    | 'confirmed'
+    | 'expected_vacancy'
+    | 'maintenance'
+    | 'inactive';
+  tenantFullName?: string | null;
+  referenceCode?: string | null;
+  referenceId?: string | null;
+  isCheckinDay?: boolean;
+  isCheckoutDay?: boolean;
+}
+
+export interface AvailabilityCalendarRow {
+  bedId: string;
+  bedCode: string;
+  bedLabel: string;
+  propertyId: string;
+  propertyName: string;
+  roomId: string;
+  roomNumber: string;
+  bedStatus: BedStatus;
+  cells: readonly AvailabilityCalendarCell[];
+}
+
+export interface AvailabilityCalendarPayload {
+  view: AvailabilityCalendarView;
+  anchorDate: string;
+  fromDate: string;
+  toDate: string;
+  dates: readonly string[];
+  rows: readonly AvailabilityCalendarRow[];
+}
+
+export interface PropertyOccupancyPayload {
+  property: PropertyData;
+  summary: AllocationDashboardSummaryData;
+  beds: readonly AvailabilityBedSlot[];
+}
+
+export interface TenantAllocationsPayload {
+  tenantId: string;
+  currentAllocation: BedAllocationData | null;
+  allocations: readonly BedAllocationData[];
+  reservations: readonly BedReservationData[];
+  transferHistory: readonly BedTransferHistoryItem[];
+  historyEvents: readonly AllocationHistoryItem[];
+}
+
+export interface CreateBedAllocationInput {
+  tenantId: string;
+  bedId: string;
+  startDate: string;
+  expectedEndDate?: string | null;
+  agreedMonthlyRent: string;
+  securityDeposit?: string;
+  initialStatus?: 'reserved' | 'confirmed';
+  specialInstructions?: string | null;
+  assignedStaffUserId?: string | null;
+}
+
+export interface UpdateBedAllocationInput {
+  startDate?: string;
+  expectedEndDate?: string | null;
+  agreedMonthlyRent?: string;
+  securityDeposit?: string;
+  specialInstructions?: string | null;
+  assignedStaffUserId?: string | null;
+}
+
+export interface CheckinAllocationInput {
+  checkinAt?: string;
+  expectedCheckoutDate?: string | null;
+  agreedMonthlyRent?: string;
+  securityDeposit?: string;
+  identityConfirmed: boolean;
+  documentsVerified: boolean;
+  bedAvailabilityConfirmed: boolean;
+  roomConditionConfirmed: boolean;
+  roomConditionNotes?: string | null;
+  inventoryChecklist?: readonly ChecklistItemEntry[];
+  specialInstructions?: string | null;
+  assignedStaffUserId?: string | null;
+}
+
+export interface CheckoutAllocationInput {
+  checkoutAt?: string;
+  checkoutReason: string;
+  roomCondition: CheckoutRoomCondition;
+  resultingBedStatus?: 'available' | 'maintenance';
+  damageNotes?: string | null;
+  outstandingBalanceReference?: string | null;
+  inventoryReturnChecklist?: readonly ChecklistItemEntry[];
+  additionalNotes?: string | null;
+  staffUserId?: string | null;
+}
+
+export interface TransferAllocationInput {
+  toBedId: string;
+  effectiveDate: string;
+  transferReason: string;
+  agreedMonthlyRent?: string;
+  securityDeposit?: string;
+  specialInstructions?: string | null;
+}
+
+export interface CreateBedReservationInput {
+  tenantId: string;
+  bedId: string;
+  reservationStartDate: string;
+  expectedMoveInDate: string;
+  expiryDate: string;
+  agreedMonthlyRent: string;
+  securityDeposit?: string;
+  status?: 'pending' | 'confirmed';
+  notes?: string | null;
+}
+
+export interface UpdateBedReservationInput {
+  status?: 'pending' | 'confirmed';
+  expectedMoveInDate?: string;
+  expiryDate?: string;
+  agreedMonthlyRent?: string;
+  securityDeposit?: string;
+  notes?: string | null;
+}
+
+export interface ConvertReservationInput {
+  startDate?: string;
+  expectedEndDate?: string | null;
+  agreedMonthlyRent?: string;
+  securityDeposit?: string;
+  specialInstructions?: string | null;
 }

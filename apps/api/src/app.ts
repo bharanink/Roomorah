@@ -15,12 +15,15 @@ import { createPrismaClient, createPrismaDatabaseProbe, type DatabaseProbe } fro
 import { buildErrorResponse } from './lib/response.js';
 import { createLogoStorageAdapter, type LogoStorageAdapter } from './lib/storage.js';
 import { createAuthMiddleware } from './plugins/auth.js';
+import { registerAllocationRoutes } from './routes/v1/allocations.routes.js';
 import { registerAuthRoutes } from './routes/v1/auth.routes.js';
 import { registerBusinessRoutes } from './routes/v1/business.routes.js';
 import { registerDashboardRoutes } from './routes/v1/dashboard.routes.js';
 import { registerOrganizationRoutes } from './routes/v1/organization.routes.js';
 import { registerRoomRoutes } from './routes/v1/rooms.routes.js';
 import { registerSystemRoutes } from './routes/v1/system.routes.js';
+import { registerTenantRoutes } from './routes/v1/tenants.routes.js';
+import { AllocationService } from './services/allocation.service.js';
 import { AuthService } from './services/auth.service.js';
 import { BusinessProfileService } from './services/business-profile.service.js';
 import { DashboardService } from './services/dashboard.service.js';
@@ -30,6 +33,7 @@ import { PreferencesService } from './services/preferences.service.js';
 import { PropertyService } from './services/property.service.js';
 import { RbacService } from './services/rbac.service.js';
 import { RoomInventoryService } from './services/room-inventory.service.js';
+import { TenantService } from './services/tenant.service.js';
 import { SystemService } from './services/system.service.js';
 
 export interface BuildAppOptions {
@@ -63,6 +67,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
               'req.body.confirmPassword',
               'req.body.newPassword',
               'req.body.token',
+              'req.query.token',
             ],
           },
     genReqId: (req) => {
@@ -82,7 +87,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   await app.register(cookie);
   await app.register(multipart, {
     limits: {
-      fileSize: 3 * 1024 * 1024,
+      fileSize: 6 * 1024 * 1024,
       files: 1,
     },
   });
@@ -123,7 +128,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       info: {
         title: 'Roomorah API',
         description:
-          'Phase 5 REST API for Roomorah — Authentication, Multi-Tenancy, RBAC, Business Profile, PG Properties, Dashboard & Room/Bed Inventory.',
+          'Phase 6 REST API for Roomorah — Authentication, Multi-Tenancy, RBAC, Properties, Dashboard, Room/Bed Inventory & Tenant Management.',
         version: env.API_VERSION,
       },
       servers: [
@@ -159,6 +164,26 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
         { name: 'Beds', description: 'Individual bed inventory and occupancy status management' },
         { name: 'Occupancy', description: 'Real-time calculated room and bed availability' },
         { name: 'Pricing', description: 'Room-type pricing defaults and pricing audit history' },
+        {
+          name: 'Tenants',
+          description: 'Tenant registration, directory, status governance, notes & exports',
+        },
+        {
+          name: 'Tenant Documents',
+          description: 'Private identity/verification documents and signed download URLs',
+        },
+        {
+          name: 'Allocations',
+          description: 'Bed allocations, check-ins, check-outs, transfers, and allocation history',
+        },
+        {
+          name: 'Reservations',
+          description: 'Future bed reservations, automatic expiry, and allocation conversion',
+        },
+        {
+          name: 'Availability',
+          description: 'Real-time bed availability overview and daily/weekly/monthly calendar',
+        },
       ],
     },
   });
@@ -181,6 +206,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const onboardingService = new OnboardingService(prisma, env);
   const dashboardService = new DashboardService(prisma, env);
   const roomInventoryService = new RoomInventoryService(prisma, env, logoStorage);
+  const tenantService = new TenantService(prisma, env, logoStorage);
+  const allocationService = new AllocationService(prisma, env);
   const authenticate = createAuthMiddleware(prisma, env);
 
   app.setNotFoundHandler((request, reply) => {
@@ -280,6 +307,16 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       await registerRoomRoutes(v1, {
         env,
         roomInventoryService,
+        authenticate,
+      });
+      await registerTenantRoutes(v1, {
+        env,
+        tenantService,
+        authenticate,
+      });
+      await registerAllocationRoutes(v1, {
+        env,
+        allocationService,
         authenticate,
       });
     },

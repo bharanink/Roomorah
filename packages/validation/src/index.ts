@@ -646,3 +646,498 @@ export const bedListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
+
+// =============================================================================
+// Phase 6: Tenant Registration, Profile, Documents, Notes & Status Schemas
+// =============================================================================
+
+export const tenantStatusSchema = z.enum([
+  'pending',
+  'active',
+  'inactive',
+  'blacklisted',
+  'archived',
+]);
+
+export const tenantGenderSchema = z.enum(['male', 'female', 'other', 'prefer_not_to_say']);
+
+export const tenantDocumentTypeSchema = z.enum([
+  'aadhaar',
+  'government_id',
+  'passport',
+  'driving_licence',
+  'college_id',
+  'company_id',
+  'passport_photo',
+  'rental_agreement',
+  'other',
+]);
+
+export const tenantDocumentVerificationStatusSchema = z.enum([
+  'pending',
+  'verified',
+  'rejected',
+  'expired',
+]);
+
+const optionalIsoDaySchema = z
+  .string()
+  .trim()
+  .nullish()
+  .transform((v) => (v === '' || v === undefined ? null : v))
+  .refine((v) => !v || /^\d{4}-\d{2}-\d{2}$/.test(v), 'validation.dateInvalid');
+
+const patchableDateStringSchema = z
+  .string()
+  .trim()
+  .nullish()
+  .transform((v) => (v === undefined ? undefined : v === '' ? null : v))
+  .refine(
+    (v) => v === undefined || v === null || /^\d{4}-\d{2}-\d{2}$/.test(v),
+    'validation.dateInvalid',
+  );
+
+const optionalEmailSchema = z
+  .string()
+  .trim()
+  .max(255)
+  .nullish()
+  .transform((v) => (v === '' || v === undefined ? null : v))
+  .refine((v) => !v || z.string().email().safeParse(v).success, 'validation.emailInvalid');
+
+const patchableEmailSchema = z
+  .string()
+  .trim()
+  .max(255)
+  .nullish()
+  .transform((v) => (v === undefined ? undefined : v === '' ? null : v))
+  .refine(
+    (v) => v === undefined || v === null || z.string().email().safeParse(v).success,
+    'validation.emailInvalid',
+  );
+
+const patchablePhoneString = z
+  .string()
+  .trim()
+  .nullish()
+  .transform((v) => (v === undefined ? undefined : v === '' ? null : v))
+  .refine((v) => !v || indianPhoneRegex.test(v), 'validation.phoneInvalid');
+
+const customFieldsRecordSchema = z.record(
+  z.string().trim().min(1).max(60),
+  z.union([z.string().max(250), z.number(), z.boolean(), z.null()]),
+);
+
+export const emergencyContactInputSchema = z.object({
+  contactName: z.string().trim().min(2, 'validation.fullNameMin').max(160),
+  relationship: z.string().trim().min(2, 'validation.relationshipMin').max(80),
+  phoneNumber: z.string().trim().regex(indianPhoneRegex, 'validation.phoneInvalid'),
+  alternatePhone: optionalPhoneString,
+  address: optionalTrimmedString(500),
+  isPrimary: z.boolean().default(true),
+});
+
+export const guardianInputSchema = z.object({
+  guardianName: z.string().trim().min(2, 'validation.fullNameMin').max(160),
+  relationship: z.string().trim().min(2, 'validation.relationshipMin').max(80),
+  phoneNumber: z.string().trim().regex(indianPhoneRegex, 'validation.phoneInvalid'),
+  address: optionalTrimmedString(500),
+  isPrimary: z.boolean().default(true),
+});
+
+export const createTenantSchema = z.object({
+  propertyId: z.string().uuid('validation.propertyIdInvalid').nullable().optional(),
+  fullName: z.string().trim().min(2, 'validation.fullNameMin').max(160),
+  dateOfBirth: optionalIsoDaySchema,
+  gender: tenantGenderSchema.nullable().optional(),
+  phoneNumber: z.string().trim().regex(indianPhoneRegex, 'validation.phoneInvalid'),
+  alternatePhone: optionalPhoneString,
+  email: optionalEmailSchema,
+  currentAddress: optionalTrimmedString(500),
+  permanentAddress: optionalTrimmedString(500),
+  occupation: optionalTrimmedString(120),
+  organizationOrCollege: optionalTrimmedString(160),
+  designationOrCourse: optionalTrimmedString(120),
+  customFields: customFieldsRecordSchema.optional().default({}),
+  emergencyContacts: z.array(emergencyContactInputSchema).max(5).optional().default([]),
+  guardians: z.array(guardianInputSchema).max(5).optional().default([]),
+});
+
+export const updateTenantSchema = z
+  .object({
+    propertyId: z.string().uuid('validation.propertyIdInvalid').nullable().optional(),
+    fullName: z.string().trim().min(2, 'validation.fullNameMin').max(160).optional(),
+    dateOfBirth: patchableDateStringSchema,
+    gender: tenantGenderSchema.nullable().optional(),
+    phoneNumber: z.string().trim().regex(indianPhoneRegex, 'validation.phoneInvalid').optional(),
+    alternatePhone: patchablePhoneString,
+    email: patchableEmailSchema,
+    currentAddress: patchableTrimmedString(500),
+    permanentAddress: patchableTrimmedString(500),
+    occupation: patchableTrimmedString(120),
+    organizationOrCollege: patchableTrimmedString(160),
+    designationOrCourse: patchableTrimmedString(120),
+    customFields: customFieldsRecordSchema.optional(),
+    emergencyContacts: z.array(emergencyContactInputSchema).max(5).optional(),
+    guardians: z.array(guardianInputSchema).max(5).optional(),
+  })
+  .refine((data) => Object.values(data).some((v) => v !== undefined), {
+    message: 'validation.atLeastOneField',
+  });
+
+export const updateTenantStatusSchema = z
+  .object({
+    status: tenantStatusSchema,
+    reason: optionalTrimmedString(500),
+  })
+  .superRefine((data, ctx) => {
+    if (data.status === 'blacklisted' && (!data.reason || data.reason.trim().length < 5)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['reason'],
+        message: 'validation.blacklistReasonRequired',
+      });
+    }
+  });
+
+export const tenantDocumentMetaSchema = z.object({
+  documentType: tenantDocumentTypeSchema,
+  documentLabel: z.string().trim().min(2, 'validation.documentLabelMin').max(160),
+  expiryDate: optionalIsoDaySchema,
+});
+
+export const verifyTenantDocumentSchema = z.object({
+  verificationStatus: tenantDocumentVerificationStatusSchema,
+  verificationNotes: optionalTrimmedString(500),
+});
+
+export const tenantNoteSchema = z.object({
+  content: z.string().trim().min(2, 'validation.noteContentMin').max(2000),
+});
+
+export const tenantListQuerySchema = z.object({
+  propertyId: z.string().uuid('validation.propertyIdInvalid').optional(),
+  status: tenantStatusSchema.optional(),
+  registeredFrom: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+  registeredTo: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+  search: z.string().trim().max(120).optional(),
+  sortBy: z.enum(['fullName', 'registeredAt', 'tenantCode']).default('registeredAt'),
+  sortOrder: z.enum(['asc', 'desc']).default('desc'),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+
+export const tenantExportQuerySchema = z.object({
+  format: z.enum(['csv', 'pdf']).default('csv'),
+  propertyId: z.string().uuid('validation.propertyIdInvalid').optional(),
+  status: tenantStatusSchema.optional(),
+  registeredFrom: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+  registeredTo: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+  search: z.string().trim().max(120).optional(),
+});
+
+// =============================================================================
+// Phase 7: Bed Allocations, Reservations, Check-in, Check-out, Transfers & Calendar
+// =============================================================================
+
+const isoDaySchema = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'validation.dateInvalid');
+
+const isoDateTimeOrDaySchema = z
+  .string()
+  .trim()
+  .refine(
+    (v) => /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/.test(v),
+    'validation.dateInvalid',
+  );
+
+export const allocationStatusSchema = z.enum([
+  'reserved',
+  'confirmed',
+  'checked_in',
+  'checked_out',
+  'cancelled',
+  'expired',
+  'transferred',
+]);
+
+export const reservationStatusSchema = z.enum([
+  'pending',
+  'confirmed',
+  'checked_in',
+  'cancelled',
+  'expired',
+]);
+
+export const checkoutRoomConditionSchema = z.enum([
+  'good',
+  'needs_cleaning',
+  'damaged',
+  'maintenance_required',
+]);
+
+export const availabilityCalendarViewSchema = z.enum(['daily', 'weekly', 'monthly']);
+
+export const checklistItemSchema = z.object({
+  itemName: z.string().trim().min(1).max(120),
+  condition: optionalTrimmedString(120),
+  returned: z.boolean().optional(),
+  notes: optionalTrimmedString(300),
+});
+
+export const createBedAllocationSchema = z
+  .object({
+    tenantId: z.string().uuid('validation.tenantIdInvalid'),
+    bedId: z.string().uuid('validation.bedIdInvalid'),
+    startDate: isoDaySchema,
+    expectedEndDate: optionalIsoDaySchema,
+    agreedMonthlyRent: z.string().trim().regex(monetaryDecimalRegex, 'validation.monetaryInvalid'),
+    securityDeposit: z
+      .string()
+      .trim()
+      .regex(monetaryDecimalRegex, 'validation.monetaryInvalid')
+      .optional()
+      .default('0.00'),
+    initialStatus: z.enum(['reserved', 'confirmed']).default('confirmed'),
+    specialInstructions: optionalTrimmedString(1000),
+    assignedStaffUserId: z.string().uuid().nullable().optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.expectedEndDate && data.expectedEndDate < data.startDate) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['expectedEndDate'],
+        message: 'validation.dateRangeInvalid',
+      });
+    }
+  });
+
+export const updateBedAllocationSchema = z
+  .object({
+    startDate: isoDaySchema.optional(),
+    expectedEndDate: patchableDateStringSchema,
+    agreedMonthlyRent: z
+      .string()
+      .trim()
+      .regex(monetaryDecimalRegex, 'validation.monetaryInvalid')
+      .optional(),
+    securityDeposit: z
+      .string()
+      .trim()
+      .regex(monetaryDecimalRegex, 'validation.monetaryInvalid')
+      .optional(),
+    specialInstructions: patchableTrimmedString(1000),
+    assignedStaffUserId: z.string().uuid().nullable().optional(),
+  })
+  .refine((data) => Object.values(data).some((v) => v !== undefined), {
+    message: 'validation.atLeastOneField',
+  })
+  .superRefine((data, ctx) => {
+    if (data.startDate && data.expectedEndDate && data.expectedEndDate < data.startDate) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['expectedEndDate'],
+        message: 'validation.dateRangeInvalid',
+      });
+    }
+  });
+
+export const cancelAllocationSchema = z.object({
+  reason: z.string().trim().min(5, 'validation.cancellationReasonMin').max(500),
+});
+
+export const checkinAllocationSchema = z
+  .object({
+    checkinAt: isoDateTimeOrDaySchema.optional(),
+    expectedCheckoutDate: patchableDateStringSchema,
+    agreedMonthlyRent: z
+      .string()
+      .trim()
+      .regex(monetaryDecimalRegex, 'validation.monetaryInvalid')
+      .optional(),
+    securityDeposit: z
+      .string()
+      .trim()
+      .regex(monetaryDecimalRegex, 'validation.monetaryInvalid')
+      .optional(),
+    identityConfirmed: z.boolean(),
+    documentsVerified: z.boolean(),
+    bedAvailabilityConfirmed: z.boolean(),
+    roomConditionConfirmed: z.boolean(),
+    roomConditionNotes: optionalTrimmedString(1000),
+    inventoryChecklist: z.array(checklistItemSchema).max(30).optional().default([]),
+    specialInstructions: optionalTrimmedString(1000),
+    assignedStaffUserId: z.string().uuid().nullable().optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (
+      !data.identityConfirmed ||
+      !data.documentsVerified ||
+      !data.bedAvailabilityConfirmed ||
+      !data.roomConditionConfirmed
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['identityConfirmed'],
+        message: 'validation.checkinChecklistRequired',
+      });
+    }
+  });
+
+export const checkoutAllocationSchema = z.object({
+  checkoutAt: isoDateTimeOrDaySchema.optional(),
+  checkoutReason: z.string().trim().min(3, 'validation.checkoutReasonMin').max(160),
+  roomCondition: checkoutRoomConditionSchema,
+  resultingBedStatus: z.enum(['available', 'maintenance']).optional(),
+  damageNotes: optionalTrimmedString(1000),
+  outstandingBalanceReference: optionalTrimmedString(160),
+  inventoryReturnChecklist: z.array(checklistItemSchema).max(30).optional().default([]),
+  additionalNotes: optionalTrimmedString(1000),
+  staffUserId: z.string().uuid().nullable().optional(),
+});
+
+export const transferAllocationSchema = z.object({
+  toBedId: z.string().uuid('validation.bedIdInvalid'),
+  effectiveDate: isoDaySchema,
+  transferReason: z.string().trim().min(5, 'validation.transferReasonMin').max(500),
+  agreedMonthlyRent: z
+    .string()
+    .trim()
+    .regex(monetaryDecimalRegex, 'validation.monetaryInvalid')
+    .optional(),
+  securityDeposit: z
+    .string()
+    .trim()
+    .regex(monetaryDecimalRegex, 'validation.monetaryInvalid')
+    .optional(),
+  specialInstructions: optionalTrimmedString(1000),
+});
+
+export const createBedReservationSchema = z
+  .object({
+    tenantId: z.string().uuid('validation.tenantIdInvalid'),
+    bedId: z.string().uuid('validation.bedIdInvalid'),
+    reservationStartDate: isoDaySchema,
+    expectedMoveInDate: isoDaySchema,
+    expiryDate: isoDaySchema,
+    agreedMonthlyRent: z.string().trim().regex(monetaryDecimalRegex, 'validation.monetaryInvalid'),
+    securityDeposit: z
+      .string()
+      .trim()
+      .regex(monetaryDecimalRegex, 'validation.monetaryInvalid')
+      .optional()
+      .default('0.00'),
+    status: z.enum(['pending', 'confirmed']).default('pending'),
+    notes: optionalTrimmedString(1000),
+  })
+  .superRefine((data, ctx) => {
+    if (data.expectedMoveInDate < data.reservationStartDate) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['expectedMoveInDate'],
+        message: 'validation.dateRangeInvalid',
+      });
+    }
+    if (data.expiryDate < data.reservationStartDate) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['expiryDate'],
+        message: 'validation.dateRangeInvalid',
+      });
+    }
+  });
+
+export const updateBedReservationSchema = z
+  .object({
+    status: z.enum(['pending', 'confirmed']).optional(),
+    expectedMoveInDate: isoDaySchema.optional(),
+    expiryDate: isoDaySchema.optional(),
+    agreedMonthlyRent: z
+      .string()
+      .trim()
+      .regex(monetaryDecimalRegex, 'validation.monetaryInvalid')
+      .optional(),
+    securityDeposit: z
+      .string()
+      .trim()
+      .regex(monetaryDecimalRegex, 'validation.monetaryInvalid')
+      .optional(),
+    notes: patchableTrimmedString(1000),
+  })
+  .refine((data) => Object.values(data).some((v) => v !== undefined), {
+    message: 'validation.atLeastOneField',
+  });
+
+export const convertReservationSchema = z
+  .object({
+    startDate: isoDaySchema.optional(),
+    expectedEndDate: patchableDateStringSchema,
+    agreedMonthlyRent: z
+      .string()
+      .trim()
+      .regex(monetaryDecimalRegex, 'validation.monetaryInvalid')
+      .optional(),
+    securityDeposit: z
+      .string()
+      .trim()
+      .regex(monetaryDecimalRegex, 'validation.monetaryInvalid')
+      .optional(),
+    specialInstructions: optionalTrimmedString(1000),
+  })
+  .superRefine((data, ctx) => {
+    if (data.startDate && data.expectedEndDate && data.expectedEndDate < data.startDate) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['expectedEndDate'],
+        message: 'validation.dateRangeInvalid',
+      });
+    }
+  });
+
+export const allocationListQuerySchema = z.object({
+  propertyId: z.string().uuid('validation.propertyIdInvalid').optional(),
+  roomId: z.string().uuid('validation.roomIdInvalid').optional(),
+  tenantId: z.string().uuid('validation.tenantIdInvalid').optional(),
+  status: allocationStatusSchema.optional(),
+  search: z.string().trim().max(120).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+
+export const reservationListQuerySchema = z.object({
+  propertyId: z.string().uuid('validation.propertyIdInvalid').optional(),
+  roomId: z.string().uuid('validation.roomIdInvalid').optional(),
+  tenantId: z.string().uuid('validation.tenantIdInvalid').optional(),
+  status: reservationStatusSchema.optional(),
+  search: z.string().trim().max(120).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+
+export const availabilityQuerySchema = z.object({
+  propertyId: z.string().uuid('validation.propertyIdInvalid').optional(),
+  roomId: z.string().uuid('validation.roomIdInvalid').optional(),
+  status: bedStatusSchema.optional(),
+});
+
+export const availabilityCalendarQuerySchema = z.object({
+  view: availabilityCalendarViewSchema.default('weekly'),
+  anchorDate: isoDaySchema.optional(),
+  propertyId: z.string().uuid('validation.propertyIdInvalid').optional(),
+  roomId: z.string().uuid('validation.roomIdInvalid').optional(),
+  status: bedStatusSchema.optional(),
+});

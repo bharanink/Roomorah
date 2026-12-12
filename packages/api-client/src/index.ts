@@ -1,16 +1,29 @@
 import type {
   ActiveWorkspaceContext,
+  AllocationDashboardSummaryData,
+  AllocationListPayload,
+  AllocationStatus,
   ApiErrorResponse,
   ApiSuccessResponse,
   AuthSessionData,
+  AvailabilityCalendarPayload,
+  AvailabilityCalendarView,
+  AvailabilityOverviewPayload,
+  BedAllocationDetailData,
   BedData,
   BedListPayload,
+  BedReservationData,
   BedStatus,
   BuildingData,
   BusinessProfileData,
+  CheckinAllocationInput,
+  CheckoutAllocationInput,
   ContactInquiryInput,
   ContactInquiryReceipt,
+  ConvertReservationInput,
+  CreateBedAllocationInput,
   CreateBedInput,
+  CreateBedReservationInput,
   CreateBuildingInput,
   CreateFloorInput,
   CreateOrganizationRequest,
@@ -38,10 +51,13 @@ import type {
   PermissionSummary,
   PricingHistoryListPayload,
   PropertyData,
+  PropertyOccupancyPayload,
   PropertySettingsData,
   PropertyStatus,
   ReadinessStatusData,
   RegisterRequest,
+  ReservationListPayload,
+  ReservationStatus,
   ResetPasswordRequest,
   RoleSummary,
   RoomAvailabilitySummary,
@@ -52,7 +68,21 @@ import type {
   RoomType,
   RoomTypePricingDefaultData,
   SortDirection,
+  TenantAllocationsPayload,
+  TenantData,
+  TenantDetailData,
+  TenantDocumentData,
+  TenantDocumentVerificationStatus,
+  TenantHistoryPayload,
+  TenantListPayload,
+  TenantListQuery,
+  TenantNoteData,
+  TenantStatus,
+  TenantSummaryData,
+  TransferAllocationInput,
+  UpdateBedAllocationInput,
   UpdateBedInput,
+  UpdateBedReservationInput,
   UpdateBuildingInput,
   UpdateFloorInput,
   UpdateMemberRoleRequest,
@@ -60,12 +90,16 @@ import type {
   UpdateOrganizationRequest,
   UpdatePropertyInput,
   UpdateRoomInput,
+  UpdateTenantInput,
+  UpdateTenantStatusInput,
   UpsertBusinessProfileInput,
   UpsertOrganizationPreferencesInput,
   UpsertPropertySettingsInput,
   UpsertRoomTypePricingDefaultInput,
   VerifyEmailRequest,
+  VerifyTenantDocumentInput,
   VersionInfoData,
+  CreateTenantInput,
 } from '@roomorah/shared-types';
 
 export type ApiClientErrorKind = 'network' | 'timeout' | 'http' | 'parse';
@@ -548,11 +582,11 @@ export class RoomorahApiClient {
   }
 
   // Phase 4: Owner Dashboard, Analytics, Activity & Notifications
-  private buildQueryString(params?: Record<string, string | number | undefined>): string {
+  private buildQueryString(params?: object): string {
     const query = new URLSearchParams();
     if (params) {
-      for (const [k, v] of Object.entries(params)) {
-        if (v !== undefined && String(v).trim() !== '') {
+      for (const [k, v] of Object.entries(params as Record<string, unknown>)) {
+        if (v !== undefined && v !== null && String(v).trim() !== '') {
           query.set(k, String(v).trim());
         }
       }
@@ -872,6 +906,375 @@ export class RoomorahApiClient {
   }): Promise<ApiSuccessResponse<PricingHistoryListPayload>> {
     return this.request(`/api/v1/pricing/history${this.buildQueryString(params)}`);
   }
+
+  // ===========================================================================
+  // Phase 6: Tenant Registration, Directory, Documents, Notes, Status & Export
+  // ===========================================================================
+
+  listTenants(params?: TenantListQuery): Promise<ApiSuccessResponse<TenantListPayload>> {
+    return this.request(`/api/v1/tenants${this.buildQueryString(params)}`);
+  }
+
+  getTenantSummary(params?: {
+    propertyId?: string;
+  }): Promise<ApiSuccessResponse<{ summary: TenantSummaryData }>> {
+    return this.request(`/api/v1/tenants/summary${this.buildQueryString(params)}`);
+  }
+
+  createTenant(
+    input: CreateTenantInput,
+  ): Promise<ApiSuccessResponse<{ tenant: TenantDetailData }>> {
+    return this.request('/api/v1/tenants', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  getTenant(tenantId: string): Promise<ApiSuccessResponse<{ tenant: TenantDetailData }>> {
+    return this.request(`/api/v1/tenants/${encodeURIComponent(tenantId)}`);
+  }
+
+  updateTenant(
+    tenantId: string,
+    input: UpdateTenantInput,
+  ): Promise<ApiSuccessResponse<{ tenant: TenantDetailData }>> {
+    return this.request(`/api/v1/tenants/${encodeURIComponent(tenantId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  }
+
+  updateTenantStatus(
+    tenantId: string,
+    input: UpdateTenantStatusInput,
+  ): Promise<ApiSuccessResponse<{ tenant: TenantData }>> {
+    return this.request(`/api/v1/tenants/${encodeURIComponent(tenantId)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  }
+
+  getTenantPhotoUrl(tenantId: string): string {
+    return `${this.baseUrl}/api/v1/tenants/${encodeURIComponent(tenantId)}/photo`;
+  }
+
+  uploadTenantPhoto(
+    tenantId: string,
+    formData: FormData,
+  ): Promise<ApiSuccessResponse<{ tenant: TenantData }>> {
+    return this.request(`/api/v1/tenants/${encodeURIComponent(tenantId)}/photo`, {
+      method: 'POST',
+      body: formData,
+    });
+  }
+
+  deleteTenantPhoto(tenantId: string): Promise<ApiSuccessResponse<{ tenant: TenantData }>> {
+    return this.request(`/api/v1/tenants/${encodeURIComponent(tenantId)}/photo`, {
+      method: 'DELETE',
+    });
+  }
+
+  getTenantHistory(tenantId: string): Promise<ApiSuccessResponse<TenantHistoryPayload>> {
+    return this.request(`/api/v1/tenants/${encodeURIComponent(tenantId)}/history`);
+  }
+
+  listTenantDocuments(
+    tenantId: string,
+    params?: { includeArchived?: boolean },
+  ): Promise<ApiSuccessResponse<{ documents: TenantDocumentData[] }>> {
+    return this.request(
+      `/api/v1/tenants/${encodeURIComponent(tenantId)}/documents${this.buildQueryString(params)}`,
+    );
+  }
+
+  uploadTenantDocument(
+    tenantId: string,
+    formData: FormData,
+  ): Promise<ApiSuccessResponse<{ document: TenantDocumentData }>> {
+    return this.request(`/api/v1/tenants/${encodeURIComponent(tenantId)}/documents`, {
+      method: 'POST',
+      body: formData,
+    });
+  }
+
+  replaceTenantDocument(
+    tenantId: string,
+    documentId: string,
+    formData: FormData,
+  ): Promise<ApiSuccessResponse<{ document: TenantDocumentData }>> {
+    return this.request(
+      `/api/v1/tenants/${encodeURIComponent(tenantId)}/documents/${encodeURIComponent(documentId)}/replace`,
+      {
+        method: 'POST',
+        body: formData,
+      },
+    );
+  }
+
+  verifyTenantDocument(
+    tenantId: string,
+    documentId: string,
+    input: VerifyTenantDocumentInput,
+  ): Promise<ApiSuccessResponse<{ document: TenantDocumentData }>> {
+    return this.request(
+      `/api/v1/tenants/${encodeURIComponent(tenantId)}/documents/${encodeURIComponent(documentId)}/verify`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      },
+    );
+  }
+
+  getTenantDocumentSignedUrl(
+    tenantId: string,
+    documentId: string,
+  ): Promise<ApiSuccessResponse<{ signedUrl: string; expiresAt: string }>> {
+    return this.request(
+      `/api/v1/tenants/${encodeURIComponent(tenantId)}/documents/${encodeURIComponent(documentId)}/signed-url`,
+      {
+        method: 'POST',
+        body: JSON.stringify({}),
+      },
+    );
+  }
+
+  archiveTenantDocument(
+    tenantId: string,
+    documentId: string,
+  ): Promise<ApiSuccessResponse<{ document: TenantDocumentData }>> {
+    return this.request(
+      `/api/v1/tenants/${encodeURIComponent(tenantId)}/documents/${encodeURIComponent(documentId)}`,
+      {
+        method: 'DELETE',
+      },
+    );
+  }
+
+  listTenantNotes(tenantId: string): Promise<ApiSuccessResponse<{ notes: TenantNoteData[] }>> {
+    return this.request(`/api/v1/tenants/${encodeURIComponent(tenantId)}/notes`);
+  }
+
+  createTenantNote(
+    tenantId: string,
+    input: { content: string },
+  ): Promise<ApiSuccessResponse<{ note: TenantNoteData }>> {
+    return this.request(`/api/v1/tenants/${encodeURIComponent(tenantId)}/notes`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  updateTenantNote(
+    tenantId: string,
+    noteId: string,
+    input: { content: string },
+  ): Promise<ApiSuccessResponse<{ note: TenantNoteData }>> {
+    return this.request(
+      `/api/v1/tenants/${encodeURIComponent(tenantId)}/notes/${encodeURIComponent(noteId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      },
+    );
+  }
+
+  deleteTenantNote(
+    tenantId: string,
+    noteId: string,
+  ): Promise<ApiSuccessResponse<{ deleted: boolean }>> {
+    return this.request(
+      `/api/v1/tenants/${encodeURIComponent(tenantId)}/notes/${encodeURIComponent(noteId)}`,
+      {
+        method: 'DELETE',
+      },
+    );
+  }
+
+  getTenantExportUrl(params?: {
+    format?: 'csv' | 'pdf';
+    propertyId?: string;
+    status?: TenantStatus;
+    registeredFrom?: string;
+    registeredTo?: string;
+    search?: string;
+  }): string {
+    return `${this.baseUrl}/api/v1/tenants/export${this.buildQueryString(params)}`;
+  }
+
+  // Phase 7: Bed Allocations, Reservations, Check-in, Check-out, Transfers & Availability Calendar
+  listAllocations(params?: {
+    propertyId?: string;
+    roomId?: string;
+    tenantId?: string;
+    status?: AllocationStatus;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<ApiSuccessResponse<AllocationListPayload>> {
+    return this.request(`/api/v1/allocations${this.buildQueryString(params)}`);
+  }
+
+  createAllocation(
+    input: CreateBedAllocationInput,
+  ): Promise<ApiSuccessResponse<{ allocation: BedAllocationDetailData }>> {
+    return this.request('/api/v1/allocations', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  getAllocation(
+    allocationId: string,
+  ): Promise<ApiSuccessResponse<{ allocation: BedAllocationDetailData }>> {
+    return this.request(`/api/v1/allocations/${encodeURIComponent(allocationId)}`);
+  }
+
+  updateAllocation(
+    allocationId: string,
+    input: UpdateBedAllocationInput,
+  ): Promise<ApiSuccessResponse<{ allocation: BedAllocationDetailData }>> {
+    return this.request(`/api/v1/allocations/${encodeURIComponent(allocationId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  }
+
+  cancelAllocation(
+    allocationId: string,
+    reason: string,
+  ): Promise<ApiSuccessResponse<{ allocation: BedAllocationDetailData }>> {
+    return this.request(`/api/v1/allocations/${encodeURIComponent(allocationId)}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    });
+  }
+
+  checkInAllocation(
+    allocationId: string,
+    input: CheckinAllocationInput,
+  ): Promise<ApiSuccessResponse<{ allocation: BedAllocationDetailData }>> {
+    return this.request(`/api/v1/allocations/${encodeURIComponent(allocationId)}/check-in`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  checkOutAllocation(
+    allocationId: string,
+    input: CheckoutAllocationInput,
+  ): Promise<ApiSuccessResponse<{ allocation: BedAllocationDetailData }>> {
+    return this.request(`/api/v1/allocations/${encodeURIComponent(allocationId)}/check-out`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  transferAllocation(
+    allocationId: string,
+    input: TransferAllocationInput,
+  ): Promise<
+    ApiSuccessResponse<{
+      previousAllocation: BedAllocationDetailData;
+      newAllocation: BedAllocationDetailData;
+    }>
+  > {
+    return this.request(`/api/v1/allocations/${encodeURIComponent(allocationId)}/transfer`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  listReservations(params?: {
+    propertyId?: string;
+    roomId?: string;
+    tenantId?: string;
+    status?: ReservationStatus;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<ApiSuccessResponse<ReservationListPayload>> {
+    return this.request(`/api/v1/reservations${this.buildQueryString(params)}`);
+  }
+
+  createReservation(
+    input: CreateBedReservationInput,
+  ): Promise<ApiSuccessResponse<{ reservation: BedReservationData }>> {
+    return this.request('/api/v1/reservations', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  getReservation(
+    reservationId: string,
+  ): Promise<ApiSuccessResponse<{ reservation: BedReservationData }>> {
+    return this.request(`/api/v1/reservations/${encodeURIComponent(reservationId)}`);
+  }
+
+  updateReservation(
+    reservationId: string,
+    input: UpdateBedReservationInput,
+  ): Promise<ApiSuccessResponse<{ reservation: BedReservationData }>> {
+    return this.request(`/api/v1/reservations/${encodeURIComponent(reservationId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  }
+
+  cancelReservation(
+    reservationId: string,
+    reason: string,
+  ): Promise<ApiSuccessResponse<{ reservation: BedReservationData }>> {
+    return this.request(`/api/v1/reservations/${encodeURIComponent(reservationId)}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    });
+  }
+
+  convertReservation(
+    reservationId: string,
+    input?: ConvertReservationInput,
+  ): Promise<
+    ApiSuccessResponse<{
+      reservation: BedReservationData;
+      allocation: BedAllocationDetailData;
+    }>
+  > {
+    return this.request(`/api/v1/reservations/${encodeURIComponent(reservationId)}/convert`, {
+      method: 'POST',
+      body: JSON.stringify(input ?? {}),
+    });
+  }
+
+  getAvailabilityOverview(params?: {
+    propertyId?: string;
+    roomId?: string;
+    status?: BedStatus;
+  }): Promise<ApiSuccessResponse<AvailabilityOverviewPayload>> {
+    return this.request(`/api/v1/availability${this.buildQueryString(params)}`);
+  }
+
+  getAvailabilityCalendar(params?: {
+    view?: AvailabilityCalendarView;
+    anchorDate?: string;
+    propertyId?: string;
+    roomId?: string;
+    status?: BedStatus;
+  }): Promise<ApiSuccessResponse<AvailabilityCalendarPayload>> {
+    return this.request(`/api/v1/availability/calendar${this.buildQueryString(params)}`);
+  }
+
+  getTenantAllocations(tenantId: string): Promise<ApiSuccessResponse<TenantAllocationsPayload>> {
+    return this.request(`/api/v1/tenants/${encodeURIComponent(tenantId)}/allocations`);
+  }
+
+  getPropertyOccupancy(propertyId: string): Promise<ApiSuccessResponse<PropertyOccupancyPayload>> {
+    return this.request(`/api/v1/properties/${encodeURIComponent(propertyId)}/occupancy`);
+  }
+
+  // Helper type references used in public API signatures
+  protected _docStatusCheck?: TenantDocumentVerificationStatus;
+  protected _allocSummaryCheck?: AllocationDashboardSummaryData;
 }
 
 export function createApiClient(config: ApiClientConfig): RoomorahApiClient {

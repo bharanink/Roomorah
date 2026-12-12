@@ -42,6 +42,18 @@ function RootNavigator() {
         <Stack.Screen name="rooms/structures" options={{ title: t('buildings.title') }} />
         <Stack.Screen name="rooms/new" options={{ title: t('rooms.form.createTitle') }} />
         <Stack.Screen name="rooms/[roomId]" options={{ title: t('rooms.details.overview') }} />
+        <Stack.Screen name="tenants/index" options={{ title: t('tenants.title') }} />
+        <Stack.Screen name="tenants/new" options={{ title: t('tenants.form.createTitle') }} />
+        <Stack.Screen
+          name="tenants/[tenantId]"
+          options={{ title: t('tenants.actions.viewProfile') }}
+        />
+        <Stack.Screen name="allocations/index" options={{ title: t('allocations.title') }} />
+        <Stack.Screen name="allocations/new" options={{ title: t('allocations.wizard.title') }} />
+        <Stack.Screen
+          name="allocations/[allocationId]"
+          options={{ title: t('allocations.actions.viewDetails') }}
+        />
         <Stack.Screen name="login" options={{ title: t('nav.login') }} />
         <Stack.Screen name="register" options={{ title: t('nav.register') }} />
         <Stack.Screen name="forgot-password" options={{ title: t('auth.forgot.title') }} />

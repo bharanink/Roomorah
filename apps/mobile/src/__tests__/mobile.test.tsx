@@ -71,6 +71,12 @@ import { PropertySettingsMobileScreen } from '../../app/properties/[propertyId]/
 import { RoomsListMobileScreen } from '../../app/rooms/index';
 import { NewRoomMobileScreen } from '../../app/rooms/new';
 import { RoomDetailsMobileScreen } from '../../app/rooms/[roomId]';
+import { TenantsListMobileScreen } from '../../app/tenants/index';
+import { NewTenantMobileScreen } from '../../app/tenants/new';
+import { TenantProfileMobileScreen } from '../../app/tenants/[tenantId]';
+import { AllocationsListMobileScreen } from '../../app/allocations/index';
+import { NewAllocationMobileScreen } from '../../app/allocations/new';
+import { AllocationDetailMobileScreen } from '../../app/allocations/[allocationId]';
 import RegisterScreen from '../../app/register';
 
 const sampleAuthSession: AuthSessionData = {
@@ -1251,6 +1257,483 @@ describe('Roomorah Mobile Application (Expo)', () => {
     fireEvent.press(screen.getByTestId('mobile-bed-bed-m-1-reserved'));
     await waitFor(() => {
       expect(screen.getByText(/Bed status updated/i)).toBeTruthy();
+    });
+  });
+
+  it('renders Phase 6 mobile tenant directory, registers a tenant, updates status, and adds private note', async () => {
+    mockSecureStoreMap.set('roomorah_access_token', 'token-p6');
+    let tenantStatus = 'pending';
+    const notesList: Array<{ id: string; content: string }> = [];
+
+    const tenantPayload = {
+      id: 'ten-m-1',
+      organizationId: 'org-m-1',
+      propertyId: 'prop-m-1',
+      propertyName: 'Arjun Mens Block',
+      tenantCode: 'TEN-2026-0001-XY99',
+      fullName: 'Karthik Raj',
+      hasPhoto: false,
+      photoMimeType: null,
+      dateOfBirth: null,
+      gender: 'male',
+      phoneNumber: '+919840055511',
+      alternatePhone: null,
+      email: 'karthik@example.in',
+      currentAddress: null,
+      permanentAddress: null,
+      occupation: 'Engineer',
+      organizationOrCollege: 'Roomorah',
+      designationOrCourse: null,
+      status: tenantStatus,
+      statusReason: null,
+      customFields: {},
+      registeredAt: '2026-12-12T00:00:00Z',
+      createdAt: '2026-12-12T00:00:00Z',
+      updatedAt: '2026-12-12T00:00:00Z',
+      currentAllocation: null,
+    };
+
+    const apiFetch = jest
+      .fn()
+      .mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = (init?.method ?? 'GET').toUpperCase();
+        const ok = (data: unknown, status = 200) =>
+          new Response(
+            JSON.stringify({
+              success: true,
+              data,
+              meta: { requestId: 'm-p6', timestamp: '2026-12-12T00:00:00Z', version: '0.1.0' },
+            }),
+            { status, headers: { 'Content-Type': 'application/json' } },
+          );
+
+        if (url.endsWith('/auth/me')) {
+          return ok({
+            ...sampleAuthSession,
+            activeWorkspace: {
+              ...sampleAuthSession.activeWorkspace!,
+              permissions: ALL_PERMISSION_KEYS,
+            },
+          });
+        }
+        if (url.endsWith('/properties')) {
+          return ok({
+            properties: [
+              {
+                id: 'prop-m-1',
+                organizationId: 'org-m-1',
+                propertyName: 'Arjun Mens Block',
+                propertyCode: 'ARJ-01',
+                propertyType: 'pg_accommodation',
+                description: null,
+                contactPerson: 'Arjun',
+                contactPhone: '+919840012345',
+                email: null,
+                addressLine1: '10 Main Rd',
+                addressLine2: null,
+                city: 'Chennai',
+                district: 'Chennai',
+                state: 'Tamil Nadu',
+                postalCode: '600032',
+                country: 'India',
+                accommodationType: 'male',
+                status: 'active',
+                createdAt: '2026-12-12T00:00:00Z',
+                updatedAt: '2026-12-12T00:00:00Z',
+              },
+            ],
+          });
+        }
+        if (url.includes('/tenants?') || url.endsWith('/tenants')) {
+          if (method === 'POST') {
+            return ok(
+              {
+                tenant: {
+                  ...tenantPayload,
+                  emergencyContacts: [],
+                  guardians: [],
+                  documents: [],
+                  notes: notesList,
+                  statusHistory: [],
+                  stayHistory: [],
+                },
+              },
+              201,
+            );
+          }
+          return ok({
+            items: [{ ...tenantPayload, status: tenantStatus }],
+            summary: {
+              totalTenants: 1,
+              pendingTenants: 1,
+              activeTenants: 0,
+              inactiveTenants: 0,
+              blacklistedTenants: 0,
+              archivedTenants: 0,
+              verifiedDocumentsCount: 0,
+              pendingDocumentsCount: 0,
+            },
+            page: 1,
+            limit: 30,
+            total: 1,
+            totalPages: 1,
+          });
+        }
+        if (url.endsWith('/tenants/ten-m-1')) {
+          return ok({
+            tenant: {
+              ...tenantPayload,
+              status: tenantStatus,
+              emergencyContacts: [],
+              guardians: [],
+              documents: [],
+              notes: notesList,
+              statusHistory: [],
+              stayHistory: [],
+            },
+          });
+        }
+        if (url.endsWith('/tenants/ten-m-1/status') && method === 'PATCH') {
+          tenantStatus = 'active';
+          return ok({ tenant: { ...tenantPayload, status: 'active' } });
+        }
+        if (url.endsWith('/tenants/ten-m-1/notes') && method === 'POST') {
+          const note = {
+            id: 'note-m-1',
+            organizationId: 'org-m-1',
+            tenantId: 'ten-m-1',
+            content: 'Requires ground floor room',
+            createdByUserId: 'user-m-1',
+            updatedByUserId: 'user-m-1',
+            createdAt: '2026-12-12T00:00:00Z',
+            updatedAt: '2026-12-12T00:00:00Z',
+          };
+          notesList.unshift(note);
+          return ok({ note }, 201);
+        }
+        return ok({});
+      });
+
+    const client = createApiClient({
+      baseUrl: 'http://localhost:4000',
+      fetchImpl: apiFetch as unknown as typeof fetch,
+      getAccessToken: () => mockSecureStoreMap.get('roomorah_access_token') ?? null,
+    });
+
+    const listRender = render(
+      <MobileThemeProvider initialTheme="light">
+        <MobileLocaleProvider initialLocale="en">
+          <MobileAuthProvider client={client}>
+            <TenantsListMobileScreen client={client} />
+          </MobileAuthProvider>
+        </MobileLocaleProvider>
+      </MobileThemeProvider>,
+    );
+    await waitFor(() => {
+      expect(screen.getByText(/Karthik Raj/i)).toBeTruthy();
+      expect(screen.getByText(/Total Tenants: 1/i)).toBeTruthy();
+    });
+    listRender.unmount();
+
+    const newRender = render(
+      <MobileThemeProvider initialTheme="dark">
+        <MobileLocaleProvider initialLocale="en">
+          <MobileAuthProvider client={client}>
+            <NewTenantMobileScreen client={client} />
+          </MobileAuthProvider>
+        </MobileLocaleProvider>
+      </MobileThemeProvider>,
+    );
+    fireEvent.changeText(await screen.findByTestId('mobile-tenant-name-input'), 'Karthik Raj');
+    fireEvent.changeText(screen.getByTestId('mobile-tenant-phone-input'), '+919840055511');
+    fireEvent.press(screen.getByTestId('mobile-tenant-submit-btn'));
+    await waitFor(() => {
+      expect(mockReplace).toHaveBeenCalledWith('/tenants/ten-m-1');
+    });
+    newRender.unmount();
+
+    render(
+      <MobileThemeProvider initialTheme="light">
+        <MobileLocaleProvider initialLocale="en">
+          <MobileAuthProvider client={client}>
+            <TenantProfileMobileScreen client={client} overrideTenantId="ten-m-1" />
+          </MobileAuthProvider>
+        </MobileLocaleProvider>
+      </MobileThemeProvider>,
+    );
+    await waitFor(() => {
+      expect(screen.getByText(/TEN-2026-0001-XY99/i)).toBeTruthy();
+    });
+    fireEvent.press(screen.getByTestId('mobile-tenant-status-active'));
+    await waitFor(() => {
+      expect(screen.getByText(/Tenant status updated/i)).toBeTruthy();
+    });
+    fireEvent.changeText(
+      screen.getByTestId('mobile-tenant-note-input'),
+      'Requires ground floor room',
+    );
+    fireEvent.press(screen.getByTestId('mobile-tenant-note-save'));
+    await waitFor(() => {
+      expect(screen.getByText(/Requires ground floor room/i)).toBeTruthy();
+    });
+  });
+
+  it('renders Phase 7 mobile allocations, creates an allocation, and completes check-in & check-out', async () => {
+    mockSecureStoreMap.set('roomorah_access_token', 'token-p7');
+    let allocStatus: 'confirmed' | 'checked_in' | 'checked_out' = 'confirmed';
+
+    const makeAllocPayload = (status: typeof allocStatus) => ({
+      id: 'alloc-m-1',
+      organizationId: 'org-m-1',
+      allocationCode: 'ALC-2026-0001-MOBL',
+      tenantId: 'ten-m-1',
+      tenantCode: 'TEN-2026-0001-XY99',
+      tenantFullName: 'Karthik Raj',
+      tenantPhone: '+919840055511',
+      propertyId: 'prop-m-1',
+      propertyName: 'Arjun Mens Block',
+      buildingId: 'bld-m-1',
+      buildingName: 'Block A',
+      floorId: 'flr-m-1',
+      floorName: 'First Floor',
+      roomId: 'room-m-1',
+      roomNumber: '101',
+      roomType: 'double',
+      bedId: 'bed-m-1',
+      bedCode: 'BLK-A-101-B1',
+      bedLabel: 'Bed A',
+      sourceReservationId: null,
+      startDate: '2026-12-15',
+      expectedEndDate: '2027-06-15',
+      actualCheckinAt:
+        status === 'checked_in' || status === 'checked_out' ? '2026-12-15T10:00:00Z' : null,
+      actualCheckoutAt: status === 'checked_out' ? '2026-12-28T10:00:00Z' : null,
+      agreedMonthlyRent: '9500.00',
+      securityDeposit: '15000.00',
+      status,
+      specialInstructions: null,
+      cancellationReason: null,
+      assignedStaffUserId: 'user-m-1',
+      assignedStaffName: 'Arjun',
+      createdAt: '2026-12-12T00:00:00Z',
+      updatedAt: '2026-12-12T00:00:00Z',
+      checkinRecord: null,
+      checkoutRecord: null,
+      transferHistory: [],
+      historyEvents: [],
+    });
+
+    const apiFetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      const method = (init?.method ?? 'GET').toUpperCase();
+      const ok = (data: unknown, status = 200) =>
+        new Response(
+          JSON.stringify({
+            success: true,
+            data,
+            meta: { requestId: 'm-p7', timestamp: new Date().toISOString(), version: '0.1.0' },
+          }),
+          { status, headers: { 'Content-Type': 'application/json' } },
+        );
+
+      if (url.endsWith('/auth/me')) {
+        return ok({
+          ...sampleAuthSession,
+          activeWorkspace: {
+            ...sampleAuthSession.activeWorkspace!,
+            permissions: ALL_PERMISSION_KEYS,
+          },
+        });
+      }
+      if (url.includes('/availability')) {
+        return ok({
+          summary: {
+            totalBeds: 1,
+            occupiedBeds: 0,
+            availableBeds: 1,
+            reservedBeds: 0,
+            maintenanceBeds: 0,
+            occupancyPercentage: 0,
+            activeAllocationsCount: 1,
+            pendingConfirmationsCount: 1,
+            activeReservationsCount: 0,
+            upcomingCheckinsCount: 1,
+            upcomingCheckoutsCount: 0,
+            recentTransfersCount: 0,
+            recentTransfers: [],
+          },
+          beds: [
+            {
+              bedId: 'bed-m-1',
+              bedCode: 'BLK-A-101-B1',
+              bedLabel: 'Bed A',
+              propertyId: 'prop-m-1',
+              propertyName: 'Arjun Mens Block',
+              buildingName: 'Block A',
+              floorName: 'First Floor',
+              roomId: 'room-m-1',
+              roomNumber: '101',
+              roomType: 'double',
+              monthlyRent: '9500.00',
+              securityDeposit: '15000.00',
+              currentStatus: 'available',
+              activeAllocation: null,
+              upcomingReservations: [],
+            },
+          ],
+          upcomingCheckins: [],
+          upcomingCheckouts: [],
+        });
+      }
+      if (url.includes('/tenants')) {
+        return ok({
+          items: [
+            {
+              id: 'ten-m-1',
+              organizationId: 'org-m-1',
+              propertyId: 'prop-m-1',
+              propertyName: 'Arjun Mens Block',
+              tenantCode: 'TEN-2026-0001-XY99',
+              fullName: 'Karthik Raj',
+              hasPhoto: false,
+              photoMimeType: null,
+              dateOfBirth: null,
+              gender: 'male',
+              phoneNumber: '+919840055511',
+              alternatePhone: null,
+              email: 'karthik@example.in',
+              currentAddress: null,
+              permanentAddress: null,
+              occupation: 'Engineer',
+              organizationOrCollege: 'Roomorah',
+              designationOrCourse: null,
+              status: 'active',
+              statusReason: null,
+              customFields: {},
+              registeredAt: '2026-12-12T00:00:00Z',
+              createdAt: '2026-12-12T00:00:00Z',
+              updatedAt: '2026-12-12T00:00:00Z',
+              currentAllocation: null,
+            },
+          ],
+          summary: {
+            totalTenants: 1,
+            pendingTenants: 0,
+            activeTenants: 1,
+            inactiveTenants: 0,
+            blacklistedTenants: 0,
+            archivedTenants: 0,
+            verifiedDocumentsCount: 1,
+            pendingDocumentsCount: 0,
+          },
+          page: 1,
+          limit: 30,
+          total: 1,
+          totalPages: 1,
+        });
+      }
+      if (url.includes('/allocations/alloc-m-1/check-in') && method === 'POST') {
+        allocStatus = 'checked_in';
+        return ok({ allocation: makeAllocPayload(allocStatus) });
+      }
+      if (url.includes('/allocations/alloc-m-1/check-out') && method === 'POST') {
+        allocStatus = 'checked_out';
+        return ok({ allocation: makeAllocPayload(allocStatus) });
+      }
+      if (url.includes('/allocations/alloc-m-1')) {
+        return ok({ allocation: makeAllocPayload(allocStatus) });
+      }
+      if (url.endsWith('/allocations') && method === 'POST') {
+        return ok({ allocation: makeAllocPayload('confirmed') }, 201);
+      }
+      if (url.includes('/allocations')) {
+        return ok({
+          items: [makeAllocPayload(allocStatus)],
+          summary: {
+            totalBeds: 1,
+            occupiedBeds: 0,
+            availableBeds: 1,
+            reservedBeds: 0,
+            maintenanceBeds: 0,
+            occupancyPercentage: 0,
+            activeAllocationsCount: 1,
+            pendingConfirmationsCount: 1,
+            activeReservationsCount: 0,
+            upcomingCheckinsCount: 1,
+            upcomingCheckoutsCount: 0,
+            recentTransfersCount: 0,
+            recentTransfers: [],
+          },
+          page: 1,
+          limit: 25,
+          total: 1,
+          totalPages: 1,
+        });
+      }
+      return ok({});
+    });
+
+    const client = createApiClient({
+      baseUrl: 'http://localhost:4000',
+      fetchImpl: apiFetch as unknown as typeof fetch,
+      getAccessToken: () => mockSecureStoreMap.get('roomorah_access_token') ?? null,
+    });
+
+    // 1. Allocations list
+    const listScreen = render(
+      <MobileThemeProvider initialTheme="light">
+        <MobileLocaleProvider initialLocale="en">
+          <MobileAuthProvider client={client}>
+            <AllocationsListMobileScreen client={client} />
+          </MobileAuthProvider>
+        </MobileLocaleProvider>
+      </MobileThemeProvider>,
+    );
+    await waitFor(() => {
+      expect(screen.getByText(/ALC-2026-0001-MOBL/)).toBeTruthy();
+    });
+    listScreen.unmount();
+
+    // 2. Create allocation
+    const newScreen = render(
+      <MobileThemeProvider initialTheme="dark">
+        <MobileLocaleProvider initialLocale="en">
+          <MobileAuthProvider client={client}>
+            <NewAllocationMobileScreen client={client} />
+          </MobileAuthProvider>
+        </MobileLocaleProvider>
+      </MobileThemeProvider>,
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId('mobile-alloc-submit-btn')).toBeTruthy();
+    });
+    fireEvent.press(screen.getByTestId('mobile-alloc-submit-btn'));
+    await waitFor(() => {
+      expect(mockReplace).toHaveBeenCalledWith('/allocations/alloc-m-1');
+    });
+    newScreen.unmount();
+
+    // 3. Check-in & Check-out on detail screen
+    render(
+      <MobileThemeProvider initialTheme="light">
+        <MobileLocaleProvider initialLocale="ta">
+          <MobileAuthProvider client={client}>
+            <AllocationDetailMobileScreen client={client} overrideAllocationId="alloc-m-1" />
+          </MobileAuthProvider>
+        </MobileLocaleProvider>
+      </MobileThemeProvider>,
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId('mobile-alloc-checkin-btn')).toBeTruthy();
+    });
+    fireEvent.press(screen.getByTestId('mobile-alloc-checkin-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('mobile-alloc-checkout-btn')).toBeTruthy();
+    });
+    fireEvent.press(screen.getByTestId('mobile-alloc-checkout-btn'));
+    await waitFor(() => {
+      expect(screen.getByText(/ALC-2026-0001-MOBL/)).toBeTruthy();
     });
   });
 });

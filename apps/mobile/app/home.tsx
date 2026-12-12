@@ -325,6 +325,22 @@ export function HomeWorkspaceScreen({ client = mobileApiClient }: { client?: Roo
                         onPress={() => router.push('/rooms')}
                       />
                     ) : null}
+                    {hasPermission('tenants.view') ? (
+                      <MobileButton
+                        testID="mobile-nav-tenants-btn"
+                        label={t('workspace.nav.tenants')}
+                        variant="outline"
+                        onPress={() => router.push('/tenants')}
+                      />
+                    ) : null}
+                    {hasPermission('allocations.view') ? (
+                      <MobileButton
+                        testID="mobile-nav-allocations-btn"
+                        label={t('workspace.nav.allocations')}
+                        variant="outline"
+                        onPress={() => router.push('/allocations')}
+                      />
+                    ) : null}
                     {overview.availableQuickActions.includes('edit_business_profile') ? (
                       <MobileButton
                         testID="mobile-nav-business-btn"

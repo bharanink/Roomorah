@@ -5,19 +5,22 @@ import type { AppEnv } from '../config/env.js';
 import { badRequest, serviceUnavailable } from './errors.js';
 
 export type AllowedLogoMime = 'image/png' | 'image/jpeg' | 'image/webp';
+export type AllowedDocumentMime = AllowedLogoMime | 'application/pdf';
 
 export const MAX_LOGO_BYTES = 2 * 1024 * 1024;
+export const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
 
 export interface LogoStorageAdapter {
-  putObject(objectPath: string, data: Buffer, mimeType: AllowedLogoMime): Promise<void>;
+  putObject(objectPath: string, data: Buffer, mimeType: AllowedDocumentMime): Promise<void>;
   getObject(objectPath: string): Promise<{ data: Buffer; mimeType: string } | null>;
   deleteObject(objectPath: string): Promise<void>;
 }
 
-const MIME_TO_EXT: Record<AllowedLogoMime, string> = {
+const MIME_TO_EXT: Record<AllowedDocumentMime, string> = {
   'image/png': 'png',
   'image/jpeg': 'jpg',
   'image/webp': 'webp',
+  'application/pdf': 'pdf',
 };
 
 export function detectImageMimeFromMagicBytes(buffer: Buffer): AllowedLogoMime | null {
@@ -51,6 +54,51 @@ export function detectImageMimeFromMagicBytes(buffer: Buffer): AllowedLogoMime |
   }
 
   return null;
+}
+
+export function detectDocumentMimeFromMagicBytes(buffer: Buffer): AllowedDocumentMime | null {
+  const imageMime = detectImageMimeFromMagicBytes(buffer);
+  if (imageMime) return imageMime;
+
+  // PDF: %PDF- (25 50 44 46 2D)
+  if (buffer.length >= 5 && buffer.subarray(0, 5).toString('ascii') === '%PDF-') {
+    return 'application/pdf';
+  }
+  return null;
+}
+
+export function validateTenantDocumentFile(
+  buffer: Buffer,
+  declaredMimeType?: string,
+): { mimeType: AllowedDocumentMime; sizeBytes: number } {
+  if (buffer.length === 0) {
+    throw badRequest('Document file cannot be empty');
+  }
+  if (buffer.length > MAX_DOCUMENT_BYTES) {
+    throw badRequest('Tenant document must be 5 MB or smaller');
+  }
+
+  const detected = detectDocumentMimeFromMagicBytes(buffer);
+  if (!detected) {
+    throw badRequest('Invalid document format. Only PDF, PNG, JPEG, and WebP files are supported.');
+  }
+
+  if (
+    declaredMimeType &&
+    declaredMimeType !== 'application/octet-stream' &&
+    declaredMimeType !== detected
+  ) {
+    const isJpegAlias = detected === 'image/jpeg' && declaredMimeType === 'image/jpg';
+    if (!isJpegAlias) {
+      throw badRequest('Uploaded document content does not match declared MIME type');
+    }
+  }
+
+  return { mimeType: detected, sizeBytes: buffer.length };
+}
+
+export function extensionForDocumentMime(mimeType: AllowedDocumentMime): string {
+  return MIME_TO_EXT[mimeType];
 }
 
 export function validateLogoFile(
@@ -105,7 +153,7 @@ export function assertOrganizationLogoPath(organizationId: string, objectPath: s
 export class InMemoryLogoStorageAdapter implements LogoStorageAdapter {
   private readonly store = new Map<string, { data: Buffer; mimeType: string }>();
 
-  async putObject(objectPath: string, data: Buffer, mimeType: AllowedLogoMime): Promise<void> {
+  async putObject(objectPath: string, data: Buffer, mimeType: AllowedDocumentMime): Promise<void> {
     this.store.set(objectPath, { data: Buffer.from(data), mimeType });
   }
 
@@ -148,7 +196,7 @@ export class LocalLogoStorageAdapter implements LogoStorageAdapter {
     const target = this.resolveSafePath(objectPath);
     try {
       const data = await readFile(target);
-      const mimeType = detectImageMimeFromMagicBytes(data) ?? 'application/octet-stream';
+      const mimeType = detectDocumentMimeFromMagicBytes(data) ?? 'application/octet-stream';
       return { data, mimeType };
     } catch {
       return null;
@@ -179,7 +227,7 @@ export class SupabaseLogoStorageAdapter implements LogoStorageAdapter {
     return `${this.baseUrl}/storage/v1/object/${encodeURIComponent(this.bucket)}/${objectPath}`;
   }
 
-  async putObject(objectPath: string, data: Buffer, mimeType: AllowedLogoMime): Promise<void> {
+  async putObject(objectPath: string, data: Buffer, mimeType: AllowedDocumentMime): Promise<void> {
     const res = await fetch(this.objectUrl(objectPath), {
       method: 'POST',
       headers: {

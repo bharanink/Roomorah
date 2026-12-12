@@ -237,4 +237,79 @@ describe('@roomorah/api-client', () => {
       'http://localhost:4000/api/v1/rooms/room-1/images/img-1',
     );
   });
+
+  it('calls Phase 6 tenant directory, status, documents signed URL, notes & export endpoints cleanly', async () => {
+    const fetchMock = vi.fn().mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {},
+            meta: { requestId: 'req-6', timestamp: '2026-12-12T00:00:00.000Z', version: '0.1.0' },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+    );
+    const client = createApiClient({
+      baseUrl: 'http://localhost:4000',
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+
+    await client.listTenants({ status: 'active', search: 'Karthik', page: 1, limit: 20 });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'http://localhost:4000/api/v1/tenants?status=active&search=Karthik&page=1&limit=20',
+      expect.objectContaining({ headers: expect.objectContaining({ Accept: 'application/json' }) }),
+    );
+
+    await client.getTenantDocumentSignedUrl('ten-1', 'doc-1');
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'http://localhost:4000/api/v1/tenants/ten-1/documents/doc-1/signed-url',
+      expect.objectContaining({ method: 'POST' }),
+    );
+
+    expect(client.getTenantExportUrl({ format: 'pdf', status: 'active' })).toBe(
+      'http://localhost:4000/api/v1/tenants/export?format=pdf&status=active',
+    );
+  });
+
+  it('calls Phase 7 allocation, reservation, check-in, check-out, transfer & availability calendar endpoints cleanly', async () => {
+    const fetchMock = vi.fn().mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {},
+            meta: { requestId: 'req-7', timestamp: '2026-12-12T00:00:00.000Z', version: '0.1.0' },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+    );
+    const client = createApiClient({
+      baseUrl: 'http://localhost:4000',
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+
+    await client.listAllocations({ status: 'checked_in', page: 1, limit: 20 });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'http://localhost:4000/api/v1/allocations?status=checked_in&page=1&limit=20',
+      expect.objectContaining({ headers: expect.objectContaining({ Accept: 'application/json' }) }),
+    );
+
+    await client.checkInAllocation('alloc-1', {
+      identityConfirmed: true,
+      documentsVerified: true,
+      bedAvailabilityConfirmed: true,
+      roomConditionConfirmed: true,
+    });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'http://localhost:4000/api/v1/allocations/alloc-1/check-in',
+      expect.objectContaining({ method: 'POST' }),
+    );
+
+    await client.getAvailabilityCalendar({ view: 'weekly', anchorDate: '2026-12-15' });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'http://localhost:4000/api/v1/availability/calendar?view=weekly&anchorDate=2026-12-15',
+      expect.objectContaining({ headers: expect.objectContaining({ Accept: 'application/json' }) }),
+    );
+  });
 });

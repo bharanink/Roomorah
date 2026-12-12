@@ -185,6 +185,18 @@ async function cmdVerify() {
     'beds',
     'room_type_pricing_defaults',
     'room_pricing_history',
+    'tenants',
+    'tenant_emergency_contacts',
+    'tenant_guardians',
+    'tenant_documents',
+    'tenant_notes',
+    'tenant_status_history',
+    'bed_allocations',
+    'bed_reservations',
+    'tenant_checkin_records',
+    'tenant_checkout_records',
+    'bed_transfer_history',
+    'allocation_history',
   ];
 
   await withPgClient(async (client) => {
@@ -220,6 +232,18 @@ async function cmdVerify() {
       'beds',
       'room_type_pricing_defaults',
       'room_pricing_history',
+      'tenants',
+      'tenant_emergency_contacts',
+      'tenant_guardians',
+      'tenant_documents',
+      'tenant_notes',
+      'tenant_status_history',
+      'bed_allocations',
+      'bed_reservations',
+      'tenant_checkin_records',
+      'tenant_checkout_records',
+      'bed_transfer_history',
+      'allocation_history',
     ];
     for (const table of rlsRequired) {
       if (!tableMap.get(table)) {

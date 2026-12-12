@@ -67,6 +67,21 @@ model User {
   dashboardPreferences    DashboardPreference[]
   notifications           Notification[]
   pricingChanges          RoomPricingHistory[]
+  createdTenants          Tenant[]                 @relation("TenantCreatedBy")
+  verifiedTenantDocuments TenantDocument[]         @relation("TenantDocVerifiedBy")
+  uploadedTenantDocuments TenantDocument[]         @relation("TenantDocUploadedBy")
+  createdTenantNotes      TenantNote[]             @relation("TenantNoteCreatedBy")
+  updatedTenantNotes      TenantNote[]             @relation("TenantNoteUpdatedBy")
+  tenantStatusChanges     TenantStatusHistory[]    @relation("TenantStatusChangedBy")
+  assignedAllocations     BedAllocation[]          @relation("AllocationAssignedStaff")
+  createdAllocations      BedAllocation[]          @relation("AllocationCreatedBy")
+  createdReservations     BedReservation[]         @relation("ReservationCreatedBy")
+  assignedCheckins        TenantCheckinRecord[]    @relation("CheckinAssignedStaff")
+  performedCheckins       TenantCheckinRecord[]    @relation("CheckinPerformedBy")
+  staffCheckouts          TenantCheckoutRecord[]   @relation("CheckoutStaff")
+  performedCheckouts      TenantCheckoutRecord[]   @relation("CheckoutPerformedBy")
+  performedTransfers      BedTransferHistory[]     @relation("TransferPerformedBy")
+  allocationHistoryEvents AllocationHistory[]      @relation("AllocationHistoryActor")
 
   @@index([status], map: "idx_users_status")
   @@map("users")
@@ -99,6 +114,18 @@ model Organization {
   beds                     Bed[]
   roomTypePricingDefaults  RoomTypePricingDefault[]
   roomPricingHistory       RoomPricingHistory[]
+  tenants                  Tenant[]
+  tenantEmergencyContacts  TenantEmergencyContact[]
+  tenantGuardians          TenantGuardian[]
+  tenantDocuments          TenantDocument[]
+  tenantNotes              TenantNote[]
+  tenantStatusHistory      TenantStatusHistory[]
+  bedAllocations           BedAllocation[]
+  bedReservations          BedReservation[]
+  tenantCheckins           TenantCheckinRecord[]
+  tenantCheckouts          TenantCheckoutRecord[]
+  bedTransferHistory       BedTransferHistory[]
+  allocationHistory        AllocationHistory[]
 
   @@index([ownerId, status], map: "idx_organizations_owner")
   @@map("organizations")
@@ -288,6 +315,7 @@ model Property {
   buildings               Building[]
   roomTypePricingDefaults RoomTypePricingDefault[]
   roomPricingHistory      RoomPricingHistory[]
+  tenants                 Tenant[]
 
   @@unique([organizationId, propertyCode], map: "properties_org_code_key")
   @@unique([organizationId, id], map: "properties_org_id_composite_key")
@@ -495,7 +523,16 @@ model Bed {
   organization   Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   room           Room                 @relation(fields: [organizationId, propertyId, roomId], references: [organizationId, propertyId, id], onDelete: Restrict)
   pricingHistory RoomPricingHistory[]
+  allocations    BedAllocation[]
+  reservations   BedReservation[]
+  checkins       TenantCheckinRecord[]
+  checkouts      TenantCheckoutRecord[]
+  transfersFrom  BedTransferHistory[] @relation("TransferFromBed")
+  transfersTo    BedTransferHistory[] @relation("TransferToBed")
+  allocationHistory AllocationHistory[]
 
+  @@unique([organizationId, id], map: "beds_org_id_key")
+  @@unique([organizationId, propertyId, roomId, id], map: "beds_org_prop_room_id_key")
   @@unique([organizationId, bedCode], map: "beds_org_code_key")
   @@unique([organizationId, roomId, bedLabel], map: "beds_org_room_label_key")
   @@index([organizationId, roomId, status], map: "idx_beds_org_room_status")
@@ -545,4 +582,375 @@ model RoomPricingHistory {
   @@index([organizationId, roomId, createdAt(sort: Desc)], map: "idx_rph_org_room_created")
   @@index([organizationId, bedId, createdAt(sort: Desc)], map: "idx_rph_org_bed_created")
   @@map("room_pricing_history")
+}
+
+model Tenant {
+  id                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId        String    @map("organization_id") @db.Uuid
+  propertyId            String?   @map("property_id") @db.Uuid
+  tenantCode            String    @map("tenant_code") @db.VarChar(32)
+  fullName              String    @map("full_name") @db.VarChar(160)
+  photoPath             String?   @map("photo_path") @db.VarChar(512)
+  photoMimeType         String?   @map("photo_mime_type") @db.VarChar(64)
+  dateOfBirth           DateTime? @map("date_of_birth") @db.Date
+  gender                String?   @db.VarChar(24)
+  phoneNumber           String    @map("phone_number") @db.VarChar(24)
+  alternatePhone        String?   @map("alternate_phone") @db.VarChar(24)
+  email                 String?   @db.VarChar(255)
+  normalizedEmail       String?   @map("normalized_email") @db.VarChar(255)
+  currentAddress        String?   @map("current_address") @db.Text
+  permanentAddress      String?   @map("permanent_address") @db.Text
+  occupation            String?   @db.VarChar(120)
+  organizationOrCollege String?   @map("organization_or_college") @db.VarChar(160)
+  designationOrCourse   String?   @map("designation_or_course") @db.VarChar(120)
+  status                String    @default("pending") @db.VarChar(24)
+  statusReason          String?   @map("status_reason") @db.Text
+  customFields          Json      @default("{}") @map("custom_fields")
+  registeredAt          DateTime  @default(now()) @map("registered_at") @db.Timestamptz(3)
+  createdByUserId       String?   @map("created_by_user_id") @db.Uuid
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization      Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  property          Property?                @relation(fields: [organizationId, propertyId], references: [organizationId, id], onDelete: Restrict)
+  createdByUser     User?                    @relation("TenantCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  emergencyContacts TenantEmergencyContact[]
+  guardians         TenantGuardian[]
+  documents         TenantDocument[]
+  notes             TenantNote[]
+  statusHistory     TenantStatusHistory[]
+  bedAllocations    BedAllocation[]
+  bedReservations   BedReservation[]
+  checkinRecords    TenantCheckinRecord[]
+  checkoutRecords   TenantCheckoutRecord[]
+  transferHistory   BedTransferHistory[]
+  allocationHistory AllocationHistory[]
+
+  @@unique([organizationId, id], map: "tenants_org_id_key")
+  @@unique([organizationId, tenantCode], map: "tenants_org_code_key")
+  @@index([organizationId, status, registeredAt(sort: Desc)], map: "idx_tenants_org_status_registered")
+  @@index([organizationId, propertyId, status], map: "idx_tenants_org_prop_status")
+  @@index([organizationId, fullName], map: "idx_tenants_org_name")
+  @@map("tenants")
+}
+
+model TenantEmergencyContact {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  contactName    String   @map("contact_name") @db.VarChar(160)
+  relationship   String   @db.VarChar(80)
+  phoneNumber    String   @map("phone_number") @db.VarChar(24)
+  alternatePhone String?  @map("alternate_phone") @db.VarChar(24)
+  address        String?  @db.Text
+  isPrimary      Boolean  @default(true) @map("is_primary")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  tenant       Tenant       @relation(fields: [organizationId, tenantId], references: [organizationId, id], onDelete: Restrict)
+
+  @@index([organizationId, tenantId], map: "idx_tec_org_tenant")
+  @@map("tenant_emergency_contacts")
+}
+
+model TenantGuardian {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  guardianName   String   @map("guardian_name") @db.VarChar(160)
+  relationship   String   @db.VarChar(80)
+  phoneNumber    String   @map("phone_number") @db.VarChar(24)
+  address        String?  @db.Text
+  isPrimary      Boolean  @default(true) @map("is_primary")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  tenant       Tenant       @relation(fields: [organizationId, tenantId], references: [organizationId, id], onDelete: Restrict)
+
+  @@index([organizationId, tenantId], map: "idx_tg_org_tenant")
+  @@map("tenant_guardians")
+}
+
+model TenantDocument {
+  id                   String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId       String    @map("organization_id") @db.Uuid
+  tenantId             String    @map("tenant_id") @db.Uuid
+  documentType         String    @map("document_type") @db.VarChar(40)
+  documentLabel        String    @map("document_label") @db.VarChar(160)
+  filePath             String    @map("file_path") @db.VarChar(512)
+  mimeType             String    @map("mime_type") @db.VarChar(80)
+  sizeBytes            Int       @map("size_bytes")
+  uploadedAt           DateTime  @default(now()) @map("uploaded_at") @db.Timestamptz(3)
+  expiryDate           DateTime? @map("expiry_date") @db.Date
+  verificationStatus   String    @default("pending") @map("verification_status") @db.VarChar(24)
+  verifiedByUserId     String?   @map("verified_by_user_id") @db.Uuid
+  verifiedAt           DateTime? @map("verified_at") @db.Timestamptz(3)
+  verificationNotes    String?   @map("verification_notes") @db.Text
+  replacedByDocumentId String?   @map("replaced_by_document_id") @db.Uuid
+  isArchived           Boolean   @default(false) @map("is_archived")
+  archivedAt           DateTime? @map("archived_at") @db.Timestamptz(3)
+  uploadedByUserId     String?   @map("uploaded_by_user_id") @db.Uuid
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization       Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  tenant             Tenant           @relation(fields: [organizationId, tenantId], references: [organizationId, id], onDelete: Restrict)
+  verifiedByUser     User?            @relation("TenantDocVerifiedBy", fields: [verifiedByUserId], references: [id], onDelete: Restrict)
+  uploadedByUser     User?            @relation("TenantDocUploadedBy", fields: [uploadedByUserId], references: [id], onDelete: Restrict)
+  replacedByDocument TenantDocument?  @relation("TenantDocReplacedBy", fields: [replacedByDocumentId], references: [id], onDelete: Restrict)
+  replacedDocuments  TenantDocument[] @relation("TenantDocReplacedBy")
+
+  @@index([organizationId, tenantId, isArchived, createdAt(sort: Desc)], map: "idx_td_org_tenant_archived")
+  @@map("tenant_documents")
+}
+
+model TenantNote {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
+  tenantId        String   @map("tenant_id") @db.Uuid
+  content         String   @db.Text
+  createdByUserId String?  @map("created_by_user_id") @db.Uuid
+  updatedByUserId String?  @map("updated_by_user_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization  Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  tenant        Tenant       @relation(fields: [organizationId, tenantId], references: [organizationId, id], onDelete: Restrict)
+  createdByUser User?        @relation("TenantNoteCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  updatedByUser User?        @relation("TenantNoteUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, tenantId, createdAt(sort: Desc)], map: "idx_tn_org_tenant_created")
+  @@map("tenant_notes")
+}
+
+model TenantStatusHistory {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
+  tenantId        String   @map("tenant_id") @db.Uuid
+  previousStatus  String?  @map("previous_status") @db.VarChar(24)
+  newStatus       String   @map("new_status") @db.VarChar(24)
+  reason          String?  @db.Text
+  changedByUserId String?  @map("changed_by_user_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization  Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  tenant        Tenant       @relation(fields: [organizationId, tenantId], references: [organizationId, id], onDelete: Restrict)
+  changedByUser User?        @relation("TenantStatusChangedBy", fields: [changedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, tenantId, createdAt(sort: Desc)], map: "idx_tsh_org_tenant_created")
+  @@map("tenant_status_history")
+}
+
+model BedAllocation {
+  id                  String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId      String    @map("organization_id") @db.Uuid
+  tenantId            String    @map("tenant_id") @db.Uuid
+  propertyId          String    @map("property_id") @db.Uuid
+  roomId              String    @map("room_id") @db.Uuid
+  bedId               String    @map("bed_id") @db.Uuid
+  sourceReservationId String?   @map("source_reservation_id") @db.Uuid
+  allocationCode      String    @map("allocation_code") @db.VarChar(32)
+  startDate           DateTime  @map("start_date") @db.Date
+  expectedEndDate     DateTime? @map("expected_end_date") @db.Date
+  actualCheckinAt     DateTime? @map("actual_checkin_at") @db.Timestamptz(3)
+  actualCheckoutAt    DateTime? @map("actual_checkout_at") @db.Timestamptz(3)
+  agreedMonthlyRent   Decimal   @map("agreed_monthly_rent") @db.Decimal(12, 2)
+  securityDeposit     Decimal   @default(0.00) @map("security_deposit") @db.Decimal(12, 2)
+  status              String    @default("confirmed") @db.VarChar(24)
+  specialInstructions String?   @map("special_instructions") @db.Text
+  cancellationReason  String?   @map("cancellation_reason") @db.Text
+  assignedStaffUserId String?   @map("assigned_staff_user_id") @db.Uuid
+  createdByUserId     String?   @map("created_by_user_id") @db.Uuid
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization          Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  tenant                Tenant                @relation(fields: [organizationId, tenantId], references: [organizationId, id], onDelete: Restrict)
+  bed                   Bed                   @relation(fields: [organizationId, propertyId, roomId, bedId], references: [organizationId, propertyId, roomId, id], onDelete: Restrict)
+  sourceReservation     BedReservation?       @relation("AllocationSourceReservation", fields: [organizationId, sourceReservationId], references: [organizationId, id], onDelete: Restrict)
+  convertedReservations BedReservation[]      @relation("ReservationConvertedAllocation")
+  assignedStaffUser     User?                 @relation("AllocationAssignedStaff", fields: [assignedStaffUserId], references: [id], onDelete: Restrict)
+  createdByUser         User?                 @relation("AllocationCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  checkinRecord         TenantCheckinRecord?
+  checkoutRecord        TenantCheckoutRecord?
+  transfersFrom         BedTransferHistory[]  @relation("TransferFromAllocation")
+  transfersTo           BedTransferHistory[]  @relation("TransferToAllocation")
+  historyEvents         AllocationHistory[]
+
+  @@unique([organizationId, id], map: "bed_allocations_org_id_key")
+  @@unique([organizationId, allocationCode], map: "bed_allocations_org_code_key")
+  @@index([organizationId, status, startDate, expectedEndDate], map: "idx_ba_org_status_dates")
+  @@index([organizationId, propertyId, status, startDate(sort: Desc)], map: "idx_ba_org_prop_status")
+  @@index([organizationId, tenantId, createdAt(sort: Desc)], map: "idx_ba_org_tenant_created")
+  @@index([organizationId, bedId, status], map: "idx_ba_org_bed_status")
+  @@map("bed_allocations")
+}
+
+model BedReservation {
+  id                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId        String    @map("organization_id") @db.Uuid
+  tenantId              String    @map("tenant_id") @db.Uuid
+  propertyId            String    @map("property_id") @db.Uuid
+  roomId                String    @map("room_id") @db.Uuid
+  bedId                 String    @map("bed_id") @db.Uuid
+  reservationCode       String    @map("reservation_code") @db.VarChar(32)
+  reservationStartDate  DateTime  @map("reservation_start_date") @db.Date
+  expectedMoveInDate    DateTime  @map("expected_move_in_date") @db.Date
+  expiryDate            DateTime  @map("expiry_date") @db.Date
+  agreedMonthlyRent     Decimal   @map("agreed_monthly_rent") @db.Decimal(12, 2)
+  securityDeposit       Decimal   @default(0.00) @map("security_deposit") @db.Decimal(12, 2)
+  status                String    @default("pending") @db.VarChar(24)
+  cancellationReason    String?   @map("cancellation_reason") @db.Text
+  cancelledAt           DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  convertedAllocationId String?   @map("converted_allocation_id") @db.Uuid
+  convertedAt           DateTime? @map("converted_at") @db.Timestamptz(3)
+  notes                 String?   @db.Text
+  createdByUserId       String?   @map("created_by_user_id") @db.Uuid
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization         Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  tenant               Tenant              @relation(fields: [organizationId, tenantId], references: [organizationId, id], onDelete: Restrict)
+  bed                  Bed                 @relation(fields: [organizationId, propertyId, roomId, bedId], references: [organizationId, propertyId, roomId, id], onDelete: Restrict)
+  convertedAllocation  BedAllocation?      @relation("ReservationConvertedAllocation", fields: [organizationId, convertedAllocationId], references: [organizationId, id], onDelete: Restrict)
+  sourcedAllocations   BedAllocation[]     @relation("AllocationSourceReservation")
+  createdByUser        User?               @relation("ReservationCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  historyEvents        AllocationHistory[]
+
+  @@unique([organizationId, id], map: "bed_reservations_org_id_key")
+  @@unique([organizationId, reservationCode], map: "bed_reservations_org_code_key")
+  @@index([organizationId, status, reservationStartDate, expiryDate], map: "idx_br_org_status_dates")
+  @@index([organizationId, propertyId, status], map: "idx_br_org_prop_status")
+  @@index([organizationId, tenantId, createdAt(sort: Desc)], map: "idx_br_org_tenant_created")
+  @@map("bed_reservations")
+}
+
+model TenantCheckinRecord {
+  id                       String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId           String    @map("organization_id") @db.Uuid
+  allocationId             String    @map("allocation_id") @db.Uuid
+  tenantId                 String    @map("tenant_id") @db.Uuid
+  propertyId               String    @map("property_id") @db.Uuid
+  roomId                   String    @map("room_id") @db.Uuid
+  bedId                    String    @map("bed_id") @db.Uuid
+  checkinAt                DateTime  @map("checkin_at") @db.Timestamptz(3)
+  expectedCheckoutDate     DateTime? @map("expected_checkout_date") @db.Date
+  agreedMonthlyRent        Decimal   @map("agreed_monthly_rent") @db.Decimal(12, 2)
+  securityDeposit          Decimal   @default(0.00) @map("security_deposit") @db.Decimal(12, 2)
+  identityConfirmed        Boolean   @default(false) @map("identity_confirmed")
+  documentsVerified        Boolean   @default(false) @map("documents_verified")
+  bedAvailabilityConfirmed Boolean   @default(false) @map("bed_availability_confirmed")
+  roomConditionConfirmed   Boolean   @default(false) @map("room_condition_confirmed")
+  roomConditionNotes       String?   @map("room_condition_notes") @db.Text
+  inventoryChecklist       Json      @default("[]") @map("inventory_checklist")
+  specialInstructions      String?   @map("special_instructions") @db.Text
+  assignedStaffUserId      String?   @map("assigned_staff_user_id") @db.Uuid
+  performedByUserId        String?   @map("performed_by_user_id") @db.Uuid
+  createdAt                DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization      Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  allocation        BedAllocation @relation(fields: [organizationId, allocationId], references: [organizationId, id], onDelete: Restrict)
+  tenant            Tenant        @relation(fields: [organizationId, tenantId], references: [organizationId, id], onDelete: Restrict)
+  bed               Bed           @relation(fields: [organizationId, propertyId, roomId, bedId], references: [organizationId, propertyId, roomId, id], onDelete: Restrict)
+  assignedStaffUser User?         @relation("CheckinAssignedStaff", fields: [assignedStaffUserId], references: [id], onDelete: Restrict)
+  performedByUser   User?         @relation("CheckinPerformedBy", fields: [performedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, allocationId], map: "tci_org_allocation_key")
+  @@index([organizationId, tenantId, checkinAt(sort: Desc)], map: "idx_tci_org_tenant_checkin")
+  @@map("tenant_checkin_records")
+}
+
+model TenantCheckoutRecord {
+  id                          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId              String   @map("organization_id") @db.Uuid
+  allocationId                String   @map("allocation_id") @db.Uuid
+  tenantId                    String   @map("tenant_id") @db.Uuid
+  propertyId                  String   @map("property_id") @db.Uuid
+  roomId                      String   @map("room_id") @db.Uuid
+  bedId                       String   @map("bed_id") @db.Uuid
+  checkoutAt                  DateTime @map("checkout_at") @db.Timestamptz(3)
+  checkoutReason              String   @map("checkout_reason") @db.VarChar(160)
+  roomCondition               String   @map("room_condition") @db.VarChar(32)
+  resultingBedStatus          String   @default("available") @map("resulting_bed_status") @db.VarChar(24)
+  damageNotes                 String?  @map("damage_notes") @db.Text
+  outstandingBalanceReference String?  @map("outstanding_balance_reference") @db.VarChar(160)
+  inventoryReturnChecklist    Json     @default("[]") @map("inventory_return_checklist")
+  additionalNotes             String?  @map("additional_notes") @db.Text
+  staffUserId                 String?  @map("staff_user_id") @db.Uuid
+  performedByUserId           String?  @map("performed_by_user_id") @db.Uuid
+  createdAt                   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization    Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  allocation      BedAllocation @relation(fields: [organizationId, allocationId], references: [organizationId, id], onDelete: Restrict)
+  tenant          Tenant        @relation(fields: [organizationId, tenantId], references: [organizationId, id], onDelete: Restrict)
+  bed             Bed           @relation(fields: [organizationId, propertyId, roomId, bedId], references: [organizationId, propertyId, roomId, id], onDelete: Restrict)
+  staffUser       User?         @relation("CheckoutStaff", fields: [staffUserId], references: [id], onDelete: Restrict)
+  performedByUser User?         @relation("CheckoutPerformedBy", fields: [performedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, allocationId], map: "tco_org_allocation_key")
+  @@index([organizationId, tenantId, checkoutAt(sort: Desc)], map: "idx_tco_org_tenant_checkout")
+  @@map("tenant_checkout_records")
+}
+
+model BedTransferHistory {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId    String   @map("organization_id") @db.Uuid
+  tenantId          String   @map("tenant_id") @db.Uuid
+  fromAllocationId  String   @map("from_allocation_id") @db.Uuid
+  toAllocationId    String   @map("to_allocation_id") @db.Uuid
+  fromPropertyId    String   @map("from_property_id") @db.Uuid
+  fromRoomId        String   @map("from_room_id") @db.Uuid
+  fromBedId         String   @map("from_bed_id") @db.Uuid
+  fromMonthlyRent   Decimal  @map("from_monthly_rent") @db.Decimal(12, 2)
+  toPropertyId      String   @map("to_property_id") @db.Uuid
+  toRoomId          String   @map("to_room_id") @db.Uuid
+  toBedId           String   @map("to_bed_id") @db.Uuid
+  toMonthlyRent     Decimal  @map("to_monthly_rent") @db.Decimal(12, 2)
+  effectiveDate     DateTime @map("effective_date") @db.Date
+  transferReason    String   @map("transfer_reason") @db.Text
+  performedByUserId String?  @map("performed_by_user_id") @db.Uuid
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization    Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  tenant          Tenant        @relation(fields: [organizationId, tenantId], references: [organizationId, id], onDelete: Restrict)
+  fromAllocation  BedAllocation @relation("TransferFromAllocation", fields: [organizationId, fromAllocationId], references: [organizationId, id], onDelete: Restrict)
+  toAllocation    BedAllocation @relation("TransferToAllocation", fields: [organizationId, toAllocationId], references: [organizationId, id], onDelete: Restrict)
+  fromBed         Bed           @relation("TransferFromBed", fields: [organizationId, fromPropertyId, fromRoomId, fromBedId], references: [organizationId, propertyId, roomId, id], onDelete: Restrict)
+  toBed           Bed           @relation("TransferToBed", fields: [organizationId, toPropertyId, toRoomId, toBedId], references: [organizationId, propertyId, roomId, id], onDelete: Restrict)
+  performedByUser User?         @relation("TransferPerformedBy", fields: [performedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, tenantId, effectiveDate(sort: Desc), createdAt(sort: Desc)], map: "idx_bth_org_tenant_effective")
+  @@map("bed_transfer_history")
+}
+
+model AllocationHistory {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  allocationId   String?  @map("allocation_id") @db.Uuid
+  reservationId  String?  @map("reservation_id") @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  propertyId     String   @map("property_id") @db.Uuid
+  roomId         String   @map("room_id") @db.Uuid
+  bedId          String   @map("bed_id") @db.Uuid
+  eventType      String   @map("event_type") @db.VarChar(32)
+  previousStatus String?  @map("previous_status") @db.VarChar(24)
+  newStatus      String   @map("new_status") @db.VarChar(24)
+  monthlyRent    Decimal? @map("monthly_rent") @db.Decimal(12, 2)
+  effectiveAt    DateTime @default(now()) @map("effective_at") @db.Timestamptz(3)
+  reason         String?  @db.Text
+  metadata       Json     @default("{}")
+  actorUserId    String?  @map("actor_user_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  allocation   BedAllocation?  @relation(fields: [organizationId, allocationId], references: [organizationId, id], onDelete: Restrict)
+  reservation  BedReservation? @relation(fields: [organizationId, reservationId], references: [organizationId, id], onDelete: Restrict)
+  tenant       Tenant          @relation(fields: [organizationId, tenantId], references: [organizationId, id], onDelete: Restrict)
+  bed          Bed             @relation(fields: [organizationId, propertyId, roomId, bedId], references: [organizationId, propertyId, roomId, id], onDelete: Restrict)
+  actorUser    User?           @relation("AllocationHistoryActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, tenantId, effectiveAt(sort: Desc)], map: "idx_ah_org_tenant_effective")
+  @@map("allocation_history")
 }

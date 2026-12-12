@@ -37,8 +37,6 @@ import { Badge, Dropdown, Tooltip, cn, useToast } from '../ui';
 import { BrandLogo } from './BrandLogo';
 
 const FUTURE_NAV_ITEMS = [
-  { labelKey: 'workspace.nav.tenants', icon: UserCheck, phase: 6 },
-  { labelKey: 'workspace.nav.bookings', icon: CalendarClock, phase: 7 },
   { labelKey: 'workspace.nav.rent', icon: Receipt, phase: 8 },
   { labelKey: 'workspace.nav.payments', icon: CreditCard, phase: 9 },
   { labelKey: 'workspace.nav.expenses', icon: Wallet, phase: 10 },
@@ -95,6 +93,20 @@ export function AuthenticatedLayout({ children }: { children: ReactNode }) {
       to: localizedPath('/app/rooms'),
       icon: BedDouble,
       visible: hasPermission('rooms.view'),
+      end: false,
+    },
+    {
+      label: t('workspace.nav.tenants'),
+      to: localizedPath('/app/tenants'),
+      icon: UserCheck,
+      visible: hasPermission('tenants.view'),
+      end: false,
+    },
+    {
+      label: t('workspace.nav.allocations'),
+      to: localizedPath('/app/allocations'),
+      icon: CalendarClock,
+      visible: hasPermission('allocations.view'),
       end: false,
     },
     {

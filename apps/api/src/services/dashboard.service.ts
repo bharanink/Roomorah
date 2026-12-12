@@ -34,6 +34,8 @@ import { mapOnboardingProgress } from './onboarding.service.js';
 import { mapProperty, mapPropertySettings } from './property.service.js';
 import { loadActiveMembershipContext } from './rbac.service.js';
 import { computeLiveOccupancySummary } from './room-inventory.service.js';
+import { computeLiveTenantSummary } from './tenant.service.js';
+import { computeLiveAllocationSummary } from './allocation.service.js';
 
 export interface DashboardDateRangeInput {
   period: DashboardPeriod;
@@ -787,15 +789,31 @@ export class DashboardService {
         const financialPermitted = canViewFinancials(ctx.permissions);
         const canViewOccupancy =
           ctx.permissions.includes('rooms.view') || ctx.permissions.includes('occupancy.view');
+        const canViewTenants = ctx.permissions.includes('tenants.view');
+        const canViewAllocations =
+          ctx.permissions.includes('allocations.view') ||
+          ctx.permissions.includes('occupancy.view') ||
+          ctx.permissions.includes('rooms.view');
 
-        const [financialOverview, occupancySummary] = await Promise.all([
-          this.buildFinancialSummary(tx, organizationId, ctx.permissions),
-          canViewOccupancy
-            ? computeLiveOccupancySummary(tx, organizationId, {
-                ...(scoped.selectedPropertyId ? { propertyId: scoped.selectedPropertyId } : {}),
-              })
-            : null,
-        ]);
+        const [financialOverview, occupancySummary, tenantSummary, allocationSummary] =
+          await Promise.all([
+            this.buildFinancialSummary(tx, organizationId, ctx.permissions),
+            canViewOccupancy
+              ? computeLiveOccupancySummary(tx, organizationId, {
+                  ...(scoped.selectedPropertyId ? { propertyId: scoped.selectedPropertyId } : {}),
+                })
+              : null,
+            canViewTenants
+              ? computeLiveTenantSummary(tx, organizationId, scoped.selectedPropertyId ?? undefined)
+              : null,
+            canViewAllocations
+              ? computeLiveAllocationSummary(
+                  tx,
+                  organizationId,
+                  scoped.selectedPropertyId ?? undefined,
+                )
+              : null,
+          ]);
 
         const notifications = await this.syncAndFetchNotifications(
           tx,
@@ -854,6 +872,8 @@ export class DashboardService {
           recentActivities: activityPage.items,
           notifications,
           availableQuickActions: quickActions,
+          tenantSummary,
+          allocationSummary,
         };
       },
     );

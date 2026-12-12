@@ -46,84 +46,164 @@ Internal exceptions never expose stack traces, credentials, or database connecti
 
 ## 2. API Endpoints (`/api/v1`)
 
-| Method   | Path                                                               | Description                                                               | Auth / Scope                  |
-| -------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------- | ----------------------------- |
-| `GET`    | `/api/v1/health`                                                   | Liveness check                                                            | Public                        |
-| `GET`    | `/api/v1/ready`                                                    | Readiness check verifying live PostgreSQL connectivity (`SELECT 1`)       | Public                        |
-| `GET`    | `/api/v1/version`                                                  | Service version metadata                                                  | Public                        |
-| `POST`   | `/api/v1/contact`                                                  | Public PG operator contact inquiry                                        | Public                        |
-| `POST`   | `/api/v1/auth/register`                                            | Register user + first PG org + `BUSINESS_OWNER` role                      | Public                        |
-| `POST`   | `/api/v1/auth/login`                                               | Sign in (Web HttpOnly cookies / Mobile tokens)                            | Public                        |
-| `POST`   | `/api/v1/auth/logout`                                              | Revoke current refresh session                                            | Cookie/Bearer + CSRF          |
-| `POST`   | `/api/v1/auth/logout-all`                                          | Revoke all active user sessions                                           | Authenticated + CSRF          |
-| `POST`   | `/api/v1/auth/refresh`                                             | Rotate refresh token & issue new access token                             | Refresh Token + CSRF          |
-| `GET`    | `/api/v1/auth/me`                                                  | Active user profile, organizations, active workspace & permissions        | Authenticated                 |
-| `POST`   | `/api/v1/auth/forgot-password`                                     | Request single-use password reset token                                   | Public                        |
-| `POST`   | `/api/v1/auth/reset-password`                                      | Reset password & revoke all active sessions                               | Public (Token)                |
-| `POST`   | `/api/v1/auth/verify-email`                                        | Verify email with single-use token                                        | Public (Token)                |
-| `POST`   | `/api/v1/auth/resend-verification`                                 | Resend email verification token                                           | Auth or Email + CSRF          |
-| `POST`   | `/api/v1/organizations`                                            | Create a new PG organization                                              | Authenticated + CSRF          |
-| `GET`    | `/api/v1/organizations`                                            | List user's active organizations                                          | Authenticated                 |
-| `GET`    | `/api/v1/organizations/:organizationId`                            | Get active organization (`organization.view`)                             | Active Tenant + RBAC          |
-| `PATCH`  | `/api/v1/organizations/:organizationId`                            | Update active organization (`organization.update`)                        | Active Tenant + RBAC + CSRF   |
-| `POST`   | `/api/v1/organizations/:organizationId/switch`                     | Switch session active organization                                        | Authenticated Member + CSRF   |
-| `GET`    | `/api/v1/organizations/:organizationId/members`                    | List org members (`users.view`)                                           | Active Tenant + RBAC          |
-| `GET`    | `/api/v1/organizations/:organizationId/members/me`                 | Get active role & permissions                                             | Active Tenant                 |
-| `GET`    | `/api/v1/organizations/:organizationId/roles`                      | List available org roles                                                  | Active Tenant + RBAC          |
-| `GET`    | `/api/v1/organizations/:organizationId/permissions`                | List platform permissions                                                 | Active Tenant + RBAC          |
-| `PATCH`  | `/api/v1/organizations/:organizationId/members/:membershipId/role` | Update member role (`users.manage`, audited)                              | Active Tenant + RBAC + CSRF   |
-| `GET`    | `/api/v1/business-profile`                                         | Get active organization business profile (`business_profile.view`)        | Active Tenant + RBAC          |
-| `POST`   | `/api/v1/business-profile`                                         | Create business profile (`business_profile.manage`, audited)              | Active Tenant + RBAC + CSRF   |
-| `PATCH`  | `/api/v1/business-profile`                                         | Update business profile (`business_profile.manage`, audited)              | Active Tenant + RBAC + CSRF   |
-| `POST`   | `/api/v1/business-profile/logo`                                    | Upload/replace logo (`PNG`/`JPEG`/`WebP` <= 2 MB, magic bytes)            | Active Tenant + RBAC + CSRF   |
-| `GET`    | `/api/v1/business-profile/logo`                                    | Stream private organization logo (`business_profile.view`)                | Active Tenant + RBAC          |
-| `DELETE` | `/api/v1/business-profile/logo`                                    | Delete business logo (`business_profile.manage`, audited)                 | Active Tenant + RBAC + CSRF   |
-| `POST`   | `/api/v1/properties`                                               | Register PG property (`properties.create`, audited)                       | Active Tenant + RBAC + CSRF   |
-| `GET`    | `/api/v1/properties`                                               | List/search/filter org PG properties (`properties.view`)                  | Active Tenant + RBAC          |
-| `GET`    | `/api/v1/properties/:propertyId`                                   | View PG property details (`properties.view`)                              | Active Tenant + RBAC          |
-| `PATCH`  | `/api/v1/properties/:propertyId`                                   | Update PG property (`properties.update`, audited)                         | Active Tenant + RBAC + CSRF   |
-| `PATCH`  | `/api/v1/properties/:propertyId/status`                            | Change property status (`properties.deactivate`, audited)                 | Active Tenant + RBAC + CSRF   |
-| `GET`    | `/api/v1/properties/:propertyId/settings`                          | Get property operational settings (`property_settings.view`)              | Active Tenant + RBAC          |
-| `PUT`    | `/api/v1/properties/:propertyId/settings`                          | Save property operational settings (`property_settings.manage`)           | Active Tenant + RBAC + CSRF   |
-| `GET`    | `/api/v1/organization-preferences`                                 | Get INR financial defaults (`organization_preferences.view`)              | Active Tenant + RBAC          |
-| `PUT`    | `/api/v1/organization-preferences`                                 | Save INR financial defaults (`organization_preferences.manage`)           | Active Tenant + RBAC + CSRF   |
-| `GET`    | `/api/v1/onboarding`                                               | Get 6-step onboarding progress & summary (`onboarding.view`)              | Active Tenant + RBAC          |
-| `PUT`    | `/api/v1/onboarding/progress`                                      | Persist onboarding step progress (`onboarding.manage`)                    | Active Tenant + RBAC + CSRF   |
-| `POST`   | `/api/v1/onboarding/complete`                                      | Validate & complete onboarding (`onboarding.manage`, audited)             | Active Tenant + RBAC + CSRF   |
-| `GET`    | `/api/v1/dashboard/overview`                                       | Owner dashboard KPIs, distribution, financials, activity & alerts         | `owner_dashboard.view`        |
-| `GET`    | `/api/v1/dashboard/kpis`                                           | Property KPIs & future-phase metric readiness                             | `owner_dashboard.view`        |
-| `GET`    | `/api/v1/dashboard/properties`                                     | Filterable, searchable, sortable, paginated PG properties overview        | `owner_dashboard.view`        |
-| `GET`    | `/api/v1/dashboard/activity`                                       | Paginated & sanitized audited activity log                                | `owner_dashboard.view`        |
-| `GET`    | `/api/v1/dashboard/notifications`                                  | Active organization/user alerts and unread counts                         | `owner_dashboard.view`        |
-| `PATCH`  | `/api/v1/dashboard/notifications/:notificationId/read`             | Mark single notification read in PostgreSQL                               | `owner_dashboard.view`+CSRF   |
-| `POST`   | `/api/v1/dashboard/notifications/read-all`                         | Mark all active notifications read                                        | `owner_dashboard.view`+CSRF   |
-| `GET`    | `/api/v1/dashboard/analytics`                                      | Property distribution, comparison & future analytics placeholders         | `owner_dashboard.view`        |
-| `GET`    | `/api/v1/dashboard/analytics/property-distribution`                | Breakdown by status, accommodation category, city & type                  | `owner_dashboard.view`        |
-| `GET`    | `/api/v1/dashboard/analytics/financial`                            | Rent analytics readiness (redacted if missing financial view perm)        | Financial View RBAC           |
-| `GET`    | `/api/v1/dashboard/analytics/occupancy`                            | Live occupancy inventory summary endpoint                                 | `rooms.view`/`occupancy.view` |
-| `PUT`    | `/api/v1/dashboard/preferences`                                    | Save persistent selected property filter and default date period          | `owner_dashboard.view`+CSRF   |
-| `GET`    | `/api/v1/buildings`                                                | List PG buildings (optional `propertyId` filter)                          | `buildings.view`/`rooms.view` |
-| `POST`   | `/api/v1/buildings`                                                | Create building under property (`buildings.manage`, audited)              | Active Tenant + RBAC + CSRF   |
-| `PATCH`  | `/api/v1/buildings/:buildingId`                                    | Update or archive building (`buildings.manage`, audited)                  | Active Tenant + RBAC + CSRF   |
-| `GET`    | `/api/v1/floors`                                                   | List floors (`propertyId`/`buildingId` filters)                           | `buildings.view`/`rooms.view` |
-| `POST`   | `/api/v1/floors`                                                   | Create floor in building (`buildings.manage`, audited)                    | Active Tenant + RBAC + CSRF   |
-| `PATCH`  | `/api/v1/floors/:floorId`                                          | Update or archive floor (`buildings.manage`, audited)                     | Active Tenant + RBAC + CSRF   |
-| `GET`    | `/api/v1/rooms`                                                    | Search, filter, sort & paginate PG rooms (`rooms.view`)                   | Active Tenant + RBAC          |
-| `POST`   | `/api/v1/rooms`                                                    | Create room + optional initial beds (`rooms.create`, audited)             | Active Tenant + RBAC + CSRF   |
-| `GET`    | `/api/v1/rooms/:roomId`                                            | Room details with beds & pricing history (`rooms.view`)                   | Active Tenant + RBAC          |
-| `PATCH`  | `/api/v1/rooms/:roomId`                                            | Update room details/capacity/pricing (`rooms.update`+`pricing.manage`)    | Active Tenant + RBAC + CSRF   |
-| `PATCH`  | `/api/v1/rooms/:roomId/status`                                     | Update room status or archive (`rooms.update`/`rooms.archive`)            | Active Tenant + RBAC + CSRF   |
-| `POST`   | `/api/v1/rooms/:roomId/images`                                     | Upload private room photo PNG/JPEG/WebP <= 2MB (`rooms.update`)           | Active Tenant + RBAC + CSRF   |
-| `GET`    | `/api/v1/rooms/:roomId/images/:imageId`                            | Stream private room photo (`rooms.view`)                                  | Active Tenant + RBAC          |
-| `DELETE` | `/api/v1/rooms/:roomId/images/:imageId`                            | Delete private room photo (`rooms.update`)                                | Active Tenant + RBAC + CSRF   |
-| `GET`    | `/api/v1/beds`                                                     | List/filter/paginate individual beds (`rooms.view`)                       | Active Tenant + RBAC          |
-| `POST`   | `/api/v1/beds`                                                     | Add bed enforcing max capacity (`beds.manage`, audited)                   | Active Tenant + RBAC + CSRF   |
-| `PATCH`  | `/api/v1/beds/:bedId`                                              | Update bed details or rent (`beds.manage`+`pricing.manage`)               | Active Tenant + RBAC + CSRF   |
-| `PATCH`  | `/api/v1/beds/:bedId/status`                                       | Atomic row-locked bed status update (`beds.manage`, audited)              | Active Tenant + RBAC + CSRF   |
-| `GET`    | `/api/v1/occupancy/summary`                                        | Live calculated room & bed availability summary (`occupancy.view`)        | Active Tenant + RBAC          |
-| `GET`    | `/api/v1/pricing/defaults`                                         | List room-type pricing defaults (`rooms.view`/`pricing.manage`)           | Active Tenant + RBAC          |
-| `PUT`    | `/api/v1/pricing/defaults`                                         | Upsert room-type pricing default + optional bulk apply (`pricing.manage`) | Active Tenant + RBAC + CSRF   |
-| `GET`    | `/api/v1/pricing/history`                                          | Paginated immutable pricing audit history (`rooms.view`/`pricing.manage`) | Active Tenant + RBAC          |
+| Method   | Path                                                               | Description                                                                                | Auth / Scope                  |
+| -------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ | ----------------------------- |
+| `GET`    | `/api/v1/health`                                                   | Liveness check                                                                             | Public                        |
+| `GET`    | `/api/v1/ready`                                                    | Readiness check verifying live PostgreSQL connectivity (`SELECT 1`)                        | Public                        |
+| `GET`    | `/api/v1/version`                                                  | Service version metadata                                                                   | Public                        |
+| `POST`   | `/api/v1/contact`                                                  | Public PG operator contact inquiry                                                         | Public                        |
+| `POST`   | `/api/v1/auth/register`                                            | Register user + first PG org + `BUSINESS_OWNER` role                                       | Public                        |
+| `POST`   | `/api/v1/auth/login`                                               | Sign in (Web HttpOnly cookies / Mobile tokens)                                             | Public                        |
+| `POST`   | `/api/v1/auth/logout`                                              | Revoke current refresh session                                                             | Cookie/Bearer + CSRF          |
+| `POST`   | `/api/v1/auth/logout-all`                                          | Revoke all active user sessions                                                            | Authenticated + CSRF          |
+| `POST`   | `/api/v1/auth/refresh`                                             | Rotate refresh token & issue new access token                                              | Refresh Token + CSRF          |
+| `GET`    | `/api/v1/auth/me`                                                  | Active user profile, organizations, active workspace & permissions                         | Authenticated                 |
+| `POST`   | `/api/v1/auth/forgot-password`                                     | Request single-use password reset token                                                    | Public                        |
+| `POST`   | `/api/v1/auth/reset-password`                                      | Reset password & revoke all active sessions                                                | Public (Token)                |
+| `POST`   | `/api/v1/auth/verify-email`                                        | Verify email with single-use token                                                         | Public (Token)                |
+| `POST`   | `/api/v1/auth/resend-verification`                                 | Resend email verification token                                                            | Auth or Email + CSRF          |
+| `POST`   | `/api/v1/organizations`                                            | Create a new PG organization                                                               | Authenticated + CSRF          |
+| `GET`    | `/api/v1/organizations`                                            | List user's active organizations                                                           | Authenticated                 |
+| `GET`    | `/api/v1/organizations/:organizationId`                            | Get active organization (`organization.view`)                                              | Active Tenant + RBAC          |
+| `PATCH`  | `/api/v1/organizations/:organizationId`                            | Update active organization (`organization.update`)                                         | Active Tenant + RBAC + CSRF   |
+| `POST`   | `/api/v1/organizations/:organizationId/switch`                     | Switch session active organization                                                         | Authenticated Member + CSRF   |
+| `GET`    | `/api/v1/organizations/:organizationId/members`                    | List org members (`users.view`)                                                            | Active Tenant + RBAC          |
+| `GET`    | `/api/v1/organizations/:organizationId/members/me`                 | Get active role & permissions                                                              | Active Tenant                 |
+| `GET`    | `/api/v1/organizations/:organizationId/roles`                      | List available org roles                                                                   | Active Tenant + RBAC          |
+| `GET`    | `/api/v1/organizations/:organizationId/permissions`                | List platform permissions                                                                  | Active Tenant + RBAC          |
+| `PATCH`  | `/api/v1/organizations/:organizationId/members/:membershipId/role` | Update member role (`users.manage`, audited)                                               | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/business-profile`                                         | Get active organization business profile (`business_profile.view`)                         | Active Tenant + RBAC          |
+| `POST`   | `/api/v1/business-profile`                                         | Create business profile (`business_profile.manage`, audited)                               | Active Tenant + RBAC + CSRF   |
+| `PATCH`  | `/api/v1/business-profile`                                         | Update business profile (`business_profile.manage`, audited)                               | Active Tenant + RBAC + CSRF   |
+| `POST`   | `/api/v1/business-profile/logo`                                    | Upload/replace logo (`PNG`/`JPEG`/`WebP` <= 2 MB, magic bytes)                             | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/business-profile/logo`                                    | Stream private organization logo (`business_profile.view`)                                 | Active Tenant + RBAC          |
+| `DELETE` | `/api/v1/business-profile/logo`                                    | Delete business logo (`business_profile.manage`, audited)                                  | Active Tenant + RBAC + CSRF   |
+| `POST`   | `/api/v1/properties`                                               | Register PG property (`properties.create`, audited)                                        | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/properties`                                               | List/search/filter org PG properties (`properties.view`)                                   | Active Tenant + RBAC          |
+| `GET`    | `/api/v1/properties/:propertyId`                                   | View PG property details (`properties.view`)                                               | Active Tenant + RBAC          |
+| `PATCH`  | `/api/v1/properties/:propertyId`                                   | Update PG property (`properties.update`, audited)                                          | Active Tenant + RBAC + CSRF   |
+| `PATCH`  | `/api/v1/properties/:propertyId/status`                            | Change property status (`properties.deactivate`, audited)                                  | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/properties/:propertyId/settings`                          | Get property operational settings (`property_settings.view`)                               | Active Tenant + RBAC          |
+| `PUT`    | `/api/v1/properties/:propertyId/settings`                          | Save property operational settings (`property_settings.manage`)                            | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/organization-preferences`                                 | Get INR financial defaults (`organization_preferences.view`)                               | Active Tenant + RBAC          |
+| `PUT`    | `/api/v1/organization-preferences`                                 | Save INR financial defaults (`organization_preferences.manage`)                            | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/onboarding`                                               | Get 6-step onboarding progress & summary (`onboarding.view`)                               | Active Tenant + RBAC          |
+| `PUT`    | `/api/v1/onboarding/progress`                                      | Persist onboarding step progress (`onboarding.manage`)                                     | Active Tenant + RBAC + CSRF   |
+| `POST`   | `/api/v1/onboarding/complete`                                      | Validate & complete onboarding (`onboarding.manage`, audited)                              | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/dashboard/overview`                                       | Owner dashboard KPIs, distribution, financials, activity & alerts                          | `owner_dashboard.view`        |
+| `GET`    | `/api/v1/dashboard/kpis`                                           | Property KPIs & future-phase metric readiness                                              | `owner_dashboard.view`        |
+| `GET`    | `/api/v1/dashboard/properties`                                     | Filterable, searchable, sortable, paginated PG properties overview                         | `owner_dashboard.view`        |
+| `GET`    | `/api/v1/dashboard/activity`                                       | Paginated & sanitized audited activity log                                                 | `owner_dashboard.view`        |
+| `GET`    | `/api/v1/dashboard/notifications`                                  | Active organization/user alerts and unread counts                                          | `owner_dashboard.view`        |
+| `PATCH`  | `/api/v1/dashboard/notifications/:notificationId/read`             | Mark single notification read in PostgreSQL                                                | `owner_dashboard.view`+CSRF   |
+| `POST`   | `/api/v1/dashboard/notifications/read-all`                         | Mark all active notifications read                                                         | `owner_dashboard.view`+CSRF   |
+| `GET`    | `/api/v1/dashboard/analytics`                                      | Property distribution, comparison & future analytics placeholders                          | `owner_dashboard.view`        |
+| `GET`    | `/api/v1/dashboard/analytics/property-distribution`                | Breakdown by status, accommodation category, city & type                                   | `owner_dashboard.view`        |
+| `GET`    | `/api/v1/dashboard/analytics/financial`                            | Rent analytics readiness (redacted if missing financial view perm)                         | Financial View RBAC           |
+| `GET`    | `/api/v1/dashboard/analytics/occupancy`                            | Live occupancy inventory summary endpoint                                                  | `rooms.view`/`occupancy.view` |
+| `PUT`    | `/api/v1/dashboard/preferences`                                    | Save persistent selected property filter and default date period                           | `owner_dashboard.view`+CSRF   |
+| `GET`    | `/api/v1/buildings`                                                | List PG buildings (optional `propertyId` filter)                                           | `buildings.view`/`rooms.view` |
+| `POST`   | `/api/v1/buildings`                                                | Create building under property (`buildings.manage`, audited)                               | Active Tenant + RBAC + CSRF   |
+| `PATCH`  | `/api/v1/buildings/:buildingId`                                    | Update or archive building (`buildings.manage`, audited)                                   | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/floors`                                                   | List floors (`propertyId`/`buildingId` filters)                                            | `buildings.view`/`rooms.view` |
+| `POST`   | `/api/v1/floors`                                                   | Create floor in building (`buildings.manage`, audited)                                     | Active Tenant + RBAC + CSRF   |
+| `PATCH`  | `/api/v1/floors/:floorId`                                          | Update or archive floor (`buildings.manage`, audited)                                      | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/rooms`                                                    | Search, filter, sort & paginate PG rooms (`rooms.view`)                                    | Active Tenant + RBAC          |
+| `POST`   | `/api/v1/rooms`                                                    | Create room + optional initial beds (`rooms.create`, audited)                              | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/rooms/:roomId`                                            | Room details with beds & pricing history (`rooms.view`)                                    | Active Tenant + RBAC          |
+| `PATCH`  | `/api/v1/rooms/:roomId`                                            | Update room details/capacity/pricing (`rooms.update`+`pricing.manage`)                     | Active Tenant + RBAC + CSRF   |
+| `PATCH`  | `/api/v1/rooms/:roomId/status`                                     | Update room status or archive (`rooms.update`/`rooms.archive`)                             | Active Tenant + RBAC + CSRF   |
+| `POST`   | `/api/v1/rooms/:roomId/images`                                     | Upload private room photo PNG/JPEG/WebP <= 2MB (`rooms.update`)                            | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/rooms/:roomId/images/:imageId`                            | Stream private room photo (`rooms.view`)                                                   | Active Tenant + RBAC          |
+| `DELETE` | `/api/v1/rooms/:roomId/images/:imageId`                            | Delete private room photo (`rooms.update`)                                                 | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/beds`                                                     | List/filter/paginate individual beds (`rooms.view`)                                        | Active Tenant + RBAC          |
+| `POST`   | `/api/v1/beds`                                                     | Add bed enforcing max capacity (`beds.manage`, audited)                                    | Active Tenant + RBAC + CSRF   |
+| `PATCH`  | `/api/v1/beds/:bedId`                                              | Update bed details or rent (`beds.manage`+`pricing.manage`)                                | Active Tenant + RBAC + CSRF   |
+| `PATCH`  | `/api/v1/beds/:bedId/status`                                       | Atomic row-locked bed status update (`beds.manage`, audited)                               | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/occupancy/summary`                                        | Live calculated room & bed availability summary (`occupancy.view`)                         | Active Tenant + RBAC          |
+| `GET`    | `/api/v1/pricing/defaults`                                         | List room-type pricing defaults (`rooms.view`/`pricing.manage`)                            | Active Tenant + RBAC          |
+| `PUT`    | `/api/v1/pricing/defaults`                                         | Upsert room-type pricing default + optional bulk apply (`pricing.manage`)                  | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/pricing/history`                                          | Paginated immutable pricing audit history (`rooms.view`/`pricing.manage`)                  | Active Tenant + RBAC          |
+| `GET`    | `/api/v1/tenants/summary`                                          | Live tenant counts & document verification summary (`tenants.view`)                        | Active Tenant + RBAC          |
+| `GET`    | `/api/v1/tenants/export`                                           | Export filtered tenant directory as CSV or PDF (`tenants.export`)                          | Active Tenant + RBAC          |
+| `GET`    | `/api/v1/tenants`                                                  | Search, filter, sort & paginate tenant directory (`tenants.view`)                          | Active Tenant + RBAC          |
+| `POST`   | `/api/v1/tenants`                                                  | Register tenant, emergency contacts & guardians (`tenants.create`)                         | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/tenants/:id`                                              | Detailed tenant profile, contacts, docs, notes & history (`tenants.view`)                  | Active Tenant + RBAC          |
+| `PATCH`  | `/api/v1/tenants/:id`                                              | Update tenant personal details, contacts & guardians (`tenants.update`)                    | Active Tenant + RBAC + CSRF   |
+| `PATCH`  | `/api/v1/tenants/:id/status`                                       | Update tenant status / blacklist with reason (`tenants.status.update`)                     | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/tenants/:id/history`                                      | Status transitions, document events, stay history & timeline                               | Active Tenant + RBAC          |
+| `POST`   | `/api/v1/tenants/:id/photo`                                        | Upload private tenant profile photo (`tenants.update`)                                     | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/tenants/:id/photo`                                        | Stream private tenant profile photo (`tenants.view`)                                       | Active Tenant + RBAC          |
+| `DELETE` | `/api/v1/tenants/:id/photo`                                        | Remove tenant profile photo (`tenants.update`)                                             | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/tenants/:id/documents`                                    | List tenant identity/verification documents (`tenants.documents.view`)                     | Active Tenant + RBAC          |
+| `POST`   | `/api/v1/tenants/:id/documents`                                    | Upload private document PDF/PNG/JPEG/WebP <= 5MB (`tenants.documents.manage`)              | Active Tenant + RBAC + CSRF   |
+| `POST`   | `/api/v1/tenants/:id/documents/:documentId/replace`                | Replace document and archive previous version (`tenants.documents.manage`)                 | Active Tenant + RBAC + CSRF   |
+| `PATCH`  | `/api/v1/tenants/:id/documents/:documentId/verify`                 | Verify or reject uploaded document (`tenants.documents.manage`)                            | Active Tenant + RBAC + CSRF   |
+| `POST`   | `/api/v1/tenants/:id/documents/:documentId/signed-url`             | Issue short-lived HMAC-signed download URL (`tenants.documents.view`)                      | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/tenants/:id/documents/:documentId/download`               | Download private document via signed token or authenticated session                        | Signed Token OR RBAC          |
+| `DELETE` | `/api/v1/tenants/:id/documents/:documentId`                        | Archive tenant document while preserving history (`tenants.documents.manage`)              | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/tenants/:id/notes`                                        | List private internal staff notes (`tenants.view`/`tenants.notes.manage`)                  | Active Tenant + RBAC          |
+| `POST`   | `/api/v1/tenants/:id/notes`                                        | Create private staff note (`tenants.notes.manage`)                                         | Active Tenant + RBAC + CSRF   |
+| `PATCH`  | `/api/v1/tenants/:id/notes/:noteId`                                | Edit private staff note (`tenants.notes.manage`)                                           | Active Tenant + RBAC + CSRF   |
+| `DELETE` | `/api/v1/tenants/:id/notes/:noteId`                                | Delete private staff note (`tenants.notes.manage`)                                         | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/tenants/summary`                                          | Live tenant counts & document verification summary (`tenants.view`)                        | Active Tenant + RBAC          |
+| `GET`    | `/api/v1/tenants/export`                                           | Export filtered tenant directory as CSV or PDF (`tenants.export`)                          | Active Tenant + RBAC          |
+| `GET`    | `/api/v1/tenants`                                                  | Search, filter, sort & paginate tenant directory (`tenants.view`)                          | Active Tenant + RBAC          |
+| `POST`   | `/api/v1/tenants`                                                  | Register tenant, emergency contacts & guardians (`tenants.create`)                         | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/tenants/:id`                                              | Detailed tenant profile, contacts, docs, notes & history (`tenants.view`)                  | Active Tenant + RBAC          |
+| `PATCH`  | `/api/v1/tenants/:id`                                              | Update tenant personal details, contacts & guardians (`tenants.update`)                    | Active Tenant + RBAC + CSRF   |
+| `PATCH`  | `/api/v1/tenants/:id/status`                                       | Update tenant status / blacklist with reason (`tenants.status.update`)                     | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/tenants/:id/history`                                      | Status transitions, document events, stay history & timeline                               | Active Tenant + RBAC          |
+| `POST`   | `/api/v1/tenants/:id/photo`                                        | Upload private tenant profile photo (`tenants.update`)                                     | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/tenants/:id/photo`                                        | Stream private tenant profile photo (`tenants.view`)                                       | Active Tenant + RBAC          |
+| `DELETE` | `/api/v1/tenants/:id/photo`                                        | Remove tenant profile photo (`tenants.update`)                                             | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/tenants/:id/documents`                                    | List tenant identity/verification documents (`tenants.documents.view`)                     | Active Tenant + RBAC          |
+| `POST`   | `/api/v1/tenants/:id/documents`                                    | Upload private document PDF/PNG/JPEG/WebP <= 5MB (`tenants.documents.manage`)              | Active Tenant + RBAC + CSRF   |
+| `POST`   | `/api/v1/tenants/:id/documents/:documentId/replace`                | Replace document and archive previous version (`tenants.documents.manage`)                 | Active Tenant + RBAC + CSRF   |
+| `PATCH`  | `/api/v1/tenants/:id/documents/:documentId/verify`                 | Verify or reject uploaded document (`tenants.documents.manage`)                            | Active Tenant + RBAC + CSRF   |
+| `POST`   | `/api/v1/tenants/:id/documents/:documentId/signed-url`             | Issue short-lived HMAC-signed download URL (`tenants.documents.view`)                      | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/tenants/:id/documents/:documentId/download`               | Download private document via signed token or authenticated session                        | Signed Token OR RBAC          |
+| `DELETE` | `/api/v1/tenants/:id/documents/:documentId`                        | Archive tenant document while preserving history (`tenants.documents.manage`)              | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/tenants/:id/notes`                                        | List private internal staff notes (`tenants.view`/`tenants.notes.manage`)                  | Active Tenant + RBAC          |
+| `POST`   | `/api/v1/tenants/:id/notes`                                        | Create private staff note (`tenants.notes.manage`)                                         | Active Tenant + RBAC + CSRF   |
+| `PATCH`  | `/api/v1/tenants/:id/notes/:noteId`                                | Edit private staff note (`tenants.notes.manage`)                                           | Active Tenant + RBAC + CSRF   |
+| `DELETE` | `/api/v1/tenants/:id/notes/:noteId`                                | Delete private staff note (`tenants.notes.manage`)                                         | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/allocations`                                              | List bed allocations with filters, pagination & summary (`allocations.view`)               | Active Tenant + RBAC          |
+| `POST`   | `/api/v1/allocations`                                              | Allocate available bed to active tenant (`allocations.create`)                             | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/allocations/:allocationId`                                | Full allocation detail, inspections, transfers & history (`allocations.view`)              | Active Tenant + RBAC          |
+| `PATCH`  | `/api/v1/allocations/:allocationId`                                | Update allocation dates, agreed rent or notes (`allocations.update`)                       | Active Tenant + RBAC + CSRF   |
+| `POST`   | `/api/v1/allocations/:allocationId/cancel`                         | Cancel reserved/confirmed allocation (`allocations.cancel`)                                | Active Tenant + RBAC + CSRF   |
+| `POST`   | `/api/v1/allocations/:allocationId/check-in`                       | Complete check-in checklist and occupy bed (`allocations.checkin`)                         | Active Tenant + RBAC + CSRF   |
+| `POST`   | `/api/v1/allocations/:allocationId/check-out`                      | Complete check-out handover and free/maintain bed (`allocations.checkout`)                 | Active Tenant + RBAC + CSRF   |
+| `POST`   | `/api/v1/allocations/:allocationId/transfer`                       | Transfer checked-in tenant across rooms/properties (`allocations.transfer`)                | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/reservations`                                             | List future reservations with auto-expiry (`allocations.view` / `reservations.manage`)     | Active Tenant + RBAC          |
+| `POST`   | `/api/v1/reservations`                                             | Reserve bed without payment transactions (`reservations.manage`)                           | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/reservations/:reservationId`                              | Get bed reservation details (`allocations.view` / `reservations.manage`)                   | Active Tenant + RBAC          |
+| `PATCH`  | `/api/v1/reservations/:reservationId`                              | Confirm or update reservation (`reservations.manage`)                                      | Active Tenant + RBAC + CSRF   |
+| `POST`   | `/api/v1/reservations/:reservationId/cancel`                       | Cancel reservation with reason (`reservations.manage` / `allocations.cancel`)              | Active Tenant + RBAC + CSRF   |
+| `POST`   | `/api/v1/reservations/:reservationId/convert`                      | Convert reservation to confirmed allocation (`reservations.manage` + `allocations.create`) | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/availability`                                             | Live bed slots, upcoming check-ins/outs & movement metrics                                 | Active Tenant + RBAC          |
+| `GET`    | `/api/v1/availability/calendar`                                    | Daily/weekly/monthly bed availability grid                                                 | Active Tenant + RBAC          |
+| `GET`    | `/api/v1/tenants/:tenantId/allocations`                            | Current allocation, stays, reservations & transfers for tenant                             | Active Tenant + RBAC          |
+| `GET`    | `/api/v1/properties/:propertyId/occupancy`                         | Property-scoped occupancy summary and bed availability                                     | Active Tenant + RBAC          |
+| `GET`    | `/api/v1/allocations`                                              | List bed allocations with filters, pagination & summary (`allocations.view`)               | Active Tenant + RBAC          |
+| `POST`   | `/api/v1/allocations`                                              | Allocate available bed to active tenant (`allocations.create`)                             | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/allocations/:allocationId`                                | Full allocation detail, inspections, transfers & history (`allocations.view`)              | Active Tenant + RBAC          |
+| `PATCH`  | `/api/v1/allocations/:allocationId`                                | Update allocation dates, agreed rent or notes (`allocations.update`)                       | Active Tenant + RBAC + CSRF   |
+| `POST`   | `/api/v1/allocations/:allocationId/cancel`                         | Cancel reserved/confirmed allocation (`allocations.cancel`)                                | Active Tenant + RBAC + CSRF   |
+| `POST`   | `/api/v1/allocations/:allocationId/check-in`                       | Complete check-in checklist and occupy bed (`allocations.checkin`)                         | Active Tenant + RBAC + CSRF   |
+| `POST`   | `/api/v1/allocations/:allocationId/check-out`                      | Complete check-out handover and free/maintain bed (`allocations.checkout`)                 | Active Tenant + RBAC + CSRF   |
+| `POST`   | `/api/v1/allocations/:allocationId/transfer`                       | Transfer checked-in tenant across rooms/properties (`allocations.transfer`)                | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/reservations`                                             | List future reservations with auto-expiry (`allocations.view` / `reservations.manage`)     | Active Tenant + RBAC          |
+| `POST`   | `/api/v1/reservations`                                             | Reserve bed without payment transactions (`reservations.manage`)                           | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/reservations/:reservationId`                              | Get bed reservation details (`allocations.view` / `reservations.manage`)                   | Active Tenant + RBAC          |
+| `PATCH`  | `/api/v1/reservations/:reservationId`                              | Confirm or update reservation (`reservations.manage`)                                      | Active Tenant + RBAC + CSRF   |
+| `POST`   | `/api/v1/reservations/:reservationId/cancel`                       | Cancel reservation with reason (`reservations.manage` / `allocations.cancel`)              | Active Tenant + RBAC + CSRF   |
+| `POST`   | `/api/v1/reservations/:reservationId/convert`                      | Convert reservation to confirmed allocation (`reservations.manage` + `allocations.create`) | Active Tenant + RBAC + CSRF   |
+| `GET`    | `/api/v1/availability`                                             | Live bed slots, upcoming check-ins/outs & movement metrics                                 | Active Tenant + RBAC          |
+| `GET`    | `/api/v1/availability/calendar`                                    | Daily/weekly/monthly bed availability grid                                                 | Active Tenant + RBAC          |
+| `GET`    | `/api/v1/tenants/:tenantId/allocations`                            | Current allocation, stays, reservations & transfers for tenant                             | Active Tenant + RBAC          |
+| `GET`    | `/api/v1/properties/:propertyId/occupancy`                         | Property-scoped occupancy summary and bed availability                                     | Active Tenant + RBAC          |
 
 ---
 

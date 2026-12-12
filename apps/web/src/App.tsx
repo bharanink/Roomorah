@@ -25,6 +25,9 @@ import { TermsPage } from './pages/TermsPage';
 import { UnauthorizedPage } from './pages/UnauthorizedPage';
 import { VerifyEmailPage } from './pages/VerifyEmailPage';
 import { AccountSettingsPage } from './pages/workspace/AccountSettingsPage';
+import { AllocationDetailPage } from './pages/workspace/AllocationDetailPage';
+import { AllocationsHubPage } from './pages/workspace/AllocationsHubPage';
+import { AllocationWizardPage } from './pages/workspace/AllocationWizardPage';
 import { BusinessProfilePage } from './pages/workspace/BusinessProfilePage';
 import { DashboardPage } from './pages/workspace/DashboardPage';
 import { OnboardingWizardPage } from './pages/workspace/OnboardingWizardPage';
@@ -40,6 +43,9 @@ import { RoomFormPage } from './pages/workspace/RoomFormPage';
 import { RoomsOverviewPage } from './pages/workspace/RoomsOverviewPage';
 import { StructuresManagementPage } from './pages/workspace/StructuresManagementPage';
 import { TeamPage } from './pages/workspace/TeamPage';
+import { TenantFormPage } from './pages/workspace/TenantFormPage';
+import { TenantProfilePage } from './pages/workspace/TenantProfilePage';
+import { TenantsDirectoryPage } from './pages/workspace/TenantsDirectoryPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -197,6 +203,70 @@ function renderLocalizedRoutes(prefix = '') {
         element={
           <ProtectedRoute requiredPermission="rooms.update">
             <RoomFormPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/tenants')}
+        element={
+          <ProtectedRoute requiredPermission="tenants.view">
+            <TenantsDirectoryPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/tenants/new')}
+        element={
+          <ProtectedRoute requiredPermission="tenants.create">
+            <TenantFormPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/tenants/:tenantId')}
+        element={
+          <ProtectedRoute requiredPermission="tenants.view">
+            <TenantProfilePage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/tenants/:tenantId/edit')}
+        element={
+          <ProtectedRoute requiredPermission="tenants.update">
+            <TenantFormPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/allocations')}
+        element={
+          <ProtectedRoute requiredPermission="allocations.view">
+            <AllocationsHubPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/allocations/calendar')}
+        element={
+          <ProtectedRoute requiredPermission="allocations.view">
+            <AllocationsHubPage initialTab="calendar" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/allocations/new')}
+        element={
+          <ProtectedRoute requiredPermission="allocations.create">
+            <AllocationWizardPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/allocations/:allocationId')}
+        element={
+          <ProtectedRoute requiredPermission="allocations.view">
+            <AllocationDetailPage />
           </ProtectedRoute>
         }
       />

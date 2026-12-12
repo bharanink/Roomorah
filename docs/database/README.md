@@ -35,6 +35,20 @@ erDiagram
   rooms ||--o{ room_pricing_history : logs
   beds ||--o{ room_pricing_history : logs
   organizations ||--o{ room_type_pricing_defaults : configures
+  properties ||--o{ tenants : registers
+  tenants ||--o{ tenant_emergency_contacts : lists
+  tenants ||--o{ tenant_guardians : lists
+  tenants ||--o{ tenant_documents : provides
+  tenants ||--o{ tenant_notes : attaches
+  tenants ||--o{ tenant_status_history : audits
+  beds ||--o{ bed_allocations : assigned_in
+  tenants ||--o{ bed_allocations : holds
+  beds ||--o{ bed_reservations : reserved_in
+  tenants ||--o{ bed_reservations : reserves
+  bed_allocations ||--o| tenant_checkin_records : records_checkin
+  bed_allocations ||--o| tenant_checkout_records : records_checkout
+  bed_allocations ||--o{ bed_transfer_history : transfers
+  bed_allocations ||--o{ allocation_history : audits
 ```
 
 ---
@@ -66,6 +80,20 @@ All schema changes live in version-controlled SQL migration files under `supabas
 21. `0021_beds.sql` — `beds` table + PostgreSQL trigger `app.enforce_bed_room_constraints()` with `SELECT ... FOR UPDATE` room lock preventing capacity overflow, double assignment, or booking maintenance/inactive beds.
 22. `0022_room_pricing_history.sql` — `room_type_pricing_defaults` (org-wide & property override) + immutable `room_pricing_history` audit table with forced RLS.
 23. `0023_phase5_rbac_and_indexes.sql` — Adds 8 Phase 5 granular permissions (`buildings.view`, `buildings.manage`, `rooms.create`, `rooms.update`, `rooms.archive`, `beds.manage`, `pricing.manage`, `occupancy.view` -> 47 total) + inventory indexes.
+24. `0024_tenants.sql` — `tenants` directory with auto-generated `tenant_code`, gender/status constraints, partial active uniqueness on phone & normalized email, composite org-property FK, and forced RLS.
+25. `0025_tenant_contacts_and_guardians.sql` — `tenant_emergency_contacts` and `tenant_guardians` with composite `(organization_id, tenant_id)` foreign keys and forced RLS.
+26. `0026_tenant_documents.sql` — `tenant_documents` tracking verification status, verifier, expiry date, archival replacement links, and private storage paths with forced RLS.
+27. `0027_tenant_notes.sql` — `tenant_notes` for private staff notes per tenant with forced RLS.
+28. `0028_tenant_status_history.sql` — Immutable `tenant_status_history` audit ledger (`pending`, `active`, `inactive`, `blacklisted`, `archived`) with forced RLS.
+29. `0029_phase6_rbac_permissions.sql` — Adds 8 Phase 6 granular permissions (`tenants.create`, `tenants.update`, `tenants.archive`, `tenants.status.update`, `tenants.documents.view`, `tenants.documents.manage`, `tenants.notes.manage`, `tenants.export` -> 55 total) across roles.
+30. `0030_phase6_indexes_and_constraints.sql` — Composite search, status/date filter, and child lookup indexes across all 6 tenant tables.
+31. `0031_bed_allocations.sql` — Adds composite uniqueness on `beds`, creates `bed_allocations` with single-open-allocation partial unique indexes per bed/tenant, row-locked trigger `app.enforce_bed_allocation_integrity()`, and forced RLS.
+32. `0032_bed_reservations.sql` — Creates `bed_reservations` with `app.enforce_bed_reservation_no_overlap()` using PostgreSQL `daterange` overlap prevention against open allocations and reservations, plus forced RLS.
+33. `0033_checkin_and_checkout_records.sql` — Immutable `tenant_checkin_records` and `tenant_checkout_records` handover/inspection tables with composite FKs and forced RLS.
+34. `0034_bed_transfer_history.sql` — Immutable `bed_transfer_history` ledger capturing old/new property/room/bed, rents, effective date, and transfer reason with forced RLS.
+35. `0035_allocation_history.sql` — Immutable `allocation_history` lifecycle audit log for allocations and reservations with forced RLS.
+36. `0036_phase7_rbac_permissions.sql` — Adds 9 Phase 7 permissions (`allocations.view`, `allocations.create`, `allocations.update`, `allocations.cancel`, `allocations.checkin`, `allocations.checkout`, `allocations.transfer`, `reservations.manage`, `allocations.history.view` -> 64 total).
+37. `0037_phase7_indexes_and_constraints.sql` — Composite indexes for calendar queries, active stays, expiring reservations, and transfer history.
 
 ### Strict Rules
 

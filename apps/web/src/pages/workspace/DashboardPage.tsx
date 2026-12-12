@@ -3,12 +3,14 @@ import type { DashboardOverviewPayload, DashboardPeriod } from '@roomorah/shared
 import {
   ArrowRight,
   Building2,
+  CalendarClock,
   CalendarDays,
   CheckCircle2,
   MailWarning,
   RefreshCw,
   ShieldCheck,
   Sparkles,
+  UserCheck,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -377,6 +379,136 @@ export function DashboardPage() {
               <QuickActionsCard actions={overview.availableQuickActions} />
 
               <KpiGrid kpis={overview.kpis} loading={loading} />
+
+              {overview.tenantSummary && hasPermission('tenants.view') && (
+                <Card>
+                  <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <CardTitle className="flex items-center gap-2 text-base">
+                        <UserCheck className="h-5 w-5 text-brand-600" aria-hidden="true" />
+                        <span>{t('tenants.title')}</span>
+                      </CardTitle>
+                      <CardDescription>{t('tenants.subtitle')}</CardDescription>
+                    </div>
+                    <Link
+                      to={localizedPath('/app/tenants')}
+                      className={buttonClassName({ variant: 'outline', size: 'sm' })}
+                    >
+                      <span>{t('tenants.title')}</span>
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </Link>
+                  </CardHeader>
+                  <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                    <div className="rounded-xl bg-surface-subtle/60 p-3">
+                      <p className="text-xs text-ink-muted">{t('tenants.summary.total')}</p>
+                      <p className="mt-1 text-xl font-bold text-ink-primary">
+                        {overview.tenantSummary.totalTenants}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-surface-subtle/60 p-3">
+                      <p className="text-xs text-emerald-600 dark:text-emerald-400">
+                        {t('tenants.summary.active')}
+                      </p>
+                      <p className="mt-1 text-xl font-bold text-ink-primary">
+                        {overview.tenantSummary.activeTenants}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-surface-subtle/60 p-3">
+                      <p className="text-xs text-amber-600 dark:text-amber-400">
+                        {t('tenants.summary.pending')}
+                      </p>
+                      <p className="mt-1 text-xl font-bold text-ink-primary">
+                        {overview.tenantSummary.pendingTenants}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-surface-subtle/60 p-3">
+                      <p className="text-xs text-rose-600 dark:text-rose-400">
+                        {t('tenants.summary.blacklisted')}
+                      </p>
+                      <p className="mt-1 text-xl font-bold text-ink-primary">
+                        {overview.tenantSummary.blacklistedTenants}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-surface-subtle/60 p-3">
+                      <p className="text-xs text-ink-muted">{t('tenants.summary.verifiedDocs')}</p>
+                      <p className="mt-1 text-xl font-bold text-ink-primary">
+                        {overview.tenantSummary.verifiedDocumentsCount}
+                      </p>
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+
+              {overview.allocationSummary && hasPermission('allocations.view') && (
+                <Card>
+                  <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <CardTitle className="flex items-center gap-2 text-base">
+                        <CalendarClock className="h-5 w-5 text-brand-600" aria-hidden="true" />
+                        <span>{t('allocations.title')}</span>
+                      </CardTitle>
+                      <CardDescription>{t('allocations.subtitle')}</CardDescription>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Link
+                        to={localizedPath('/app/allocations/calendar')}
+                        className={buttonClassName({ variant: 'ghost', size: 'sm' })}
+                      >
+                        <span>{t('allocations.actions.viewCalendar')}</span>
+                      </Link>
+                      <Link
+                        to={localizedPath('/app/allocations')}
+                        className={buttonClassName({ variant: 'outline', size: 'sm' })}
+                      >
+                        <span>{t('allocations.title')}</span>
+                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                      </Link>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                    <div className="rounded-xl bg-surface-subtle/60 p-3">
+                      <p className="text-xs text-ink-muted">
+                        {t('allocations.kpi.activeAllocations')}
+                      </p>
+                      <p className="mt-1 text-xl font-bold text-ink-primary">
+                        {overview.allocationSummary.activeAllocationsCount}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-surface-subtle/60 p-3">
+                      <p className="text-xs text-ink-muted">
+                        {t('allocations.kpi.activeReservations')}
+                      </p>
+                      <p className="mt-1 text-xl font-bold text-ink-primary">
+                        {overview.allocationSummary.activeReservationsCount}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-surface-subtle/60 p-3">
+                      <p className="text-xs text-brand-600 dark:text-brand-400">
+                        {t('allocations.kpi.upcomingCheckins')}
+                      </p>
+                      <p className="mt-1 text-xl font-bold text-ink-primary">
+                        {overview.allocationSummary.upcomingCheckinsCount}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-surface-subtle/60 p-3">
+                      <p className="text-xs text-amber-600 dark:text-amber-400">
+                        {t('allocations.kpi.upcomingCheckouts')}
+                      </p>
+                      <p className="mt-1 text-xl font-bold text-ink-primary">
+                        {overview.allocationSummary.upcomingCheckoutsCount}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-surface-subtle/60 p-3">
+                      <p className="text-xs text-ink-muted">
+                        {t('allocations.kpi.recentTransfers')}
+                      </p>
+                      <p className="mt-1 text-xl font-bold text-ink-primary">
+                        {overview.allocationSummary.recentTransfersCount}
+                      </p>
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
 
               <AnalyticsCharts
                 distribution={overview.propertyDistribution}
