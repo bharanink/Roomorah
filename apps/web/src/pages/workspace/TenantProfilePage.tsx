@@ -534,6 +534,44 @@ export function TenantProfilePage() {
 
                 <Card>
                   <CardHeader>
+                    <CardTitle className="text-base">{t('ledger.title')}</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    {tenant.billingSummary ? (
+                      <div className="space-y-2 text-sm">
+                        <div className="flex justify-between">
+                          <span className="text-ink-muted">{t('ledger.totalBilled')}</span>
+                          <span className="font-semibold text-ink-primary">
+                            {formatCurrency(Number(tenant.billingSummary.totalBilled))}
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-ink-muted">{t('ledger.outstandingAmount')}</span>
+                          <span className="font-bold text-amber-600">
+                            {formatCurrency(Number(tenant.billingSummary.outstandingAmount))}
+                          </span>
+                        </div>
+                        <p className="text-xs text-ink-muted">
+                          {t('ledger.totalInvoices')}: {tenant.billingSummary.totalInvoices} ·{' '}
+                          {t('ledger.overdueInvoices')}: {tenant.billingSummary.overdueInvoices}
+                        </p>
+                        {hasPermission('billing.view') && (
+                          <Link
+                            to={localizedPath('/app/billing')}
+                            className={buttonClassName({ variant: 'outline', size: 'sm' })}
+                          >
+                            {t('billing.nav.invoices')}
+                          </Link>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-ink-muted">{t('ledger.empty')}</p>
+                    )}
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
                     <CardTitle className="text-base">{t('tenants.form.emergencyTitle')}</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-2 text-sm">

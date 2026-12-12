@@ -77,6 +77,8 @@ import { TenantProfileMobileScreen } from '../../app/tenants/[tenantId]';
 import { AllocationsListMobileScreen } from '../../app/allocations/index';
 import { NewAllocationMobileScreen } from '../../app/allocations/new';
 import { AllocationDetailMobileScreen } from '../../app/allocations/[allocationId]';
+import { BillingOverviewMobileScreen } from '../../app/billing/index';
+import { InvoiceDetailMobileScreen } from '../../app/billing/[invoiceId]';
 import RegisterScreen from '../../app/register';
 
 const sampleAuthSession: AuthSessionData = {
@@ -1734,6 +1736,165 @@ describe('Roomorah Mobile Application (Expo)', () => {
     fireEvent.press(screen.getByTestId('mobile-alloc-checkout-btn'));
     await waitFor(() => {
       expect(screen.getByText(/ALC-2026-0001-MOBL/)).toBeTruthy();
+    });
+  });
+
+  it('supports Phase 8 mobile billing overview, bulk generation, and invoice detail issuing', async () => {
+    const sampleInv = {
+      id: 'inv-m-1',
+      organizationId: 'org-m-1',
+      propertyId: 'prop-m-1',
+      tenantId: 'ten-m-1',
+      allocationId: 'alloc-m-1',
+      billingCycleId: null,
+      invoiceNumber: 'INV-202612-0009',
+      billingPeriodKey: '2026-12',
+      currency: 'INR',
+      organizationNameSnapshot: 'MetroStay PG',
+      propertyNameSnapshot: 'Chennai Block',
+      propertyAddressSnapshot: 'Velachery, Chennai',
+      tenantCodeSnapshot: 'TEN-2026-0001',
+      tenantNameSnapshot: 'Karthik Sundaram',
+      roomNumberSnapshot: '101',
+      bedLabelSnapshot: 'Bed A',
+      periodStart: '2026-12-01',
+      periodEnd: '2026-12-31',
+      invoiceDate: '2026-12-01',
+      dueDate: '2026-12-05',
+      baseMonthlyRent: '9000.00',
+      proratedRent: '9000.00',
+      additionalChargesTotal: '0.00',
+      discountTotal: '0.00',
+      lateFeeTotal: '0.00',
+      adjustmentsTotal: '0.00',
+      taxRatePercent: '0.00',
+      taxLabel: null,
+      taxAmount: '0.00',
+      totalAmount: '9000.00',
+      amountPaid: '0.00',
+      balanceDue: '9000.00',
+      previousOutstandingReference: '0.00',
+      prorationDetails: {
+        isProrated: false,
+        method: 'actual_days' as const,
+        totalDaysInPeriod: 31,
+        eligibleDays: 31,
+        segments: [],
+      },
+      status: 'draft' as const,
+      notes: null,
+      cancellationReason: null,
+      issuedAt: null,
+      cancelledAt: null,
+      createdAt: '2026-12-01T00:00:00.000Z',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+      items: [
+        {
+          id: 'item-m-1',
+          itemType: 'rent' as const,
+          description: 'Monthly Rent (2026-12)',
+          quantity: '1.00',
+          unitPrice: '9000.00',
+          amount: '9000.00',
+          referenceId: 'alloc-m-1',
+          createdAt: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+      adjustments: [],
+      lateFees: [],
+    };
+
+    const billingOwnerSession: AuthSessionData = {
+      ...sampleAuthSession,
+      activeWorkspace: {
+        ...sampleAuthSession.activeWorkspace!,
+        permissions: ALL_PERMISSION_KEYS,
+      },
+    };
+    let currentStatus: 'draft' | 'issued' = 'draft';
+    const ok = (data: unknown) =>
+      new Response(
+        JSON.stringify({
+          success: true,
+          data,
+          meta: { requestId: 'mob-8', timestamp: new Date().toISOString(), version: '0.1.0' },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+
+    await mockSecureStoreMap.set('roomorah_access_token', 'mobile-token-8');
+    const apiFetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/api/v1/auth/me')) return ok(billingOwnerSession);
+      if (url.includes('/api/v1/billing/reports/summary')) {
+        return ok({
+          currency: 'INR',
+          currentPeriodKey: '2026-12',
+          totalInvoices: 1,
+          draftInvoicesCount: 1,
+          issuedInvoicesCount: 0,
+          overdueInvoicesCount: 0,
+          totalRentBilled: '9000.00',
+          currentMonthBilled: '9000.00',
+          totalOutstanding: '9000.00',
+          overdueAmount: '0.00',
+          paidAmount: '0.00',
+          lateFeesTotal: '0.00',
+          additionalChargesTotal: '0.00',
+          upcomingDueCount: 1,
+          byProperty: [],
+          chargeBreakdown: [],
+          monthlyTrend: [],
+        });
+      }
+      if (url.includes('/api/v1/billing/invoices/inv-m-1/issue') && init?.method === 'POST') {
+        currentStatus = 'issued';
+        return ok({ invoice: { ...sampleInv, status: currentStatus } });
+      }
+      if (url.includes('/api/v1/billing/invoices/inv-m-1')) {
+        return ok({ invoice: { ...sampleInv, status: currentStatus } });
+      }
+      if (url.includes('/api/v1/billing/invoices')) {
+        return ok({ items: [sampleInv], page: 1, limit: 25, total: 1, totalPages: 1 });
+      }
+      return ok({});
+    });
+
+    const client = createApiClient({
+      baseUrl: 'http://localhost:4000',
+      fetchImpl: apiFetch as unknown as typeof fetch,
+      getAccessToken: () => mockSecureStoreMap.get('roomorah_access_token') ?? null,
+    });
+
+    const listScreen = render(
+      <MobileThemeProvider initialTheme="light">
+        <MobileLocaleProvider initialLocale="en">
+          <MobileAuthProvider client={client}>
+            <BillingOverviewMobileScreen client={client} />
+          </MobileAuthProvider>
+        </MobileLocaleProvider>
+      </MobileThemeProvider>,
+    );
+    await waitFor(() => {
+      expect(screen.getByText('INV-202612-0009')).toBeTruthy();
+    });
+    listScreen.unmount();
+
+    render(
+      <MobileThemeProvider initialTheme="dark">
+        <MobileLocaleProvider initialLocale="hi">
+          <MobileAuthProvider client={client}>
+            <InvoiceDetailMobileScreen client={client} overrideInvoiceId="inv-m-1" />
+          </MobileAuthProvider>
+        </MobileLocaleProvider>
+      </MobileThemeProvider>,
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId('mobile-issue-invoice-btn')).toBeTruthy();
+    });
+    fireEvent.press(screen.getByTestId('mobile-issue-invoice-btn'));
+    await waitFor(() => {
+      expect(screen.getByText('INV-202612-0009')).toBeTruthy();
     });
   });
 });

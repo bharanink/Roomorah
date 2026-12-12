@@ -43,6 +43,16 @@ import {
   updateTenantStatusSchema,
   verifyEmailSchema,
   verifyTenantDocumentSchema,
+  adjustInvoiceSchema,
+  bulkGenerateInvoicesSchema,
+  createAdditionalChargeSchema,
+  createBillingDiscountSchema,
+  createLateFeePolicySchema,
+  createUtilityMeterSchema,
+  createUtilityReadingSchema,
+  generateSingleInvoiceSchema,
+  upsertBillingCycleSchema,
+  upsertRentSettingSchema,
 } from './index.js';
 
 describe('@roomorah/validation', () => {
@@ -504,5 +514,119 @@ describe('@roomorah/validation', () => {
     ).toBe(true);
 
     expect(availabilityCalendarQuerySchema.safeParse({ view: 'monthly' }).success).toBe(true);
+  });
+
+  it('validates Phase 8 rent settings, billing cycles, invoices, utilities, discounts & late fee schemas', () => {
+    const id = '11111111-1111-4111-8111-111111111111';
+
+    expect(
+      upsertRentSettingSchema.safeParse({
+        scopeType: 'organization',
+        monthlyRent: '8500.00',
+        prorationMethod: 'actual_days',
+        taxRatePercent: '12.00',
+        taxLabel: 'GST',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      upsertBillingCycleSchema.safeParse({
+        cycleName: 'December 2026',
+        cycleType: 'calendar_month',
+        billingPeriodKey: '2026-12',
+        periodStart: '2026-12-01',
+        periodEnd: '2026-12-31',
+        generationDate: '2026-12-01',
+        dueDate: '2026-12-05',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      generateSingleInvoiceSchema.safeParse({
+        allocationId: id,
+        billingPeriodKey: '2026-12',
+        periodStart: '2026-12-01',
+        periodEnd: '2026-12-31',
+        issueImmediately: true,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      bulkGenerateInvoicesSchema.safeParse({
+        billingPeriodKey: '2026-12',
+        periodStart: '2026-12-01',
+        periodEnd: '2026-12-31',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      adjustInvoiceSchema.safeParse({
+        adjustmentType: 'credit_note',
+        amount: '500.00',
+        reason: 'Prorated water interruption credit',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      createAdditionalChargeSchema.safeParse({
+        categoryKey: 'food',
+        description: 'Monthly mess meals',
+        chargeScope: 'per_tenant',
+        recurrence: 'recurring',
+        amount: '3000.00',
+        billingPeriodKey: '2026-12',
+        tenantId: id,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      createUtilityMeterSchema.safeParse({
+        propertyId: id,
+        meterNumber: 'EB-101',
+        utilityType: 'electricity',
+        meterName: 'Room 101 Submeter',
+        allocationMethod: 'equal',
+        unitRate: '8.50',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      createUtilityReadingSchema.safeParse({
+        meterId: id,
+        billingPeriodKey: '2026-12',
+        readingDate: '2026-12-31',
+        previousReading: '1250.00',
+        currentReading: '1100.00',
+        isCorrection: false,
+      }).success,
+    ).toBe(false);
+
+    expect(
+      createUtilityReadingSchema.safeParse({
+        meterId: id,
+        billingPeriodKey: '2026-12',
+        readingDate: '2026-12-31',
+        previousReading: '1250.00',
+        currentReading: '1390.00',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      createBillingDiscountSchema.safeParse({
+        tenantId: id,
+        discountType: 'percentage',
+        value: '120',
+        reason: 'Invalid percentage',
+      }).success,
+    ).toBe(false);
+
+    expect(
+      createLateFeePolicySchema.safeParse({
+        policyName: 'Standard Daily Fee',
+        feeType: 'daily',
+        feeValue: '50.00',
+        gracePeriodDays: 5,
+      }).success,
+    ).toBe(true);
   });
 });

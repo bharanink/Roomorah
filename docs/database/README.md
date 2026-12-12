@@ -173,3 +173,15 @@ supabase db pull
 - Enable automated daily backups / Point-in-Time Recovery (PITR) in Supabase Dashboard before launching production tenant data.
 - Before applying schema upgrades, take a logical snapshot using `pg_dump --format=custom --no-owner --no-acl "$env:DIRECT_URL" -f roomorah_pre_migration.dump`.
 - Every migration file documents reversible rollback statements in its header comment; never execute destructive `DROP` statements without verifying a backup first.
+
+---
+
+## 7. Phase 8 Schema Summary (Rent, Billing Cycles, Invoices, Utilities & Ledgers)
+
+Migrations `0038`–`0045` add 16 SQL-first tables (`54` total tables, `49` RLS-enforced tables, `74` RBAC permissions):
+
+- `rent_settings` & `rent_revision_history`: Hierarchical rent, proration method (`actual_days` / `fixed_30`), tax, discount limits, and revision log without altering Phase 7 allocation pricing.
+- `billing_cycles`, `invoices`, `invoice_items`, `invoice_adjustments`: Immutable invoice snapshots, idempotency unique index `(organization_id, idempotency_key)`, partial billing-period uniqueness preventing duplicate active billing, and controlled credit/debit adjustments.
+- `additional_charge_categories` & `additional_charges`: 9 seeded system charge categories (`electricity`, `water`, `food`, `laundry`, `wifi`, `maintenance`, `cleaning`, `parking`, `other`) plus organization custom categories.
+- `utility_meters`, `utility_readings`, `utility_charge_allocations`: Monotonic meter check constraint (`ur_readings_monotonic_check`) blocking lower readings unless flagged `is_correction`, plus equal/per-bed/custom shared utility distributions.
+- `billing_discounts`, `late_fee_policies`, `late_fee_records`, `tenant_billing_ledger`, `invoice_generation_logs`: Bounded discounts, duplicate-safe late fee evaluation `(organization_id, invoice_id, fee_type, applied_for_date)` + waivers, reconciled tenant ledger totals, and batch job retry tracking.

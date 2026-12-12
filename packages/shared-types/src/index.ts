@@ -140,6 +140,16 @@ export const ALL_PERMISSION_KEYS = [
   'allocations.transfer',
   'reservations.manage',
   'allocations.history.view',
+  'billing.view',
+  'billing.settings.manage',
+  'billing.generate',
+  'billing.invoice.issue',
+  'billing.invoice.cancel',
+  'billing.adjust',
+  'billing.charges.manage',
+  'billing.discounts.manage',
+  'billing.latefees.manage',
+  'billing.reports.export',
   'bookings.view',
   'bookings.manage',
   'rent.view',
@@ -680,6 +690,7 @@ export interface DashboardOverviewPayload {
   availableQuickActions: readonly QuickActionKey[];
   tenantSummary?: TenantSummaryData | null;
   allocationSummary?: AllocationDashboardSummaryData | null;
+  billingSummary?: BillingReportsSummaryData | null;
 }
 
 export type PublicRouteId =
@@ -1153,6 +1164,7 @@ export interface TenantDetailData extends TenantData {
   notes: readonly TenantNoteData[];
   statusHistory: readonly TenantStatusHistoryItem[];
   stayHistory: readonly TenantStayRecord[];
+  billingSummary?: TenantBillingLedgerSummary | null;
 }
 
 export interface TenantSummaryData {
@@ -1666,4 +1678,553 @@ export interface ConvertReservationInput {
   agreedMonthlyRent?: string;
   securityDeposit?: string;
   specialInstructions?: string | null;
+}
+
+// =============================================================================
+// Phase 8: Rent Management, Billing Cycles, Invoices, Utilities & Ledgers
+// =============================================================================
+
+export type RentSettingScopeType = 'organization' | 'property' | 'room' | 'bed' | 'allocation';
+export type RentBillingFrequency = 'monthly' | 'weekly' | 'custom';
+export type ProrationMethod = 'actual_days' | 'fixed_30';
+export type BillingLateFeeType = 'none' | 'fixed' | 'percentage' | 'daily' | 'one_time';
+export type BillingCycleType = 'calendar_month' | 'fixed_monthly_date' | 'custom';
+export type InvoiceStatus =
+  'draft' | 'issued' | 'partially_paid' | 'paid' | 'overdue' | 'cancelled' | 'void';
+export type InvoiceItemType =
+  | 'rent'
+  | 'prorated_rent'
+  | 'additional_charge'
+  | 'utility_charge'
+  | 'discount'
+  | 'late_fee'
+  | 'tax'
+  | 'adjustment';
+export type InvoiceAdjustmentType =
+  'credit_note' | 'debit_adjustment' | 'discount' | 'late_fee' | 'waiver';
+export type ChargeScope = 'fixed' | 'per_tenant' | 'per_bed' | 'meter_based';
+export type ChargeRecurrence = 'one_time' | 'recurring';
+export type ChargeStatus = 'pending' | 'billed' | 'cancelled';
+export type UtilityType = 'electricity' | 'water' | 'gas';
+export type UtilityAllocationMethod = 'equal' | 'per_bed' | 'custom';
+export type BillingDiscountType = 'fixed' | 'percentage' | 'promotional' | 'owner_adjustment';
+export type BillingDiscountStatus = 'active' | 'applied' | 'expired' | 'revoked';
+export type LateFeeRecordStatus = 'applied' | 'waived';
+
+export interface RentSettingData {
+  id: string;
+  organizationId: string;
+  scopeType: RentSettingScopeType;
+  propertyId: string | null;
+  roomId: string | null;
+  bedId: string | null;
+  allocationId: string | null;
+  currency: string;
+  billingFrequency: RentBillingFrequency;
+  monthlyRent: string | null;
+  weeklyRent: string | null;
+  customCycleDays: number | null;
+  billingStartDay: number;
+  invoiceGenerationDay: number;
+  paymentDueDay: number;
+  gracePeriodDays: number;
+  lateFeeType: BillingLateFeeType;
+  lateFeeValue: string;
+  securityDepositReference: string;
+  prorationMethod: ProrationMethod;
+  taxRatePercent: string;
+  taxLabel: string | null;
+  maxDiscountPercent: string;
+  maxDiscountAmount: string | null;
+  autoGenerateEnabled: boolean;
+  billFutureReservations: boolean;
+  autoIncludeRecurringCharges: boolean;
+  effectiveFrom: string;
+  notes: string | null;
+  updatedAt: string;
+}
+
+export interface RentRevisionHistoryItem {
+  id: string;
+  rentSettingId: string;
+  scopeType: RentSettingScopeType;
+  previousMonthlyRent: string | null;
+  newMonthlyRent: string | null;
+  previousWeeklyRent: string | null;
+  newWeeklyRent: string | null;
+  effectiveFrom: string;
+  reason: string | null;
+  changedByName: string | null;
+  createdAt: string;
+}
+
+export interface BillingCycleData {
+  id: string;
+  organizationId: string;
+  propertyId: string | null;
+  propertyName?: string | null;
+  cycleName: string;
+  cycleType: BillingCycleType;
+  billingPeriodKey: string;
+  billingStartDay: number;
+  generationDay: number;
+  dueDay: number;
+  periodStart: string;
+  periodEnd: string;
+  generationDate: string;
+  dueDate: string;
+  status: 'open' | 'closed';
+  createdAt: string;
+}
+
+export interface ProrationSegment {
+  label: string;
+  startDate: string;
+  endDate: string;
+  eligibleDays: number;
+  totalDaysInPeriod: number;
+  monthlyRent: string;
+  amount: string;
+}
+
+export interface ProrationDetails {
+  isProrated: boolean;
+  method: ProrationMethod;
+  totalDaysInPeriod: number;
+  eligibleDays: number;
+  segments: readonly ProrationSegment[];
+}
+
+export interface InvoiceItemData {
+  id: string;
+  itemType: InvoiceItemType;
+  description: string;
+  quantity: string;
+  unitPrice: string;
+  amount: string;
+  referenceId: string | null;
+  createdAt: string;
+}
+
+export interface InvoiceAdjustmentData {
+  id: string;
+  invoiceId: string;
+  tenantId: string;
+  adjustmentType: InvoiceAdjustmentType;
+  amount: string;
+  reason: string;
+  approvedByName: string | null;
+  createdByName: string | null;
+  createdAt: string;
+}
+
+export interface InvoiceData {
+  id: string;
+  organizationId: string;
+  propertyId: string;
+  tenantId: string;
+  allocationId: string;
+  billingCycleId: string | null;
+  invoiceNumber: string;
+  billingPeriodKey: string;
+  currency: string;
+  organizationNameSnapshot: string;
+  propertyNameSnapshot: string;
+  propertyAddressSnapshot: string;
+  tenantCodeSnapshot: string;
+  tenantNameSnapshot: string;
+  roomNumberSnapshot: string;
+  bedLabelSnapshot: string;
+  periodStart: string;
+  periodEnd: string;
+  invoiceDate: string;
+  dueDate: string;
+  baseMonthlyRent: string;
+  proratedRent: string;
+  additionalChargesTotal: string;
+  discountTotal: string;
+  lateFeeTotal: string;
+  adjustmentsTotal: string;
+  taxRatePercent: string;
+  taxLabel: string | null;
+  taxAmount: string;
+  totalAmount: string;
+  amountPaid: string;
+  balanceDue: string;
+  previousOutstandingReference: string;
+  prorationDetails: ProrationDetails;
+  status: InvoiceStatus;
+  notes: string | null;
+  cancellationReason: string | null;
+  issuedAt: string | null;
+  cancelledAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface InvoiceDetailData extends InvoiceData {
+  items: readonly InvoiceItemData[];
+  adjustments: readonly InvoiceAdjustmentData[];
+  lateFees: readonly LateFeeRecordData[];
+}
+
+export interface AdditionalChargeCategoryData {
+  id: string;
+  organizationId: string | null;
+  categoryKey: string;
+  displayName: string;
+  isSystem: boolean;
+  defaultIncludeInMonthly: boolean;
+  isActive: boolean;
+}
+
+export interface AdditionalChargeData {
+  id: string;
+  organizationId: string;
+  propertyId: string | null;
+  propertyName: string | null;
+  categoryKey: string;
+  description: string;
+  chargeScope: ChargeScope;
+  recurrence: ChargeRecurrence;
+  amount: string;
+  billingPeriodKey: string;
+  tenantId: string | null;
+  tenantName: string | null;
+  allocationId: string | null;
+  bedId: string | null;
+  includeInMonthlyInvoice: boolean;
+  billedInvoiceId: string | null;
+  status: ChargeStatus;
+  createdByName: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UtilityMeterData {
+  id: string;
+  organizationId: string;
+  propertyId: string;
+  propertyName?: string | null;
+  roomId: string | null;
+  roomNumber?: string | null;
+  meterNumber: string;
+  utilityType: UtilityType;
+  meterName: string;
+  allocationMethod: UtilityAllocationMethod;
+  unitRate: string;
+  status: 'active' | 'inactive';
+  latestReading?: string | null;
+  createdAt: string;
+}
+
+export interface UtilityChargeAllocationData {
+  id: string;
+  readingId: string;
+  tenantId: string;
+  tenantName: string;
+  tenantCode: string;
+  allocationId: string | null;
+  bedId: string | null;
+  additionalChargeId: string | null;
+  shareAmount: string;
+}
+
+export interface UtilityReadingData {
+  id: string;
+  organizationId: string;
+  meterId: string;
+  meterNumber: string;
+  meterName: string;
+  utilityType: UtilityType;
+  propertyId: string;
+  propertyName: string;
+  roomId: string | null;
+  roomNumber: string | null;
+  billingPeriodKey: string;
+  readingDate: string;
+  previousReading: string;
+  currentReading: string;
+  unitsConsumed: string;
+  pricePerUnit: string;
+  totalCharge: string;
+  allocationMethod: UtilityAllocationMethod;
+  isCorrection: boolean;
+  correctionReason: string | null;
+  recordedByName: string | null;
+  allocations: readonly UtilityChargeAllocationData[];
+  createdAt: string;
+}
+
+export interface BillingDiscountData {
+  id: string;
+  organizationId: string;
+  tenantId: string;
+  tenantName: string;
+  tenantCode: string;
+  allocationId: string | null;
+  invoiceId: string | null;
+  discountType: BillingDiscountType;
+  value: string;
+  computedAmount: string;
+  reason: string;
+  validFrom: string | null;
+  validTo: string | null;
+  approvedByName: string | null;
+  status: BillingDiscountStatus;
+  createdAt: string;
+}
+
+export interface LateFeePolicyData {
+  id: string;
+  organizationId: string;
+  propertyId: string | null;
+  propertyName?: string | null;
+  policyName: string;
+  feeType: Exclude<BillingLateFeeType, 'none'>;
+  feeValue: string;
+  gracePeriodDays: number;
+  maxCapAmount: string | null;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface LateFeeRecordData {
+  id: string;
+  organizationId: string;
+  invoiceId: string;
+  invoiceNumber?: string;
+  tenantId: string;
+  tenantName?: string;
+  policyId: string | null;
+  feeType: string;
+  appliedForDate: string;
+  amount: string;
+  status: LateFeeRecordStatus;
+  waivedReason: string | null;
+  waivedByName: string | null;
+  waivedAt: string | null;
+  createdAt: string;
+}
+
+export interface TenantBillingLedgerSummary {
+  tenantId: string;
+  currency: string;
+  totalInvoices: number;
+  paidInvoices: number;
+  unpaidInvoices: number;
+  partiallyPaidInvoices: number;
+  overdueInvoices: number;
+  totalBilled: string;
+  totalCredits: string;
+  totalLateFees: string;
+  totalPaid: string;
+  outstandingAmount: string;
+  lastInvoiceAt: string | null;
+}
+
+export interface TenantBillingLedgerPayload {
+  summary: TenantBillingLedgerSummary;
+  invoices: readonly InvoiceData[];
+  adjustments: readonly InvoiceAdjustmentData[];
+  lateFees: readonly LateFeeRecordData[];
+}
+
+export interface InvoiceGenerationLogData {
+  id: string;
+  organizationId: string;
+  propertyId: string | null;
+  jobType: 'manual' | 'bulk' | 'scheduled_monthly' | 'scheduled_late_fee';
+  billingPeriodKey: string;
+  status: 'running' | 'completed' | 'partial_failed' | 'failed';
+  invoicesCreated: number;
+  invoicesSkipped: number;
+  failedCount: number;
+  errorSummary: string | null;
+  triggeredByName: string | null;
+  startedAt: string;
+  completedAt: string | null;
+}
+
+export interface BillingPropertyBreakdownItem {
+  propertyId: string;
+  propertyName: string;
+  totalBilled: string;
+  outstandingAmount: string;
+  overdueAmount: string;
+  invoiceCount: number;
+}
+
+export interface BillingMonthlyTrendPoint {
+  billingPeriodKey: string;
+  totalBilled: string;
+  outstandingAmount: string;
+  overdueAmount: string;
+  additionalChargesTotal: string;
+  lateFeesTotal: string;
+  invoiceCount: number;
+}
+
+export interface BillingReportsSummaryData {
+  currency: string;
+  currentPeriodKey: string;
+  totalInvoices: number;
+  draftInvoicesCount: number;
+  issuedInvoicesCount: number;
+  overdueInvoicesCount: number;
+  totalRentBilled: string;
+  currentMonthBilled: string;
+  totalOutstanding: string;
+  overdueAmount: string;
+  paidAmount: string;
+  lateFeesTotal: string;
+  additionalChargesTotal: string;
+  upcomingDueCount: number;
+  byProperty: readonly BillingPropertyBreakdownItem[];
+  chargeBreakdown: readonly { categoryKey: string; totalAmount: string }[];
+  monthlyTrend: readonly BillingMonthlyTrendPoint[];
+}
+
+export interface UpsertRentSettingInput {
+  scopeType: RentSettingScopeType;
+  propertyId?: string | null;
+  roomId?: string | null;
+  bedId?: string | null;
+  allocationId?: string | null;
+  billingFrequency?: RentBillingFrequency;
+  monthlyRent?: string | null;
+  weeklyRent?: string | null;
+  customCycleDays?: number | null;
+  billingStartDay?: number;
+  invoiceGenerationDay?: number;
+  paymentDueDay?: number;
+  gracePeriodDays?: number;
+  lateFeeType?: BillingLateFeeType;
+  lateFeeValue?: string;
+  securityDepositReference?: string;
+  prorationMethod?: ProrationMethod;
+  taxRatePercent?: string;
+  taxLabel?: string | null;
+  maxDiscountPercent?: string;
+  maxDiscountAmount?: string | null;
+  autoGenerateEnabled?: boolean;
+  billFutureReservations?: boolean;
+  autoIncludeRecurringCharges?: boolean;
+  effectiveFrom?: string;
+  notes?: string | null;
+  reason?: string | null;
+}
+
+export interface UpsertBillingCycleInput {
+  propertyId?: string | null;
+  cycleName: string;
+  cycleType: BillingCycleType;
+  billingPeriodKey: string;
+  billingStartDay?: number;
+  generationDay?: number;
+  dueDay?: number;
+  periodStart: string;
+  periodEnd: string;
+  generationDate: string;
+  dueDate: string;
+}
+
+export interface GenerateSingleInvoiceInput {
+  allocationId: string;
+  billingPeriodKey: string;
+  periodStart: string;
+  periodEnd: string;
+  invoiceDate?: string;
+  dueDate?: string;
+  issueImmediately?: boolean;
+  idempotencyKey?: string;
+  notes?: string | null;
+}
+
+export interface BulkGenerateInvoicesInput {
+  propertyId?: string | null;
+  billingPeriodKey: string;
+  periodStart: string;
+  periodEnd: string;
+  invoiceDate?: string;
+  dueDate?: string;
+  issueImmediately?: boolean;
+  includeFutureReservations?: boolean;
+  idempotencyKey?: string;
+}
+
+export interface AdjustInvoiceInput {
+  adjustmentType: InvoiceAdjustmentType;
+  amount: string;
+  reason: string;
+}
+
+export interface CreateAdditionalChargeInput {
+  propertyId?: string | null;
+  categoryKey: string;
+  description: string;
+  chargeScope?: ChargeScope;
+  recurrence?: ChargeRecurrence;
+  amount: string;
+  billingPeriodKey: string;
+  tenantId?: string | null;
+  allocationId?: string | null;
+  bedId?: string | null;
+  includeInMonthlyInvoice?: boolean;
+}
+
+export interface UpdateAdditionalChargeInput {
+  description?: string;
+  amount?: string;
+  includeInMonthlyInvoice?: boolean;
+  status?: ChargeStatus;
+}
+
+export interface CreateUtilityMeterInput {
+  propertyId: string;
+  roomId?: string | null;
+  meterNumber: string;
+  utilityType?: UtilityType;
+  meterName: string;
+  allocationMethod?: UtilityAllocationMethod;
+  unitRate: string;
+}
+
+export interface CreateUtilityReadingInput {
+  meterId: string;
+  billingPeriodKey: string;
+  readingDate: string;
+  previousReading?: string;
+  currentReading: string;
+  pricePerUnit?: string;
+  allocationMethod?: UtilityAllocationMethod;
+  customShares?: readonly { tenantId: string; shareAmount: string }[];
+  isCorrection?: boolean;
+  correctionReason?: string | null;
+}
+
+export interface CreateBillingDiscountInput {
+  tenantId: string;
+  allocationId?: string | null;
+  invoiceId?: string | null;
+  discountType: BillingDiscountType;
+  value: string;
+  reason: string;
+  validFrom?: string | null;
+  validTo?: string | null;
+}
+
+export interface CreateLateFeePolicyInput {
+  propertyId?: string | null;
+  policyName: string;
+  feeType: Exclude<BillingLateFeeType, 'none'>;
+  feeValue: string;
+  gracePeriodDays?: number;
+  maxCapAmount?: string | null;
+}
+
+export interface ApplyLateFeeInput {
+  invoiceId?: string | null;
+  policyId?: string | null;
+  appliedForDate?: string;
 }

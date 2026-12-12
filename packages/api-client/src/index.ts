@@ -100,6 +100,38 @@ import type {
   VerifyTenantDocumentInput,
   VersionInfoData,
   CreateTenantInput,
+  AdditionalChargeCategoryData,
+  AdditionalChargeData,
+  AdjustInvoiceInput,
+  ApplyLateFeeInput,
+  BillingCycleData,
+  BillingDiscountData,
+  BillingMonthlyTrendPoint,
+  BillingReportsSummaryData,
+  BulkGenerateInvoicesInput,
+  ChargeStatus,
+  CreateAdditionalChargeInput,
+  CreateBillingDiscountInput,
+  CreateLateFeePolicyInput,
+  CreateUtilityMeterInput,
+  CreateUtilityReadingInput,
+  GenerateSingleInvoiceInput,
+  InvoiceAdjustmentData,
+  InvoiceData,
+  InvoiceDetailData,
+  InvoiceGenerationLogData,
+  InvoiceStatus,
+  LateFeePolicyData,
+  LateFeeRecordData,
+  RentRevisionHistoryItem,
+  RentSettingData,
+  RentSettingScopeType,
+  TenantBillingLedgerPayload,
+  UpdateAdditionalChargeInput,
+  UpsertBillingCycleInput,
+  UpsertRentSettingInput,
+  UtilityMeterData,
+  UtilityReadingData,
 } from '@roomorah/shared-types';
 
 export type ApiClientErrorKind = 'network' | 'timeout' | 'http' | 'parse';
@@ -1270,6 +1302,314 @@ export class RoomorahApiClient {
 
   getPropertyOccupancy(propertyId: string): Promise<ApiSuccessResponse<PropertyOccupancyPayload>> {
     return this.request(`/api/v1/properties/${encodeURIComponent(propertyId)}/occupancy`);
+  }
+
+  // ===========================================================================
+  // Phase 8: Rent Management, Billing Cycles, Invoices, Utilities & Ledgers
+  // ===========================================================================
+
+  getRentSettings(params?: {
+    scopeType?: RentSettingScopeType;
+    propertyId?: string;
+    roomId?: string;
+    bedId?: string;
+    allocationId?: string;
+  }): Promise<
+    ApiSuccessResponse<{
+      settings: readonly RentSettingData[];
+      effectiveSetting: RentSettingData | null;
+      revisionHistory: readonly RentRevisionHistoryItem[];
+    }>
+  > {
+    return this.request(`/api/v1/rent/settings${this.buildQueryString(params)}`);
+  }
+
+  upsertRentSettings(input: UpsertRentSettingInput): Promise<
+    ApiSuccessResponse<{
+      setting: RentSettingData;
+      revision: RentRevisionHistoryItem | null;
+    }>
+  > {
+    return this.request('/api/v1/rent/settings', {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
+  }
+
+  listBillingCycles(params?: {
+    propertyId?: string;
+    billingPeriodKey?: string;
+  }): Promise<ApiSuccessResponse<{ cycles: readonly BillingCycleData[] }>> {
+    return this.request(`/api/v1/billing/cycles${this.buildQueryString(params)}`);
+  }
+
+  upsertBillingCycle(
+    input: UpsertBillingCycleInput,
+  ): Promise<ApiSuccessResponse<{ cycle: BillingCycleData }>> {
+    return this.request('/api/v1/billing/cycles', {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
+  }
+
+  generateInvoice(
+    input: GenerateSingleInvoiceInput,
+  ): Promise<ApiSuccessResponse<{ invoice: InvoiceDetailData; created: boolean }>> {
+    return this.request('/api/v1/billing/generate', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  bulkGenerateInvoices(input: BulkGenerateInvoicesInput): Promise<
+    ApiSuccessResponse<{
+      job: InvoiceGenerationLogData;
+      invoicesCreated: number;
+      invoicesSkipped: number;
+      failedCount: number;
+      invoices: readonly InvoiceData[];
+    }>
+  > {
+    return this.request('/api/v1/billing/generate/bulk', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  listGenerationJobs(): Promise<ApiSuccessResponse<{ jobs: readonly InvoiceGenerationLogData[] }>> {
+    return this.request('/api/v1/billing/jobs');
+  }
+
+  retryGenerationJob(
+    jobId: string,
+  ): Promise<ApiSuccessResponse<{ job: InvoiceGenerationLogData; invoicesCreated: number }>> {
+    return this.request(`/api/v1/billing/jobs/${encodeURIComponent(jobId)}/retry`, {
+      method: 'POST',
+    });
+  }
+
+  listInvoices(params?: {
+    propertyId?: string;
+    tenantId?: string;
+    allocationId?: string;
+    billingPeriodKey?: string;
+    status?: InvoiceStatus;
+    search?: string;
+    sortBy?: 'invoiceDate' | 'dueDate' | 'totalAmount' | 'createdAt';
+    sortOrder?: 'asc' | 'desc';
+    page?: number;
+    limit?: number;
+  }): Promise<
+    ApiSuccessResponse<{
+      items: readonly InvoiceData[];
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
+    }>
+  > {
+    return this.request(`/api/v1/billing/invoices${this.buildQueryString(params)}`);
+  }
+
+  getInvoice(invoiceId: string): Promise<ApiSuccessResponse<{ invoice: InvoiceDetailData }>> {
+    return this.request(`/api/v1/billing/invoices/${encodeURIComponent(invoiceId)}`);
+  }
+
+  getInvoicePdfUrl(invoiceId: string): string {
+    return `${this.baseUrl}/api/v1/billing/invoices/${encodeURIComponent(invoiceId)}/pdf`;
+  }
+
+  issueInvoice(invoiceId: string): Promise<ApiSuccessResponse<{ invoice: InvoiceDetailData }>> {
+    return this.request(`/api/v1/billing/invoices/${encodeURIComponent(invoiceId)}/issue`, {
+      method: 'POST',
+    });
+  }
+
+  cancelInvoice(
+    invoiceId: string,
+    reason: string,
+    voidInvoice?: boolean,
+  ): Promise<ApiSuccessResponse<{ invoice: InvoiceDetailData }>> {
+    return this.request(`/api/v1/billing/invoices/${encodeURIComponent(invoiceId)}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({ reason, voidInvoice: Boolean(voidInvoice) }),
+    });
+  }
+
+  adjustInvoice(
+    invoiceId: string,
+    input: AdjustInvoiceInput,
+  ): Promise<
+    ApiSuccessResponse<{
+      adjustment: InvoiceAdjustmentData;
+      invoice: InvoiceDetailData;
+    }>
+  > {
+    return this.request(`/api/v1/billing/invoices/${encodeURIComponent(invoiceId)}/adjust`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  listAdditionalCharges(params?: {
+    propertyId?: string;
+    tenantId?: string;
+    billingPeriodKey?: string;
+    categoryKey?: string;
+    status?: ChargeStatus;
+  }): Promise<
+    ApiSuccessResponse<{
+      categories: readonly AdditionalChargeCategoryData[];
+      charges: readonly AdditionalChargeData[];
+    }>
+  > {
+    return this.request(`/api/v1/billing/charges${this.buildQueryString(params)}`);
+  }
+
+  createAdditionalCharge(
+    input: CreateAdditionalChargeInput,
+  ): Promise<ApiSuccessResponse<{ charge: AdditionalChargeData }>> {
+    return this.request('/api/v1/billing/charges', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  updateAdditionalCharge(
+    chargeId: string,
+    input: UpdateAdditionalChargeInput,
+  ): Promise<ApiSuccessResponse<{ charge: AdditionalChargeData }>> {
+    return this.request(`/api/v1/billing/charges/${encodeURIComponent(chargeId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  }
+
+  deleteAdditionalCharge(chargeId: string): Promise<ApiSuccessResponse<{ deleted: boolean }>> {
+    return this.request(`/api/v1/billing/charges/${encodeURIComponent(chargeId)}`, {
+      method: 'DELETE',
+    });
+  }
+
+  listUtilityMeters(params?: {
+    propertyId?: string;
+    roomId?: string;
+  }): Promise<ApiSuccessResponse<{ meters: readonly UtilityMeterData[] }>> {
+    return this.request(`/api/v1/utilities/meters${this.buildQueryString(params)}`);
+  }
+
+  createUtilityMeter(
+    input: CreateUtilityMeterInput,
+  ): Promise<ApiSuccessResponse<{ meter: UtilityMeterData }>> {
+    return this.request('/api/v1/utilities/meters', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  listUtilityReadings(params?: {
+    meterId?: string;
+    propertyId?: string;
+    billingPeriodKey?: string;
+  }): Promise<
+    ApiSuccessResponse<{
+      meters: readonly UtilityMeterData[];
+      readings: readonly UtilityReadingData[];
+    }>
+  > {
+    return this.request(`/api/v1/utilities/readings${this.buildQueryString(params)}`);
+  }
+
+  createUtilityReading(
+    input: CreateUtilityReadingInput,
+  ): Promise<ApiSuccessResponse<{ reading: UtilityReadingData }>> {
+    return this.request('/api/v1/utilities/readings', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  listUtilityCharges(params?: {
+    propertyId?: string;
+    billingPeriodKey?: string;
+  }): Promise<ApiSuccessResponse<{ charges: readonly AdditionalChargeData[] }>> {
+    return this.request(`/api/v1/utilities/charges${this.buildQueryString(params)}`);
+  }
+
+  listBillingDiscounts(params?: {
+    tenantId?: string;
+    invoiceId?: string;
+  }): Promise<ApiSuccessResponse<{ discounts: readonly BillingDiscountData[] }>> {
+    return this.request(`/api/v1/billing/discounts${this.buildQueryString(params)}`);
+  }
+
+  createBillingDiscount(
+    input: CreateBillingDiscountInput,
+  ): Promise<ApiSuccessResponse<{ discount: BillingDiscountData }>> {
+    return this.request('/api/v1/billing/discounts', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  listLateFees(params?: { propertyId?: string; invoiceId?: string; tenantId?: string }): Promise<
+    ApiSuccessResponse<{
+      policies: readonly LateFeePolicyData[];
+      records: readonly LateFeeRecordData[];
+    }>
+  > {
+    return this.request(`/api/v1/billing/late-fees${this.buildQueryString(params)}`);
+  }
+
+  upsertLateFeePolicy(
+    input: CreateLateFeePolicyInput,
+  ): Promise<ApiSuccessResponse<{ policy: LateFeePolicyData }>> {
+    return this.request('/api/v1/billing/late-fees/policies', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  applyLateFees(
+    input?: ApplyLateFeeInput,
+  ): Promise<ApiSuccessResponse<{ appliedCount: number; records: readonly LateFeeRecordData[] }>> {
+    return this.request('/api/v1/billing/late-fees', {
+      method: 'POST',
+      body: JSON.stringify(input ?? {}),
+    });
+  }
+
+  waiveLateFee(
+    lateFeeId: string,
+    reason: string,
+  ): Promise<ApiSuccessResponse<{ record: LateFeeRecordData }>> {
+    return this.request(`/api/v1/billing/late-fees/${encodeURIComponent(lateFeeId)}/waive`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    });
+  }
+
+  getTenantBillingLedger(
+    tenantId: string,
+  ): Promise<ApiSuccessResponse<TenantBillingLedgerPayload>> {
+    return this.request(`/api/v1/tenants/${encodeURIComponent(tenantId)}/ledger`);
+  }
+
+  getBillingReportsSummary(params?: {
+    propertyId?: string;
+    billingPeriodKey?: string;
+    fromDate?: string;
+    toDate?: string;
+  }): Promise<ApiSuccessResponse<BillingReportsSummaryData>> {
+    return this.request(`/api/v1/billing/reports/summary${this.buildQueryString(params)}`);
+  }
+
+  getBillingReportsMonthly(params?: {
+    propertyId?: string;
+    fromDate?: string;
+    toDate?: string;
+  }): Promise<ApiSuccessResponse<{ monthlyTrend: readonly BillingMonthlyTrendPoint[] }>> {
+    return this.request(`/api/v1/billing/reports/monthly${this.buildQueryString(params)}`);
   }
 
   // Helper type references used in public API signatures

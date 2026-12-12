@@ -236,12 +236,11 @@ describe('Phase 4: Owner Dashboard, KPIs, Analytics, Activity Center, Notificati
       expect(
         initData.kpis.find((k: { key: string }) => k.key === 'monthly_expected_rent'),
       ).toMatchObject({
-        availability: 'pending_phase',
-        value: null,
-        availableAfterPhase: 8,
+        availability: 'available',
+        value: '0.00',
       });
-      expect(initData.financialOverview.rentModuleAvailable).toBe(false);
-      expect(initData.financialOverview.expectedMonthlyRent).toBeNull();
+      expect(initData.financialOverview.rentModuleAvailable).toBe(true);
+      expect(initData.financialOverview.expectedMonthlyRent).toBe('0.00');
       expect(
         initData.notifications.items.some(
           (n: { notificationKey: string }) => n.notificationKey === 'NO_PROPERTIES_REGISTERED',

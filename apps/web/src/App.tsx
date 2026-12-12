@@ -28,8 +28,12 @@ import { AccountSettingsPage } from './pages/workspace/AccountSettingsPage';
 import { AllocationDetailPage } from './pages/workspace/AllocationDetailPage';
 import { AllocationsHubPage } from './pages/workspace/AllocationsHubPage';
 import { AllocationWizardPage } from './pages/workspace/AllocationWizardPage';
+import { BillingConfigPage } from './pages/workspace/BillingConfigPage';
+import { BillingHubPage } from './pages/workspace/BillingHubPage';
 import { BusinessProfilePage } from './pages/workspace/BusinessProfilePage';
+import { ChargesUtilitiesPage } from './pages/workspace/ChargesUtilitiesPage';
 import { DashboardPage } from './pages/workspace/DashboardPage';
+import { InvoiceDetailPage } from './pages/workspace/InvoiceDetailPage';
 import { OnboardingWizardPage } from './pages/workspace/OnboardingWizardPage';
 import { OrganizationsPage } from './pages/workspace/OrganizationsPage';
 import { PreferencesPage } from './pages/workspace/PreferencesPage';
@@ -267,6 +271,38 @@ function renderLocalizedRoutes(prefix = '') {
         element={
           <ProtectedRoute requiredPermission="allocations.view">
             <AllocationDetailPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/billing')}
+        element={
+          <ProtectedRoute requiredPermission="billing.view">
+            <BillingHubPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/billing/invoices/:invoiceId')}
+        element={
+          <ProtectedRoute requiredPermission="billing.view">
+            <InvoiceDetailPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/billing/charges')}
+        element={
+          <ProtectedRoute requiredPermission="billing.view">
+            <ChargesUtilitiesPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/billing/config')}
+        element={
+          <ProtectedRoute requiredPermission="billing.view">
+            <BillingConfigPage />
           </ProtectedRoute>
         }
       />

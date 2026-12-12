@@ -1141,3 +1141,367 @@ export const availabilityCalendarQuerySchema = z.object({
   roomId: z.string().uuid('validation.roomIdInvalid').optional(),
   status: bedStatusSchema.optional(),
 });
+
+// =============================================================================
+// Phase 8: Rent Configuration, Billing Cycles, Invoices, Utilities & Ledgers
+// =============================================================================
+
+export const rentSettingScopeSchema = z.enum([
+  'organization',
+  'property',
+  'room',
+  'bed',
+  'allocation',
+]);
+export const rentBillingFrequencySchema = z.enum(['monthly', 'weekly', 'custom']);
+export const prorationMethodSchema = z.enum(['actual_days', 'fixed_30']);
+export const billingLateFeeTypeSchema = z.enum([
+  'none',
+  'fixed',
+  'percentage',
+  'daily',
+  'one_time',
+]);
+export const billingCycleTypeSchema = z.enum(['calendar_month', 'fixed_monthly_date', 'custom']);
+export const invoiceStatusSchema = z.enum([
+  'draft',
+  'issued',
+  'partially_paid',
+  'paid',
+  'overdue',
+  'cancelled',
+  'void',
+]);
+export const invoiceAdjustmentTypeSchema = z.enum([
+  'credit_note',
+  'debit_adjustment',
+  'discount',
+  'late_fee',
+  'waiver',
+]);
+export const chargeScopeSchema = z.enum(['fixed', 'per_tenant', 'per_bed', 'meter_based']);
+export const chargeRecurrenceSchema = z.enum(['one_time', 'recurring']);
+export const chargeStatusSchema = z.enum(['pending', 'billed', 'cancelled']);
+export const utilityTypeSchema = z.enum(['electricity', 'water', 'gas']);
+export const utilityAllocationMethodSchema = z.enum(['equal', 'per_bed', 'custom']);
+export const billingDiscountTypeSchema = z.enum([
+  'fixed',
+  'percentage',
+  'promotional',
+  'owner_adjustment',
+]);
+
+const percentageStringSchema = z
+  .string()
+  .trim()
+  .regex(monetaryDecimalRegex, 'validation.monetaryInvalid')
+  .refine((v) => Number(v) >= 0 && Number(v) <= 100, 'validation.percentageMax100');
+
+const positiveMonetarySchema = z
+  .string()
+  .trim()
+  .regex(monetaryDecimalRegex, 'validation.monetaryInvalid')
+  .refine((v) => Number(v) > 0, 'validation.amountPositive');
+
+const nonNegativeMonetarySchema = z
+  .string()
+  .trim()
+  .regex(monetaryDecimalRegex, 'validation.monetaryInvalid');
+
+export const upsertRentSettingSchema = z
+  .object({
+    scopeType: rentSettingScopeSchema,
+    propertyId: z.string().uuid('validation.propertyIdInvalid').nullable().optional(),
+    roomId: z.string().uuid('validation.roomIdInvalid').nullable().optional(),
+    bedId: z.string().uuid('validation.bedIdInvalid').nullable().optional(),
+    allocationId: z.string().uuid().nullable().optional(),
+    billingFrequency: rentBillingFrequencySchema.optional().default('monthly'),
+    monthlyRent: patchableMonetarySchema,
+    weeklyRent: patchableMonetarySchema,
+    customCycleDays: z.coerce.number().int().min(1).max(366).nullable().optional(),
+    billingStartDay: z.coerce.number().int().min(1).max(28).optional().default(1),
+    invoiceGenerationDay: z.coerce.number().int().min(1).max(28).optional().default(1),
+    paymentDueDay: z.coerce.number().int().min(1).max(28).optional().default(5),
+    gracePeriodDays: z.coerce.number().int().min(0).max(30).optional().default(3),
+    lateFeeType: billingLateFeeTypeSchema.optional().default('none'),
+    lateFeeValue: nonNegativeMonetarySchema.optional().default('0.00'),
+    securityDepositReference: nonNegativeMonetarySchema.optional().default('0.00'),
+    prorationMethod: prorationMethodSchema.optional().default('actual_days'),
+    taxRatePercent: percentageStringSchema.optional().default('0.00'),
+    taxLabel: optionalTrimmedString(40),
+    maxDiscountPercent: percentageStringSchema.optional().default('100.00'),
+    maxDiscountAmount: patchableMonetarySchema,
+    autoGenerateEnabled: z.boolean().optional().default(true),
+    billFutureReservations: z.boolean().optional().default(false),
+    autoIncludeRecurringCharges: z.boolean().optional().default(true),
+    effectiveFrom: isoDaySchema.optional(),
+    notes: optionalTrimmedString(1000),
+    reason: optionalTrimmedString(255),
+  })
+  .superRefine((data, ctx) => {
+    if (data.scopeType === 'property' && !data.propertyId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['propertyId'],
+        message: 'validation.propertyIdInvalid',
+      });
+    }
+    if (data.scopeType === 'room' && !data.roomId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['roomId'],
+        message: 'validation.roomIdInvalid',
+      });
+    }
+    if (data.scopeType === 'bed' && !data.bedId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['bedId'],
+        message: 'validation.bedIdInvalid',
+      });
+    }
+    if (data.scopeType === 'allocation' && !data.allocationId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['allocationId'],
+        message: 'validation.allocationIdInvalid',
+      });
+    }
+    if (data.lateFeeType === 'percentage' && Number(data.lateFeeValue) > 100) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['lateFeeValue'],
+        message: 'validation.percentageMax100',
+      });
+    }
+  });
+
+export const upsertBillingCycleSchema = z
+  .object({
+    propertyId: z.string().uuid('validation.propertyIdInvalid').nullable().optional(),
+    cycleName: z.string().trim().min(2).max(80),
+    cycleType: billingCycleTypeSchema.default('calendar_month'),
+    billingPeriodKey: z.string().trim().min(4).max(32),
+    billingStartDay: z.coerce.number().int().min(1).max(28).default(1),
+    generationDay: z.coerce.number().int().min(1).max(28).default(1),
+    dueDay: z.coerce.number().int().min(1).max(28).default(5),
+    periodStart: isoDaySchema,
+    periodEnd: isoDaySchema,
+    generationDate: isoDaySchema,
+    dueDate: isoDaySchema,
+  })
+  .superRefine((data, ctx) => {
+    if (data.periodEnd < data.periodStart || data.dueDate < data.periodStart) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['periodEnd'],
+        message: 'validation.dateRangeInvalid',
+      });
+    }
+  });
+
+export const generateSingleInvoiceSchema = z
+  .object({
+    allocationId: z.string().uuid('validation.allocationIdInvalid'),
+    billingPeriodKey: z.string().trim().min(4).max(32),
+    periodStart: isoDaySchema,
+    periodEnd: isoDaySchema,
+    invoiceDate: isoDaySchema.optional(),
+    dueDate: isoDaySchema.optional(),
+    issueImmediately: z.boolean().optional().default(true),
+    idempotencyKey: z.string().trim().min(4).max(160).optional(),
+    notes: optionalTrimmedString(1000),
+  })
+  .superRefine((data, ctx) => {
+    if (data.periodEnd < data.periodStart) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['periodEnd'],
+        message: 'validation.dateRangeInvalid',
+      });
+    }
+  });
+
+export const bulkGenerateInvoicesSchema = z
+  .object({
+    propertyId: z.string().uuid('validation.propertyIdInvalid').nullable().optional(),
+    billingPeriodKey: z.string().trim().min(4).max(32),
+    periodStart: isoDaySchema,
+    periodEnd: isoDaySchema,
+    invoiceDate: isoDaySchema.optional(),
+    dueDate: isoDaySchema.optional(),
+    issueImmediately: z.boolean().optional().default(true),
+    includeFutureReservations: z.boolean().optional(),
+    idempotencyKey: z.string().trim().min(4).max(160).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.periodEnd < data.periodStart) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['periodEnd'],
+        message: 'validation.dateRangeInvalid',
+      });
+    }
+  });
+
+export const cancelInvoiceSchema = z.object({
+  reason: z.string().trim().min(5, 'validation.cancellationReasonMin').max(500),
+  markVoid: z.boolean().optional().default(false),
+});
+
+export const adjustInvoiceSchema = z.object({
+  adjustmentType: invoiceAdjustmentTypeSchema,
+  amount: positiveMonetarySchema,
+  reason: z.string().trim().min(3, 'validation.reasonRequired').max(500),
+});
+
+export const createAdditionalChargeSchema = z.object({
+  propertyId: z.string().uuid('validation.propertyIdInvalid').nullable().optional(),
+  categoryKey: z.string().trim().min(2).max(40),
+  description: z.string().trim().min(2).max(255),
+  chargeScope: chargeScopeSchema.default('per_tenant'),
+  recurrence: chargeRecurrenceSchema.default('one_time'),
+  amount: nonNegativeMonetarySchema,
+  billingPeriodKey: z.string().trim().min(4).max(32),
+  tenantId: z.string().uuid('validation.tenantIdInvalid').nullable().optional(),
+  allocationId: z.string().uuid().nullable().optional(),
+  bedId: z.string().uuid().nullable().optional(),
+  includeInMonthlyInvoice: z.boolean().default(true),
+});
+
+export const updateAdditionalChargeSchema = z
+  .object({
+    description: z.string().trim().min(2).max(255).optional(),
+    amount: nonNegativeMonetarySchema.optional(),
+    includeInMonthlyInvoice: z.boolean().optional(),
+    status: chargeStatusSchema.optional(),
+  })
+  .refine((data) => Object.values(data).some((v) => v !== undefined), {
+    message: 'validation.atLeastOneField',
+  });
+
+export const createUtilityMeterSchema = z.object({
+  propertyId: z.string().uuid('validation.propertyIdInvalid'),
+  roomId: z.string().uuid('validation.roomIdInvalid').nullable().optional(),
+  meterNumber: z.string().trim().min(2).max(64),
+  utilityType: utilityTypeSchema.default('electricity'),
+  meterName: z.string().trim().min(2).max(120),
+  allocationMethod: utilityAllocationMethodSchema.default('per_bed'),
+  unitRate: nonNegativeMonetarySchema,
+});
+
+export const createUtilityReadingSchema = z
+  .object({
+    meterId: z.string().uuid(),
+    billingPeriodKey: z.string().trim().min(4).max(32),
+    readingDate: isoDaySchema,
+    previousReading: nonNegativeMonetarySchema.optional(),
+    currentReading: nonNegativeMonetarySchema,
+    pricePerUnit: nonNegativeMonetarySchema.optional(),
+    allocationMethod: utilityAllocationMethodSchema.optional(),
+    customShares: z
+      .array(
+        z.object({
+          tenantId: z.string().uuid('validation.tenantIdInvalid'),
+          shareAmount: nonNegativeMonetarySchema,
+        }),
+      )
+      .optional(),
+    isCorrection: z.boolean().optional().default(false),
+    correctionReason: optionalTrimmedString(500),
+  })
+  .superRefine((data, ctx) => {
+    if (
+      data.previousReading !== undefined &&
+      !data.isCorrection &&
+      Number(data.currentReading) < Number(data.previousReading)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['currentReading'],
+        message: 'validation.readingBelowPrevious',
+      });
+    }
+    if (data.isCorrection && (!data.correctionReason || data.correctionReason.trim().length < 5)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['correctionReason'],
+        message: 'validation.reasonRequired',
+      });
+    }
+  });
+
+export const createBillingDiscountSchema = z
+  .object({
+    tenantId: z.string().uuid('validation.tenantIdInvalid'),
+    allocationId: z.string().uuid().nullable().optional(),
+    invoiceId: z.string().uuid().nullable().optional(),
+    discountType: billingDiscountTypeSchema,
+    value: positiveMonetarySchema,
+    reason: z.string().trim().min(3, 'validation.reasonRequired').max(500),
+    validFrom: optionalIsoDaySchema,
+    validTo: optionalIsoDaySchema,
+  })
+  .superRefine((data, ctx) => {
+    if (data.discountType === 'percentage' && Number(data.value) > 100) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['value'],
+        message: 'validation.percentageMax100',
+      });
+    }
+    if (data.validFrom && data.validTo && data.validTo < data.validFrom) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['validTo'],
+        message: 'validation.dateRangeInvalid',
+      });
+    }
+  });
+
+export const createLateFeePolicySchema = z
+  .object({
+    propertyId: z.string().uuid('validation.propertyIdInvalid').nullable().optional(),
+    policyName: z.string().trim().min(2).max(120),
+    feeType: z.enum(['fixed', 'percentage', 'daily', 'one_time']),
+    feeValue: positiveMonetarySchema,
+    gracePeriodDays: z.coerce.number().int().min(0).max(30).default(3),
+    maxCapAmount: optionalMonetarySchema,
+  })
+  .superRefine((data, ctx) => {
+    if (data.feeType === 'percentage' && Number(data.feeValue) > 100) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['feeValue'],
+        message: 'validation.percentageMax100',
+      });
+    }
+  });
+
+export const applyLateFeeSchema = z.object({
+  invoiceId: z.string().uuid().nullable().optional(),
+  policyId: z.string().uuid().nullable().optional(),
+  appliedForDate: isoDaySchema.optional(),
+});
+
+export const waiveLateFeeSchema = z.object({
+  reason: z.string().trim().min(3, 'validation.reasonRequired').max(500),
+});
+
+export const invoiceListQuerySchema = z.object({
+  propertyId: z.string().uuid('validation.propertyIdInvalid').optional(),
+  tenantId: z.string().uuid('validation.tenantIdInvalid').optional(),
+  status: invoiceStatusSchema.optional(),
+  billingPeriodKey: z.string().trim().max(32).optional(),
+  search: z.string().trim().max(120).optional(),
+  sortBy: z.enum(['dueDate', 'invoiceDate', 'totalAmount', 'createdAt']).default('createdAt'),
+  sortOrder: z.enum(['asc', 'desc']).default('desc'),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+
+export const billingReportQuerySchema = z.object({
+  propertyId: z.string().uuid('validation.propertyIdInvalid').optional(),
+  billingPeriodKey: z.string().trim().max(32).optional(),
+  months: z.coerce.number().int().min(1).max(24).default(6),
+});

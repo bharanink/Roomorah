@@ -17,6 +17,7 @@ import { createLogoStorageAdapter, type LogoStorageAdapter } from './lib/storage
 import { createAuthMiddleware } from './plugins/auth.js';
 import { registerAllocationRoutes } from './routes/v1/allocations.routes.js';
 import { registerAuthRoutes } from './routes/v1/auth.routes.js';
+import { registerBillingRoutes } from './routes/v1/billing.routes.js';
 import { registerBusinessRoutes } from './routes/v1/business.routes.js';
 import { registerDashboardRoutes } from './routes/v1/dashboard.routes.js';
 import { registerOrganizationRoutes } from './routes/v1/organization.routes.js';
@@ -25,6 +26,8 @@ import { registerSystemRoutes } from './routes/v1/system.routes.js';
 import { registerTenantRoutes } from './routes/v1/tenants.routes.js';
 import { AllocationService } from './services/allocation.service.js';
 import { AuthService } from './services/auth.service.js';
+import { createBillingScheduler } from './services/billing-scheduler.js';
+import { BillingService } from './services/billing.service.js';
 import { BusinessProfileService } from './services/business-profile.service.js';
 import { DashboardService } from './services/dashboard.service.js';
 import { OnboardingService } from './services/onboarding.service.js';
@@ -184,6 +187,15 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
           name: 'Availability',
           description: 'Real-time bed availability overview and daily/weekly/monthly calendar',
         },
+        {
+          name: 'Rent & Billing',
+          description:
+            'Hierarchical rent configuration, billing cycles, invoices, discounts, late fees, and ledgers',
+        },
+        {
+          name: 'Utilities',
+          description: 'Meter-based electricity & water utility readings and tenant charge splits',
+        },
       ],
     },
   });
@@ -208,6 +220,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const roomInventoryService = new RoomInventoryService(prisma, env, logoStorage);
   const tenantService = new TenantService(prisma, env, logoStorage);
   const allocationService = new AllocationService(prisma, env);
+  const billingService = new BillingService(prisma, env);
+  const billingScheduler = createBillingScheduler(billingService, app.log);
   const authenticate = createAuthMiddleware(prisma, env);
 
   app.setNotFoundHandler((request, reply) => {
@@ -319,15 +333,25 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
         allocationService,
         authenticate,
       });
+      await registerBillingRoutes(v1, {
+        env,
+        billingService,
+        authenticate,
+      });
     },
     { prefix: '/api/v1' },
   );
 
-  if (ownsPrisma) {
-    app.addHook('onClose', async () => {
-      await dbProbe.disconnect();
-    });
+  if (env.NODE_ENV !== 'test') {
+    billingScheduler.start();
   }
+
+  app.addHook('onClose', async () => {
+    billingScheduler.stop();
+    if (ownsPrisma) {
+      await dbProbe.disconnect();
+    }
+  });
 
   return app;
 }

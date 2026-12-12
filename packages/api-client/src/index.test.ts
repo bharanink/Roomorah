@@ -312,4 +312,49 @@ describe('@roomorah/api-client', () => {
       expect.objectContaining({ headers: expect.objectContaining({ Accept: 'application/json' }) }),
     );
   });
+
+  it('calls Phase 8 rent settings, billing generation, utilities, ledger & PDF URL endpoints cleanly', async () => {
+    const fetchMock = vi.fn().mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {},
+            meta: { requestId: 'req-8', timestamp: '2026-12-12T00:00:00.000Z', version: '0.1.0' },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+    );
+    const client = createApiClient({
+      baseUrl: 'http://localhost:4000',
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+
+    await client.getRentSettings({ scopeType: 'organization' });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'http://localhost:4000/api/v1/rent/settings?scopeType=organization',
+      expect.objectContaining({ headers: expect.objectContaining({ Accept: 'application/json' }) }),
+    );
+
+    await client.bulkGenerateInvoices({
+      billingPeriodKey: '2026-12',
+      periodStart: '2026-12-01',
+      periodEnd: '2026-12-31',
+      issueImmediately: true,
+    });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'http://localhost:4000/api/v1/billing/generate/bulk',
+      expect.objectContaining({ method: 'POST' }),
+    );
+
+    await client.getTenantBillingLedger('ten-1');
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'http://localhost:4000/api/v1/tenants/ten-1/ledger',
+      expect.objectContaining({ headers: expect.objectContaining({ Accept: 'application/json' }) }),
+    );
+
+    expect(client.getInvoicePdfUrl('inv-1')).toBe(
+      'http://localhost:4000/api/v1/billing/invoices/inv-1/pdf',
+    );
+  });
 });

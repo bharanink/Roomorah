@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient, Property, PropertySettings } from '@prisma/client';
 import type {
+  BillingReportsSummaryData,
   AccommodationGenderType,
   BusinessProfileData,
   DashboardActivityItem,
@@ -36,6 +37,7 @@ import { loadActiveMembershipContext } from './rbac.service.js';
 import { computeLiveOccupancySummary } from './room-inventory.service.js';
 import { computeLiveTenantSummary } from './tenant.service.js';
 import { computeLiveAllocationSummary } from './allocation.service.js';
+import { BillingService } from './billing.service.js';
 
 export interface DashboardDateRangeInput {
   period: DashboardPeriod;
@@ -203,6 +205,7 @@ function buildKpiItems(
   scopedProperties: readonly Pick<Property, 'status'>[],
   occupancySummary: RoomAvailabilitySummary | null,
   financialPermitted: boolean,
+  billingSummary: BillingReportsSummaryData | null = null,
 ): readonly KpiCardItem[] {
   const total = scopedProperties.length;
   const active = scopedProperties.filter((p) => p.status === 'active').length;
@@ -244,10 +247,9 @@ function buildKpiItems(
     },
     {
       key: 'monthly_expected_rent',
-      availability: financialPermitted ? 'pending_phase' : 'restricted',
-      value: null,
+      availability: financialPermitted ? 'available' : 'restricted',
+      value: financialPermitted ? (billingSummary?.currentMonthBilled ?? '0.00') : null,
       unit: 'INR',
-      availableAfterPhase: 8,
     },
     {
       key: 'rent_collected',
@@ -258,10 +260,9 @@ function buildKpiItems(
     },
     {
       key: 'pending_rent',
-      availability: financialPermitted ? 'pending_phase' : 'restricted',
-      value: null,
+      availability: financialPermitted ? 'available' : 'restricted',
+      value: financialPermitted ? (billingSummary?.totalOutstanding ?? '0.00') : null,
       unit: 'INR',
-      availableAfterPhase: 9,
     },
     {
       key: 'collection_percentage',
@@ -341,6 +342,7 @@ export class DashboardService {
     tx: DbClient,
     organizationId: string,
     permissions: readonly PermissionKey[],
+    billingSummary?: BillingReportsSummaryData | null,
   ): Promise<DashboardFinancialSummary> {
     if (!canViewFinancials(permissions)) {
       return {
@@ -378,13 +380,13 @@ export class DashboardService {
       lateFeeType: (prefs?.lateFeeType as DashboardFinancialSummary['lateFeeType']) ?? null,
       lateFeeValue: prefs ? prefs.lateFeeValue.toFixed(2) : null,
       defaultSecurityDeposit: prefs ? prefs.defaultSecurityDeposit.toFixed(2) : null,
-      rentModuleAvailable: false,
+      rentModuleAvailable: true,
       expenseModuleAvailable: false,
-      expectedMonthlyRent: null,
-      totalCollectedRent: null,
-      outstandingRent: null,
+      expectedMonthlyRent: billingSummary?.currentMonthBilled ?? '0.00',
+      totalCollectedRent: billingSummary?.paidAmount ?? '0.00',
+      outstandingRent: billingSummary?.totalOutstanding ?? '0.00',
       partialPayments: null,
-      overdueRent: null,
+      overdueRent: billingSummary?.overdueAmount ?? '0.00',
       collectionPercentage: null,
       monthlyExpenseTotal: null,
       netOperatingBalance: null,
@@ -795,9 +797,16 @@ export class DashboardService {
           ctx.permissions.includes('occupancy.view') ||
           ctx.permissions.includes('rooms.view');
 
+        const billingHelper = new BillingService(this.prisma, this.env);
+        const billingSummary = financialPermitted
+          ? await billingHelper.getBillingReportsSummaryInTx(tx, organizationId, {
+              ...(scoped.selectedPropertyId ? { propertyId: scoped.selectedPropertyId } : {}),
+            })
+          : null;
+
         const [financialOverview, occupancySummary, tenantSummary, allocationSummary] =
           await Promise.all([
-            this.buildFinancialSummary(tx, organizationId, ctx.permissions),
+            this.buildFinancialSummary(tx, organizationId, ctx.permissions, billingSummary),
             canViewOccupancy
               ? computeLiveOccupancySummary(tx, organizationId, {
                   ...(scoped.selectedPropertyId ? { propertyId: scoped.selectedPropertyId } : {}),
@@ -858,7 +867,12 @@ export class DashboardService {
           period: dateRange.period,
           fromDate: dateRange.from.toISOString(),
           toDate: dateRange.to.toISOString(),
-          kpis: buildKpiItems(scopedForMetrics, occupancySummary, financialPermitted),
+          kpis: buildKpiItems(
+            scopedForMetrics,
+            occupancySummary,
+            financialPermitted,
+            billingSummary,
+          ),
           properties: propertiesOverview,
           allPropertiesSummary: allOrgProperties.map((p) => ({
             id: p.id,
@@ -874,6 +888,7 @@ export class DashboardService {
           availableQuickActions: quickActions,
           tenantSummary,
           allocationSummary,
+          billingSummary,
         };
       },
     );
@@ -916,8 +931,16 @@ export class DashboardService {
             })
           : null;
 
+        const financialPermitted = canViewFinancials(ctx.permissions);
+        const billingHelper = new BillingService(this.prisma, this.env);
+        const billingSummary = financialPermitted
+          ? await billingHelper.getBillingReportsSummaryInTx(tx, organizationId, {
+              ...(scoped.selectedPropertyId ? { propertyId: scoped.selectedPropertyId } : {}),
+            })
+          : null;
+
         return {
-          kpis: buildKpiItems(props, occupancySummary, canViewFinancials(ctx.permissions)),
+          kpis: buildKpiItems(props, occupancySummary, financialPermitted, billingSummary),
           propertyId: scoped.selectedPropertyId,
         };
       },
@@ -1164,11 +1187,24 @@ export class DashboardService {
           });
           if (!prop) throw notFound('Requested property was not found in active organization');
         }
+        const billingHelper = new BillingService(this.prisma, this.env);
+        const billingSummary = await billingHelper.getBillingReportsSummaryInTx(
+          tx,
+          organizationId,
+          {
+            ...(query.propertyId ? { propertyId: query.propertyId } : {}),
+          },
+        );
         return {
-          available: false,
+          available: true,
           permitted: true,
-          availableAfterPhase: 8,
-          expectedVsCollectedTrend: [],
+          availableAfterPhase: 9,
+          expectedVsCollectedTrend: billingSummary.monthlyTrend.map((m) => ({
+            periodKey: m.billingPeriodKey,
+            expectedAmount: m.totalBilled,
+            collectedAmount: '0.00',
+            outstandingAmount: m.outstandingAmount,
+          })),
         };
       },
     );
@@ -1258,6 +1294,13 @@ export class DashboardService {
             })
           : null;
 
+        const billingHelper = new BillingService(this.prisma, this.env);
+        const billingSummary = financialPermitted
+          ? await billingHelper.getBillingReportsSummaryInTx(tx, organizationId, {
+              ...(scoped.selectedPropertyId ? { propertyId: scoped.selectedPropertyId } : {}),
+            })
+          : null;
+
         return {
           period: dateRange.period,
           fromDate: dateRange.from.toISOString(),
@@ -1265,10 +1308,16 @@ export class DashboardService {
           propertyId: scoped.selectedPropertyId,
           propertyDistribution: buildDistribution(props),
           financialAnalytics: {
-            available: false,
+            available: Boolean(billingSummary),
             permitted: financialPermitted,
-            availableAfterPhase: 8,
-            expectedVsCollectedTrend: [],
+            availableAfterPhase: 9,
+            expectedVsCollectedTrend:
+              billingSummary?.monthlyTrend.map((m) => ({
+                periodKey: m.billingPeriodKey,
+                expectedAmount: m.totalBilled,
+                collectedAmount: '0.00',
+                outstandingAmount: m.outstandingAmount,
+              })) ?? [],
           },
           occupancyAnalytics: {
             available: Boolean(occupancySummary),

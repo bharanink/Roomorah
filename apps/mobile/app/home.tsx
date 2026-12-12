@@ -341,6 +341,14 @@ export function HomeWorkspaceScreen({ client = mobileApiClient }: { client?: Roo
                         onPress={() => router.push('/allocations')}
                       />
                     ) : null}
+                    {hasPermission('billing.view') ? (
+                      <MobileButton
+                        testID="mobile-nav-billing-btn"
+                        label={t('workspace.nav.rent')}
+                        variant="outline"
+                        onPress={() => router.push('/billing')}
+                      />
+                    ) : null}
                     {overview.availableQuickActions.includes('edit_business_profile') ? (
                       <MobileButton
                         testID="mobile-nav-business-btn"

@@ -642,64 +642,68 @@ export class TenantService {
           throw notFound('Tenant was not found in active organization');
         }
 
-        const [contacts, guardians, docs, notes, statusHistory, allocRows] = await Promise.all([
-          tx.tenantEmergencyContact.findMany({
-            where: { organizationId, tenantId },
-            orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
-          }),
-          tx.tenantGuardian.findMany({
-            where: { organizationId, tenantId },
-            orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
-          }),
-          canViewDocs
-            ? tx.tenantDocument.findMany({
-                where: { organizationId, tenantId },
-                include: {
-                  verifiedByUser: { select: { fullName: true } },
-                  uploadedByUser: { select: { fullName: true } },
+        const [contacts, guardians, docs, notes, statusHistory, allocRows, ledgerRow] =
+          await Promise.all([
+            tx.tenantEmergencyContact.findMany({
+              where: { organizationId, tenantId },
+              orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
+            }),
+            tx.tenantGuardian.findMany({
+              where: { organizationId, tenantId },
+              orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
+            }),
+            canViewDocs
+              ? tx.tenantDocument.findMany({
+                  where: { organizationId, tenantId },
+                  include: {
+                    verifiedByUser: { select: { fullName: true } },
+                    uploadedByUser: { select: { fullName: true } },
+                  },
+                  orderBy: [{ isArchived: 'asc' }, { uploadedAt: 'desc' }],
+                })
+              : [],
+            canViewNotes
+              ? tx.tenantNote.findMany({
+                  where: { organizationId, tenantId },
+                  include: {
+                    createdByUser: { select: { fullName: true } },
+                    updatedByUser: { select: { fullName: true } },
+                  },
+                  orderBy: { createdAt: 'desc' },
+                })
+              : [],
+            tx.tenantStatusHistory.findMany({
+              where: { organizationId, tenantId },
+              include: { changedByUser: { select: { fullName: true } } },
+              orderBy: { createdAt: 'desc' },
+            }),
+            tx.bedAllocation.findMany({
+              where: { organizationId, tenantId, status: { not: 'cancelled' } },
+              include: {
+                tenant: {
+                  select: { id: true, tenantCode: true, fullName: true, phoneNumber: true },
                 },
-                orderBy: [{ isArchived: 'asc' }, { uploadedAt: 'desc' }],
-              })
-            : [],
-          canViewNotes
-            ? tx.tenantNote.findMany({
-                where: { organizationId, tenantId },
-                include: {
-                  createdByUser: { select: { fullName: true } },
-                  updatedByUser: { select: { fullName: true } },
-                },
-                orderBy: { createdAt: 'desc' },
-              })
-            : [],
-          tx.tenantStatusHistory.findMany({
-            where: { organizationId, tenantId },
-            include: { changedByUser: { select: { fullName: true } } },
-            orderBy: { createdAt: 'desc' },
-          }),
-          tx.bedAllocation.findMany({
-            where: { organizationId, tenantId, status: { not: 'cancelled' } },
-            include: {
-              tenant: { select: { id: true, tenantCode: true, fullName: true, phoneNumber: true } },
-              assignedStaffUser: { select: { id: true, fullName: true } },
-              bed: {
-                select: {
-                  id: true,
-                  bedCode: true,
-                  bedLabel: true,
-                  room: {
-                    select: {
-                      id: true,
-                      roomNumber: true,
-                      roomType: true,
-                      floor: {
-                        select: {
-                          id: true,
-                          floorName: true,
-                          building: {
-                            select: {
-                              id: true,
-                              buildingName: true,
-                              property: { select: { id: true, propertyName: true } },
+                assignedStaffUser: { select: { id: true, fullName: true } },
+                bed: {
+                  select: {
+                    id: true,
+                    bedCode: true,
+                    bedLabel: true,
+                    room: {
+                      select: {
+                        id: true,
+                        roomNumber: true,
+                        roomType: true,
+                        floor: {
+                          select: {
+                            id: true,
+                            floorName: true,
+                            building: {
+                              select: {
+                                id: true,
+                                buildingName: true,
+                                property: { select: { id: true, propertyName: true } },
+                              },
                             },
                           },
                         },
@@ -708,10 +712,12 @@ export class TenantService {
                   },
                 },
               },
-            },
-            orderBy: [{ createdAt: 'desc' }],
-          }),
-        ]);
+              orderBy: [{ createdAt: 'desc' }],
+            }),
+            tx.tenantBillingLedger.findUnique({
+              where: { organizationId_tenantId: { organizationId, tenantId } },
+            }),
+          ]);
 
         const verifiedCount = docs.filter(
           (d) => !d.isArchived && d.verificationStatus === 'verified',
@@ -730,6 +736,25 @@ export class TenantService {
           notes: notes.map(mapNote),
           statusHistory: statusHistory.map(mapStatusHistory),
           stayHistory,
+          billingSummary: ledgerRow
+            ? {
+                tenantId: ledgerRow.tenantId,
+                currency: ledgerRow.currency,
+                totalInvoices: ledgerRow.totalInvoices,
+                paidInvoices: ledgerRow.paidInvoices,
+                unpaidInvoices: ledgerRow.unpaidInvoices,
+                partiallyPaidInvoices: ledgerRow.partiallyPaidInvoices,
+                overdueInvoices: ledgerRow.overdueInvoices,
+                totalBilled: ledgerRow.totalBilled.toFixed(2),
+                totalCredits: ledgerRow.totalCredits.toFixed(2),
+                totalLateFees: ledgerRow.totalLateFees.toFixed(2),
+                totalPaid: ledgerRow.totalPaid.toFixed(2),
+                outstandingAmount: ledgerRow.outstandingAmount.toFixed(2),
+                lastInvoiceAt: ledgerRow.lastInvoiceAt
+                  ? ledgerRow.lastInvoiceAt.toISOString()
+                  : null,
+              }
+            : null,
         };
       },
     );

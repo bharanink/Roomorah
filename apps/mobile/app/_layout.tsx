@@ -54,6 +54,11 @@ function RootNavigator() {
           name="allocations/[allocationId]"
           options={{ title: t('allocations.actions.viewDetails') }}
         />
+        <Stack.Screen name="billing/index" options={{ title: t('billing.title') }} />
+        <Stack.Screen
+          name="billing/[invoiceId]"
+          options={{ title: t('billing.invoices.number') }}
+        />
         <Stack.Screen name="login" options={{ title: t('nav.login') }} />
         <Stack.Screen name="register" options={{ title: t('nav.register') }} />
         <Stack.Screen name="forgot-password" options={{ title: t('auth.forgot.title') }} />
