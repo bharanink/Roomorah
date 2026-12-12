@@ -38,6 +38,10 @@ function RootNavigator() {
           name="properties/[propertyId]/settings"
           options={{ title: t('propSettings.title') }}
         />
+        <Stack.Screen name="rooms/index" options={{ title: t('rooms.title') }} />
+        <Stack.Screen name="rooms/structures" options={{ title: t('buildings.title') }} />
+        <Stack.Screen name="rooms/new" options={{ title: t('rooms.form.createTitle') }} />
+        <Stack.Screen name="rooms/[roomId]" options={{ title: t('rooms.details.overview') }} />
         <Stack.Screen name="login" options={{ title: t('nav.login') }} />
         <Stack.Screen name="register" options={{ title: t('nav.register') }} />
         <Stack.Screen name="forgot-password" options={{ title: t('auth.forgot.title') }} />

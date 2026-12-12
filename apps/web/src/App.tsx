@@ -30,10 +30,15 @@ import { DashboardPage } from './pages/workspace/DashboardPage';
 import { OnboardingWizardPage } from './pages/workspace/OnboardingWizardPage';
 import { OrganizationsPage } from './pages/workspace/OrganizationsPage';
 import { PreferencesPage } from './pages/workspace/PreferencesPage';
+import { PricingManagementPage } from './pages/workspace/PricingManagementPage';
 import { PropertiesListPage } from './pages/workspace/PropertiesListPage';
 import { PropertyDetailsPage } from './pages/workspace/PropertyDetailsPage';
 import { PropertyFormPage } from './pages/workspace/PropertyFormPage';
 import { PropertySettingsPage } from './pages/workspace/PropertySettingsPage';
+import { RoomDetailsPage } from './pages/workspace/RoomDetailsPage';
+import { RoomFormPage } from './pages/workspace/RoomFormPage';
+import { RoomsOverviewPage } from './pages/workspace/RoomsOverviewPage';
+import { StructuresManagementPage } from './pages/workspace/StructuresManagementPage';
 import { TeamPage } from './pages/workspace/TeamPage';
 
 const queryClient = new QueryClient({
@@ -144,6 +149,54 @@ function renderLocalizedRoutes(prefix = '') {
         element={
           <ProtectedRoute requiredPermission="property_settings.view">
             <PropertySettingsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/rooms')}
+        element={
+          <ProtectedRoute requiredPermission="rooms.view">
+            <RoomsOverviewPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/rooms/structures')}
+        element={
+          <ProtectedRoute requiredPermission="buildings.view">
+            <StructuresManagementPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/rooms/pricing')}
+        element={
+          <ProtectedRoute requiredPermission="rooms.view">
+            <PricingManagementPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/rooms/new')}
+        element={
+          <ProtectedRoute requiredPermission="rooms.create">
+            <RoomFormPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/rooms/:roomId')}
+        element={
+          <ProtectedRoute requiredPermission="rooms.view">
+            <RoomDetailsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/rooms/:roomId/edit')}
+        element={
+          <ProtectedRoute requiredPermission="rooms.update">
+            <RoomFormPage />
           </ProtectedRoute>
         }
       />

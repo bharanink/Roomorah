@@ -19,6 +19,7 @@ import { registerAuthRoutes } from './routes/v1/auth.routes.js';
 import { registerBusinessRoutes } from './routes/v1/business.routes.js';
 import { registerDashboardRoutes } from './routes/v1/dashboard.routes.js';
 import { registerOrganizationRoutes } from './routes/v1/organization.routes.js';
+import { registerRoomRoutes } from './routes/v1/rooms.routes.js';
 import { registerSystemRoutes } from './routes/v1/system.routes.js';
 import { AuthService } from './services/auth.service.js';
 import { BusinessProfileService } from './services/business-profile.service.js';
@@ -28,6 +29,7 @@ import { OrganizationService } from './services/organization.service.js';
 import { PreferencesService } from './services/preferences.service.js';
 import { PropertyService } from './services/property.service.js';
 import { RbacService } from './services/rbac.service.js';
+import { RoomInventoryService } from './services/room-inventory.service.js';
 import { SystemService } from './services/system.service.js';
 
 export interface BuildAppOptions {
@@ -121,7 +123,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       info: {
         title: 'Roomorah API',
         description:
-          'Phase 3 REST API for Roomorah — Authentication, Multi-Tenancy, RBAC, Business Profile, PG Properties & Onboarding.',
+          'Phase 5 REST API for Roomorah — Authentication, Multi-Tenancy, RBAC, Business Profile, PG Properties, Dashboard & Room/Bed Inventory.',
         version: env.API_VERSION,
       },
       servers: [
@@ -151,6 +153,12 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
         },
         { name: 'Onboarding', description: 'Multi-step organization onboarding progress' },
         { name: 'Dashboard', description: 'Owner dashboard KPIs, analytics, activity & alerts' },
+        { name: 'Buildings', description: 'PG property building structure management' },
+        { name: 'Floors', description: 'Building floor configuration management' },
+        { name: 'Rooms', description: 'Room inventory, capacity, amenities & photos' },
+        { name: 'Beds', description: 'Individual bed inventory and occupancy status management' },
+        { name: 'Occupancy', description: 'Real-time calculated room and bed availability' },
+        { name: 'Pricing', description: 'Room-type pricing defaults and pricing audit history' },
       ],
     },
   });
@@ -172,6 +180,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const preferencesService = new PreferencesService(prisma, env);
   const onboardingService = new OnboardingService(prisma, env);
   const dashboardService = new DashboardService(prisma, env);
+  const roomInventoryService = new RoomInventoryService(prisma, env, logoStorage);
   const authenticate = createAuthMiddleware(prisma, env);
 
   app.setNotFoundHandler((request, reply) => {
@@ -266,6 +275,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       await registerDashboardRoutes(v1, {
         env,
         dashboardService,
+        authenticate,
+      });
+      await registerRoomRoutes(v1, {
+        env,
+        roomInventoryService,
         authenticate,
       });
     },

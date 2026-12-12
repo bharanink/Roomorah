@@ -179,6 +179,12 @@ async function cmdVerify() {
     'onboarding_progress',
     'dashboard_preferences',
     'notifications',
+    'buildings',
+    'floors',
+    'rooms',
+    'beds',
+    'room_type_pricing_defaults',
+    'room_pricing_history',
   ];
 
   await withPgClient(async (client) => {
@@ -208,6 +214,12 @@ async function cmdVerify() {
       'onboarding_progress',
       'dashboard_preferences',
       'notifications',
+      'buildings',
+      'floors',
+      'rooms',
+      'beds',
+      'room_type_pricing_defaults',
+      'room_pricing_history',
     ];
     for (const table of rlsRequired) {
       if (!tableMap.get(table)) {

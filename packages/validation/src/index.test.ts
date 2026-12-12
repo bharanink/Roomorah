@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  bedListQuerySchema,
+  bedSchema,
+  buildingSchema,
   businessProfileSchema,
   contactInquirySchema,
   createOrganizationSchema,
@@ -7,6 +10,7 @@ import {
   dashboardFilterQuerySchema,
   dashboardPreferencesUpdateSchema,
   dashboardPropertiesQuerySchema,
+  floorSchema,
   forgotPasswordSchema,
   localeSchema,
   loginSchema,
@@ -16,8 +20,13 @@ import {
   propertySettingsSchema,
   registerSchema,
   resetPasswordSchema,
+  roomListQuerySchema,
+  roomSchema,
+  roomTypePricingDefaultSchema,
   themeModeSchema,
+  updateBedStatusSchema,
   updateMemberRoleSchema,
+  updateRoomSchema,
   verifyEmailSchema,
 } from './index.js';
 
@@ -244,5 +253,102 @@ describe('@roomorah/validation', () => {
         defaultPeriod: '3m',
       }).success,
     ).toBe(true);
+  });
+
+  it('validates Phase 5 building, floor, room, bed, and pricing schemas accurately', () => {
+    const propertyId = '550e8400-e29b-41d4-a716-446655440000';
+    const buildingId = '550e8400-e29b-41d4-a716-446655440001';
+    const floorId = '550e8400-e29b-41d4-a716-446655440002';
+    const roomId = '550e8400-e29b-41d4-a716-446655440003';
+
+    const bld = buildingSchema.safeParse({
+      propertyId,
+      buildingName: 'Main Block',
+      buildingCode: 'blk-a',
+    });
+    expect(bld.success).toBe(true);
+    if (bld.success) {
+      expect(bld.data.buildingCode).toBe('BLK-A');
+    }
+
+    expect(
+      floorSchema.safeParse({
+        propertyId,
+        buildingId,
+        floorNumber: 1,
+        floorName: 'First Floor',
+      }).success,
+    ).toBe(true);
+    expect(
+      floorSchema.safeParse({
+        propertyId,
+        buildingId,
+        floorNumber: -9,
+        floorName: 'Deep Basement',
+      }).success,
+    ).toBe(false);
+
+    // initialBedsCount > maxCapacity must fail
+    expect(
+      roomSchema.safeParse({
+        propertyId,
+        buildingId,
+        floorId,
+        roomNumber: '101',
+        roomType: 'double',
+        maxCapacity: 2,
+        initialBedsCount: 3,
+        monthlyRent: '8500.00',
+      }).success,
+    ).toBe(false);
+
+    const validRoom = roomSchema.safeParse({
+      propertyId,
+      buildingId,
+      floorId,
+      roomNumber: 'a-101',
+      roomType: 'double',
+      maxCapacity: 2,
+      initialBedsCount: 2,
+      monthlyRent: '8500.00',
+      securityDeposit: '10000.00',
+      amenities: ['wifi', 'ac'],
+    });
+    expect(validRoom.success).toBe(true);
+    if (validRoom.success) {
+      expect(validRoom.data.roomNumber).toBe('A-101');
+    }
+
+    expect(
+      updateRoomSchema.safeParse({ monthlyRent: '9000.00', pricingReason: 'Annual revision' })
+        .success,
+    ).toBe(true);
+    expect(updateRoomSchema.safeParse({}).success).toBe(false);
+
+    expect(
+      bedSchema.safeParse({
+        roomId,
+        bedCode: 'bed-101-a',
+        bedLabel: 'Bed A',
+        monthlyRent: '8500.00',
+      }).success,
+    ).toBe(true);
+
+    expect(updateBedStatusSchema.safeParse({ status: 'maintenance' }).success).toBe(true);
+    expect(
+      roomTypePricingDefaultSchema.safeParse({
+        roomType: 'triple',
+        defaultMonthlyRent: '7200.00',
+        applyToExistingRooms: true,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      roomListQuerySchema.safeParse({ availability: 'has_available', sortBy: 'monthlyRent' })
+        .success,
+    ).toBe(true);
+    expect(bedListQuerySchema.safeParse({ status: 'available', page: 1, limit: 25 }).success).toBe(
+      true,
+    );
   });
 });

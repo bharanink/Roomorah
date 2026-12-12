@@ -2,6 +2,7 @@ import type {
   DashboardPeriod,
   DashboardPropertyDistributionData,
   DashboardPropertyOverviewItem,
+  KpiCardItem,
 } from '@roomorah/shared-types';
 import { BarChart3, Lock, PieChart, TrendingUp } from 'lucide-react';
 import { useLocale } from '../../contexts/LocaleContext';
@@ -62,6 +63,7 @@ function DistributionBars({
 export function AnalyticsCharts({
   distribution,
   properties,
+  kpis = [],
   period,
   onPeriodChange,
   fromDate,
@@ -72,6 +74,7 @@ export function AnalyticsCharts({
 }: {
   distribution: DashboardPropertyDistributionData;
   properties: readonly DashboardPropertyOverviewItem[];
+  kpis?: readonly KpiCardItem[];
   period: DashboardPeriod;
   onPeriodChange: (period: DashboardPeriod) => void;
   fromDate: string;
@@ -81,6 +84,13 @@ export function AnalyticsCharts({
   financialPermitted: boolean;
 }) {
   const { t } = useLocale();
+  const occupiedKpi = kpis.find((k) => k.key === 'occupied_beds' && k.availability === 'available');
+  const vacantKpi = kpis.find((k) => k.key === 'vacant_beds' && k.availability === 'available');
+  const rateKpi = kpis.find(
+    (k) => k.key === 'occupancy_percentage' && k.availability === 'available',
+  );
+  const totalBedsKpi = kpis.find((k) => k.key === 'total_beds' && k.availability === 'available');
+  const hasLiveOccupancy = Boolean(rateKpi && totalBedsKpi);
 
   const periodOptions = PERIODS.map((p) => ({
     value: p,
@@ -201,20 +211,56 @@ export function AnalyticsCharts({
               </div>
             </div>
 
-            <div className="rounded-xl border border-dashed border-line-strong bg-surface-subtle/30 p-4">
-              <div className="flex items-center gap-2 text-sm font-semibold text-ink-primary">
-                <PieChart
-                  className="h-4 w-4 text-brand-600 dark:text-brand-400"
-                  aria-hidden="true"
-                />
-                <span>{t('dashboard.analytics.occupancyTrendTitle')}</span>
+            <div
+              className={
+                hasLiveOccupancy
+                  ? 'rounded-xl border border-line-subtle bg-surface-subtle/40 p-4'
+                  : 'rounded-xl border border-dashed border-line-strong bg-surface-subtle/30 p-4'
+              }
+            >
+              <div className="flex items-center justify-between gap-2 text-sm font-semibold text-ink-primary">
+                <span className="flex items-center gap-2">
+                  <PieChart
+                    className="h-4 w-4 text-brand-600 dark:text-brand-400"
+                    aria-hidden="true"
+                  />
+                  <span>{t('dashboard.analytics.occupancyTrendTitle')}</span>
+                </span>
+                {hasLiveOccupancy && <Badge variant="brand">{rateKpi?.value ?? 0}%</Badge>}
               </div>
-              <p className="mt-2 text-xs text-ink-secondary">
-                {t('dashboard.kpi.pendingPhase', { phase: 7 })}
-              </p>
-              <div className="mt-3">
-                <Badge variant="neutral">{t('dashboard.kpi.pendingPhase', { phase: 7 })}</Badge>
-              </div>
+              {hasLiveOccupancy ? (
+                <div className="mt-3 space-y-2.5 text-xs text-ink-secondary">
+                  <p>{t('occupancy.analyticsAvailable')}</p>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-surface-card">
+                    <div
+                      className="h-full rounded-full bg-brand-600 transition-all duration-300 dark:bg-brand-500"
+                      style={{
+                        width: `${Math.max(4, Math.min(100, Number(rateKpi?.value ?? 0)))}%`,
+                      }}
+                    />
+                  </div>
+                  <div className="flex flex-wrap justify-between gap-2 font-medium text-ink-primary">
+                    <span>
+                      {t('occupancy.occupiedBeds')}: {occupiedKpi?.value ?? 0}
+                    </span>
+                    <span>
+                      {t('occupancy.availableBeds')}: {vacantKpi?.value ?? 0}
+                    </span>
+                    <span>
+                      {t('occupancy.totalBeds')}: {totalBedsKpi?.value ?? 0}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <p className="mt-2 text-xs text-ink-secondary">
+                    {t('dashboard.kpi.pendingPhase', { phase: 5 })}
+                  </p>
+                  <div className="mt-3">
+                    <Badge variant="neutral">{t('dashboard.kpi.pendingPhase', { phase: 5 })}</Badge>
+                  </div>
+                </>
+              )}
             </div>
 
             <div className="rounded-xl border border-dashed border-line-strong bg-surface-subtle/30 p-4">

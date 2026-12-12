@@ -189,4 +189,52 @@ describe('@roomorah/api-client', () => {
       expect.objectContaining({ method: 'PATCH' }),
     );
   });
+
+  it('calls Phase 5 buildings, rooms, beds, occupancy, and pricing endpoints cleanly', async () => {
+    const fetchMock = vi.fn().mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {},
+            meta: { requestId: 'req-5', timestamp: '2026-12-12T00:00:00.000Z', version: '0.1.0' },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+    );
+    const client = createApiClient({
+      baseUrl: 'http://localhost:4000',
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+
+    await client.listRooms({
+      propertyId: '550e8400-e29b-41d4-a716-446655440000',
+      availability: 'has_available',
+      sortBy: 'monthlyRent',
+      sortOrder: 'asc',
+    });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'http://localhost:4000/api/v1/rooms?propertyId=550e8400-e29b-41d4-a716-446655440000&availability=has_available&sortBy=monthlyRent&sortOrder=asc',
+      expect.objectContaining({ headers: expect.objectContaining({ Accept: 'application/json' }) }),
+    );
+
+    await client.updateBedStatus('00000000-0000-0000-0000-000000000222', {
+      status: 'reserved',
+      reason: 'Advance paid',
+    });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'http://localhost:4000/api/v1/beds/00000000-0000-0000-0000-000000000222/status',
+      expect.objectContaining({ method: 'PATCH' }),
+    );
+
+    await client.getOccupancySummary({ propertyId: '550e8400-e29b-41d4-a716-446655440000' });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'http://localhost:4000/api/v1/occupancy/summary?propertyId=550e8400-e29b-41d4-a716-446655440000',
+      expect.objectContaining({ headers: expect.objectContaining({ Accept: 'application/json' }) }),
+    );
+
+    expect(client.getRoomImageUrl('room-1', 'img-1')).toBe(
+      'http://localhost:4000/api/v1/rooms/room-1/images/img-1',
+    );
+  });
 });

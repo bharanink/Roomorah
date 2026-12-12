@@ -23,6 +23,7 @@ import type {
   PropertyData,
   PropertyStatus,
   QuickActionKey,
+  RoomAvailabilitySummary,
   SortDirection,
 } from '@roomorah/shared-types';
 import type { AppEnv } from '../config/env.js';
@@ -32,6 +33,7 @@ import { mapBusinessProfile } from './business-profile.service.js';
 import { mapOnboardingProgress } from './onboarding.service.js';
 import { mapProperty, mapPropertySettings } from './property.service.js';
 import { loadActiveMembershipContext } from './rbac.service.js';
+import { computeLiveOccupancySummary } from './room-inventory.service.js';
 
 export interface DashboardDateRangeInput {
   period: DashboardPeriod;
@@ -197,6 +199,7 @@ function buildDistribution(
 
 function buildKpiItems(
   scopedProperties: readonly Pick<Property, 'status'>[],
+  occupancySummary: RoomAvailabilitySummary | null,
   financialPermitted: boolean,
 ): readonly KpiCardItem[] {
   const total = scopedProperties.length;
@@ -207,16 +210,35 @@ function buildKpiItems(
     { key: 'total_properties', availability: 'available', value: total, unit: 'count' },
     { key: 'active_properties', availability: 'available', value: active, unit: 'count' },
     { key: 'inactive_properties', availability: 'available', value: inactive, unit: 'count' },
-    { key: 'total_rooms', availability: 'pending_phase', value: null, availableAfterPhase: 5 },
-    { key: 'total_beds', availability: 'pending_phase', value: null, availableAfterPhase: 5 },
-    { key: 'occupied_beds', availability: 'pending_phase', value: null, availableAfterPhase: 7 },
-    { key: 'vacant_beds', availability: 'pending_phase', value: null, availableAfterPhase: 7 },
+    {
+      key: 'total_rooms',
+      availability: occupancySummary ? 'available' : 'restricted',
+      value: occupancySummary ? occupancySummary.totalRooms : null,
+      unit: 'count',
+    },
+    {
+      key: 'total_beds',
+      availability: occupancySummary ? 'available' : 'restricted',
+      value: occupancySummary ? occupancySummary.totalBeds : null,
+      unit: 'count',
+    },
+    {
+      key: 'occupied_beds',
+      availability: occupancySummary ? 'available' : 'restricted',
+      value: occupancySummary ? occupancySummary.occupiedBeds : null,
+      unit: 'count',
+    },
+    {
+      key: 'vacant_beds',
+      availability: occupancySummary ? 'available' : 'restricted',
+      value: occupancySummary ? occupancySummary.availableBeds : null,
+      unit: 'count',
+    },
     {
       key: 'occupancy_percentage',
-      availability: 'pending_phase',
-      value: null,
+      availability: occupancySummary ? 'available' : 'restricted',
+      value: occupancySummary ? occupancySummary.occupancyPercentage : null,
       unit: 'percent',
-      availableAfterPhase: 7,
     },
     {
       key: 'monthly_expected_rent',
@@ -763,11 +785,17 @@ export class DashboardService {
           : allOrgProperties;
 
         const financialPermitted = canViewFinancials(ctx.permissions);
-        const financialOverview = await this.buildFinancialSummary(
-          tx,
-          organizationId,
-          ctx.permissions,
-        );
+        const canViewOccupancy =
+          ctx.permissions.includes('rooms.view') || ctx.permissions.includes('occupancy.view');
+
+        const [financialOverview, occupancySummary] = await Promise.all([
+          this.buildFinancialSummary(tx, organizationId, ctx.permissions),
+          canViewOccupancy
+            ? computeLiveOccupancySummary(tx, organizationId, {
+                ...(scoped.selectedPropertyId ? { propertyId: scoped.selectedPropertyId } : {}),
+              })
+            : null,
+        ]);
 
         const notifications = await this.syncAndFetchNotifications(
           tx,
@@ -812,7 +840,7 @@ export class DashboardService {
           period: dateRange.period,
           fromDate: dateRange.from.toISOString(),
           toDate: dateRange.to.toISOString(),
-          kpis: buildKpiItems(scopedForMetrics, financialPermitted),
+          kpis: buildKpiItems(scopedForMetrics, occupancySummary, financialPermitted),
           properties: propertiesOverview,
           allPropertiesSummary: allOrgProperties.map((p) => ({
             id: p.id,
@@ -860,8 +888,16 @@ export class DashboardService {
             })
           : [];
 
+        const canViewOccupancy =
+          ctx.permissions.includes('rooms.view') || ctx.permissions.includes('occupancy.view');
+        const occupancySummary = canViewOccupancy
+          ? await computeLiveOccupancySummary(tx, organizationId, {
+              ...(scoped.selectedPropertyId ? { propertyId: scoped.selectedPropertyId } : {}),
+            })
+          : null;
+
         return {
-          kpis: buildKpiItems(props, canViewFinancials(ctx.permissions)),
+          kpis: buildKpiItems(props, occupancySummary, canViewFinancials(ctx.permissions)),
           propertyId: scoped.selectedPropertyId,
         };
       },
@@ -1140,10 +1176,18 @@ export class DashboardService {
           });
           if (!prop) throw notFound('Requested property was not found in active organization');
         }
+        const canViewOccupancy =
+          ctx.permissions.includes('rooms.view') || ctx.permissions.includes('occupancy.view');
+        const summary = canViewOccupancy
+          ? await computeLiveOccupancySummary(tx, organizationId, {
+              ...(query.propertyId ? { propertyId: query.propertyId } : {}),
+            })
+          : null;
+
         return {
-          available: false,
-          availableAfterPhase: 7,
-          occupancyTrend: [],
+          available: Boolean(summary),
+          availableAfterPhase: 5,
+          occupancyTrend: summary ? [summary] : [],
         };
       },
     );
@@ -1186,6 +1230,13 @@ export class DashboardService {
           : [];
 
         const financialPermitted = canViewFinancials(ctx.permissions);
+        const canViewOccupancy =
+          ctx.permissions.includes('rooms.view') || ctx.permissions.includes('occupancy.view');
+        const occupancySummary = canViewOccupancy
+          ? await computeLiveOccupancySummary(tx, organizationId, {
+              ...(scoped.selectedPropertyId ? { propertyId: scoped.selectedPropertyId } : {}),
+            })
+          : null;
 
         return {
           period: dateRange.period,
@@ -1200,9 +1251,9 @@ export class DashboardService {
             expectedVsCollectedTrend: [],
           },
           occupancyAnalytics: {
-            available: false,
-            availableAfterPhase: 7,
-            occupancyTrend: [],
+            available: Boolean(occupancySummary),
+            availableAfterPhase: 5,
+            occupancyTrend: occupancySummary ? [occupancySummary] : [],
           },
           expenseAnalytics: {
             available: false,

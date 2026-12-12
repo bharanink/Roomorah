@@ -204,10 +204,10 @@ function makeOverview(options?: {
         value: inactiveCount,
         unit: 'count',
       },
-      { key: 'total_rooms', availability: 'pending_phase', value: null, availableAfterPhase: 5 },
-      { key: 'total_beds', availability: 'pending_phase', value: null, availableAfterPhase: 5 },
-      { key: 'occupied_beds', availability: 'pending_phase', value: null, availableAfterPhase: 7 },
-      { key: 'vacant_beds', availability: 'pending_phase', value: null, availableAfterPhase: 7 },
+      { key: 'total_rooms', availability: 'available', value: 4, unit: 'count' },
+      { key: 'total_beds', availability: 'available', value: 8, unit: 'count' },
+      { key: 'occupied_beds', availability: 'available', value: 2, unit: 'count' },
+      { key: 'vacant_beds', availability: 'available', value: 6, unit: 'count' },
       {
         key: 'occupancy_percentage',
         availability: 'pending_phase',
@@ -424,11 +424,12 @@ describe('Phase 4 Web Owner Dashboard, Analytics, Activity & Alerts', () => {
 
     renderAt('/app');
 
-    // KPIs: 2 total, 1 active, 1 inactive + future Phase 5 badge
+    // KPIs: 2 total, 1 active, 1 inactive, live 4 rooms, + future Phase 8 badge
     expect(await screen.findByTestId('kpi-value-total_properties')).toHaveTextContent('2');
     expect(screen.getByTestId('kpi-value-active_properties')).toHaveTextContent('1');
     expect(screen.getByTestId('kpi-value-inactive_properties')).toHaveTextContent('1');
-    expect(screen.getAllByText(/Available after Phase 5/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByTestId('kpi-value-total_rooms')).toHaveTextContent('4');
+    expect(screen.getAllByText(/Available after Phase 8/i).length).toBeGreaterThanOrEqual(1);
 
     // Quick actions & INR financial defaults
     expect(screen.getByRole('link', { name: /Add Property/i })).toBeInTheDocument();

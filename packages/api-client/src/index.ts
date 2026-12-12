@@ -3,11 +3,19 @@ import type {
   ApiErrorResponse,
   ApiSuccessResponse,
   AuthSessionData,
+  BedData,
+  BedListPayload,
+  BedStatus,
+  BuildingData,
   BusinessProfileData,
   ContactInquiryInput,
   ContactInquiryReceipt,
+  CreateBedInput,
+  CreateBuildingInput,
+  CreateFloorInput,
   CreateOrganizationRequest,
   CreatePropertyInput,
+  CreateRoomInput,
   DashboardActivityPayload,
   DashboardAnalyticsData,
   DashboardNotificationsPayload,
@@ -17,6 +25,7 @@ import type {
   DashboardPropertyDistributionData,
   DashboardPropertyOverviewItem,
   DashboardPropertySortField,
+  FloorData,
   ForgotPasswordRequest,
   HealthStatusData,
   KpiCardItem,
@@ -27,6 +36,7 @@ import type {
   OrganizationPreferencesData,
   OrganizationSummary,
   PermissionSummary,
+  PricingHistoryListPayload,
   PropertyData,
   PropertySettingsData,
   PropertyStatus,
@@ -34,14 +44,26 @@ import type {
   RegisterRequest,
   ResetPasswordRequest,
   RoleSummary,
+  RoomAvailabilitySummary,
+  RoomData,
+  RoomDetailData,
+  RoomListPayload,
+  RoomStatus,
+  RoomType,
+  RoomTypePricingDefaultData,
   SortDirection,
+  UpdateBedInput,
+  UpdateBuildingInput,
+  UpdateFloorInput,
   UpdateMemberRoleRequest,
   UpdateOnboardingProgressInput,
   UpdateOrganizationRequest,
   UpdatePropertyInput,
+  UpdateRoomInput,
   UpsertBusinessProfileInput,
   UpsertOrganizationPreferencesInput,
   UpsertPropertySettingsInput,
+  UpsertRoomTypePricingDefaultInput,
   VerifyEmailRequest,
   VersionInfoData,
 } from '@roomorah/shared-types';
@@ -652,6 +674,203 @@ export class RoomorahApiClient {
       method: 'PUT',
       body: JSON.stringify(input),
     });
+  }
+
+  // ===========================================================================
+  // Phase 5: Buildings, Floors, Rooms, Beds, Occupancy & Pricing
+  // ===========================================================================
+
+  listBuildings(params?: {
+    propertyId?: string;
+  }): Promise<ApiSuccessResponse<{ buildings: BuildingData[] }>> {
+    return this.request(`/api/v1/buildings${this.buildQueryString(params)}`);
+  }
+
+  createBuilding(
+    input: CreateBuildingInput,
+  ): Promise<ApiSuccessResponse<{ building: BuildingData }>> {
+    return this.request('/api/v1/buildings', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  updateBuilding(
+    buildingId: string,
+    input: UpdateBuildingInput,
+  ): Promise<ApiSuccessResponse<{ building: BuildingData }>> {
+    return this.request(`/api/v1/buildings/${encodeURIComponent(buildingId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  }
+
+  listFloors(params?: {
+    propertyId?: string;
+    buildingId?: string;
+  }): Promise<ApiSuccessResponse<{ floors: FloorData[] }>> {
+    return this.request(`/api/v1/floors${this.buildQueryString(params)}`);
+  }
+
+  createFloor(input: CreateFloorInput): Promise<ApiSuccessResponse<{ floor: FloorData }>> {
+    return this.request('/api/v1/floors', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  updateFloor(
+    floorId: string,
+    input: UpdateFloorInput,
+  ): Promise<ApiSuccessResponse<{ floor: FloorData }>> {
+    return this.request(`/api/v1/floors/${encodeURIComponent(floorId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  }
+
+  listRooms(params?: {
+    propertyId?: string;
+    buildingId?: string;
+    floorId?: string;
+    roomType?: RoomType;
+    status?: RoomStatus;
+    availability?: 'all' | 'has_available' | 'full';
+    search?: string;
+    sortBy?: 'roomNumber' | 'monthlyRent' | 'createdAt';
+    sortOrder?: 'asc' | 'desc';
+    page?: number;
+    limit?: number;
+  }): Promise<ApiSuccessResponse<RoomListPayload>> {
+    return this.request(`/api/v1/rooms${this.buildQueryString(params)}`);
+  }
+
+  createRoom(input: CreateRoomInput): Promise<ApiSuccessResponse<{ room: RoomDetailData }>> {
+    return this.request('/api/v1/rooms', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  getRoom(roomId: string): Promise<ApiSuccessResponse<{ room: RoomDetailData }>> {
+    return this.request(`/api/v1/rooms/${encodeURIComponent(roomId)}`);
+  }
+
+  updateRoom(
+    roomId: string,
+    input: UpdateRoomInput,
+  ): Promise<ApiSuccessResponse<{ room: RoomDetailData }>> {
+    return this.request(`/api/v1/rooms/${encodeURIComponent(roomId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  }
+
+  updateRoomStatus(
+    roomId: string,
+    status: RoomStatus,
+  ): Promise<ApiSuccessResponse<{ room: RoomData }>> {
+    return this.request(`/api/v1/rooms/${encodeURIComponent(roomId)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+  }
+
+  uploadRoomImage(
+    roomId: string,
+    formData: FormData,
+  ): Promise<ApiSuccessResponse<{ room: RoomData }>> {
+    return this.request(`/api/v1/rooms/${encodeURIComponent(roomId)}/images`, {
+      method: 'POST',
+      body: formData,
+    });
+  }
+
+  deleteRoomImage(
+    roomId: string,
+    imageId: string,
+  ): Promise<ApiSuccessResponse<{ room: RoomData }>> {
+    return this.request(
+      `/api/v1/rooms/${encodeURIComponent(roomId)}/images/${encodeURIComponent(imageId)}`,
+      {
+        method: 'DELETE',
+      },
+    );
+  }
+
+  getRoomImageUrl(roomId: string, imageId: string): string {
+    return `${this.baseUrl}/api/v1/rooms/${encodeURIComponent(roomId)}/images/${encodeURIComponent(imageId)}`;
+  }
+
+  listBeds(params?: {
+    propertyId?: string;
+    roomId?: string;
+    status?: BedStatus;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<ApiSuccessResponse<BedListPayload>> {
+    return this.request(`/api/v1/beds${this.buildQueryString(params)}`);
+  }
+
+  createBed(input: CreateBedInput): Promise<ApiSuccessResponse<{ bed: BedData }>> {
+    return this.request('/api/v1/beds', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  updateBed(bedId: string, input: UpdateBedInput): Promise<ApiSuccessResponse<{ bed: BedData }>> {
+    return this.request(`/api/v1/beds/${encodeURIComponent(bedId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  }
+
+  updateBedStatus(
+    bedId: string,
+    input: { status: BedStatus; activeAssignmentId?: string | null; reason?: string | null },
+  ): Promise<ApiSuccessResponse<{ bed: BedData }>> {
+    return this.request(`/api/v1/beds/${encodeURIComponent(bedId)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  }
+
+  getOccupancySummary(params?: {
+    propertyId?: string;
+    buildingId?: string;
+    floorId?: string;
+  }): Promise<ApiSuccessResponse<{ summary: RoomAvailabilitySummary }>> {
+    return this.request(`/api/v1/occupancy/summary${this.buildQueryString(params)}`);
+  }
+
+  listRoomTypePricingDefaults(params?: {
+    propertyId?: string;
+  }): Promise<ApiSuccessResponse<{ defaults: RoomTypePricingDefaultData[] }>> {
+    return this.request(`/api/v1/pricing/defaults${this.buildQueryString(params)}`);
+  }
+
+  upsertRoomTypePricingDefault(input: UpsertRoomTypePricingDefaultInput): Promise<
+    ApiSuccessResponse<{
+      pricingDefault: RoomTypePricingDefaultData;
+      updatedRoomsCount: number;
+    }>
+  > {
+    return this.request('/api/v1/pricing/defaults', {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
+  }
+
+  listPricingHistory(params?: {
+    propertyId?: string;
+    roomId?: string;
+    bedId?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<ApiSuccessResponse<PricingHistoryListPayload>> {
+    return this.request(`/api/v1/pricing/history${this.buildQueryString(params)}`);
   }
 }
 

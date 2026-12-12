@@ -28,6 +28,13 @@ erDiagram
   properties ||--o{ dashboard_preferences : filters
   organizations ||--o{ notifications : owns
   users ||--o{ notifications : targets
+  properties ||--o{ buildings : contains
+  buildings ||--o{ floors : contains
+  floors ||--o{ rooms : contains
+  rooms ||--o{ beds : contains
+  rooms ||--o{ room_pricing_history : logs
+  beds ||--o{ room_pricing_history : logs
+  organizations ||--o{ room_type_pricing_defaults : configures
 ```
 
 ---
@@ -53,6 +60,12 @@ All schema changes live in version-controlled SQL migration files under `supabas
 15. `0015_dashboard_preferences.sql` — Per-user, per-organization persistent property filter & date period preference (`dashboard_preferences`) with composite org-property FK and forced RLS.
 16. `0016_notifications.sql` — Persistent organization-scoped actionable `notifications` table (onboarding/profile/property/security alerts + extensible categories for rent, payments, complaints) with deduplicating partial unique index and forced RLS.
 17. `0017_phase4_indexes_and_rbac.sql` — Adds `owner_dashboard.view` permission (excluding `TENANT`) and composite performance indexes across `properties`, `audit_logs`, `notifications`, and `dashboard_preferences`.
+18. `0018_buildings.sql` — `buildings` table with composite `(organization_id, property_id)` foreign key and forced RLS.
+19. `0019_floors.sql` — `floors` table with floor range check (`-5..100`), per-building unique `floor_number`, and forced RLS.
+20. `0020_rooms.sql` — `rooms` table with active partial unique index (`upper(room_number)` per building where not archived), `NUMERIC(12,2)` rent/deposit, `amenities TEXT[]`, and forced RLS.
+21. `0021_beds.sql` — `beds` table + PostgreSQL trigger `app.enforce_bed_room_constraints()` with `SELECT ... FOR UPDATE` room lock preventing capacity overflow, double assignment, or booking maintenance/inactive beds.
+22. `0022_room_pricing_history.sql` — `room_type_pricing_defaults` (org-wide & property override) + immutable `room_pricing_history` audit table with forced RLS.
+23. `0023_phase5_rbac_and_indexes.sql` — Adds 8 Phase 5 granular permissions (`buildings.view`, `buildings.manage`, `rooms.create`, `rooms.update`, `rooms.archive`, `beds.manage`, `pricing.manage`, `occupancy.view` -> 47 total) + inventory indexes.
 
 ### Strict Rules
 

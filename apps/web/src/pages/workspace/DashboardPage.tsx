@@ -381,6 +381,7 @@ export function DashboardPage() {
               <AnalyticsCharts
                 distribution={overview.propertyDistribution}
                 properties={overview.properties}
+                kpis={overview.kpis}
                 period={period}
                 onPeriodChange={(nextPeriod) => void handlePeriodChange(nextPeriod)}
                 fromDate={fromDate}

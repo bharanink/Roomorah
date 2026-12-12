@@ -241,7 +241,7 @@ export function HomeWorkspaceScreen({ client = mobileApiClient }: { client?: Roo
                   ) : null}
 
                   <View style={metrics.isTablet ? styles.gridRow : styles.gridColumn}>
-                    {overview.kpis.slice(0, 6).map((kpi) => (
+                    {overview.kpis.slice(0, 8).map((kpi) => (
                       <MobileCard
                         key={kpi.key}
                         style={metrics.isTablet ? styles.halfCard : undefined}
@@ -315,6 +315,14 @@ export function HomeWorkspaceScreen({ client = mobileApiClient }: { client?: Roo
                         label={t('workspace.nav.properties')}
                         variant="outline"
                         onPress={() => router.push('/properties')}
+                      />
+                    ) : null}
+                    {hasPermission('rooms.view') ? (
+                      <MobileButton
+                        testID="mobile-nav-rooms-btn"
+                        label={t('workspace.nav.roomsBeds')}
+                        variant="outline"
+                        onPress={() => router.push('/rooms')}
                       />
                     ) : null}
                     {overview.availableQuickActions.includes('edit_business_profile') ? (

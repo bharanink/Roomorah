@@ -66,6 +66,7 @@ model User {
   auditLogs               AuditLog[]               @relation("AuditActor")
   dashboardPreferences    DashboardPreference[]
   notifications           Notification[]
+  pricingChanges          RoomPricingHistory[]
 
   @@index([status], map: "idx_users_status")
   @@map("users")
@@ -90,8 +91,14 @@ model Organization {
   properties              Property[]
   organizationPreferences OrganizationPreferences?
   onboardingProgress      OnboardingProgress?
-  dashboardPreferences    DashboardPreference[]
-  notifications           Notification[]
+  dashboardPreferences     DashboardPreference[]
+  notifications            Notification[]
+  buildings                Building[]
+  floors                   Floor[]
+  rooms                    Room[]
+  beds                     Bed[]
+  roomTypePricingDefaults  RoomTypePricingDefault[]
+  roomPricingHistory       RoomPricingHistory[]
 
   @@index([ownerId, status], map: "idx_organizations_owner")
   @@map("organizations")
@@ -274,10 +281,13 @@ model Property {
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  organization         Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  settings             PropertySettings?
-  dashboardPreferences DashboardPreference[]
-  notifications        Notification[]
+  organization            Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  settings                PropertySettings?
+  dashboardPreferences    DashboardPreference[]
+  notifications           Notification[]
+  buildings               Building[]
+  roomTypePricingDefaults RoomTypePricingDefault[]
+  roomPricingHistory      RoomPricingHistory[]
 
   @@unique([organizationId, propertyCode], map: "properties_org_code_key")
   @@unique([organizationId, id], map: "properties_org_id_composite_key")
@@ -390,4 +400,149 @@ model Notification {
 
   @@index([organizationId, isRead, resolvedAt, createdAt(sort: Desc)], map: "idx_notifications_org_unread_created")
   @@map("notifications")
+}
+
+model Building {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  propertyId     String   @map("property_id") @db.Uuid
+  buildingName   String   @map("building_name") @db.VarChar(120)
+  buildingCode   String   @map("building_code") @db.VarChar(40)
+  description    String?  @db.Text
+  status         String   @default("active") @db.VarChar(24)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  property     Property     @relation(fields: [organizationId, propertyId], references: [organizationId, id], onDelete: Restrict)
+  floors       Floor[]
+
+  @@unique([organizationId, propertyId, buildingCode], map: "buildings_org_prop_code_key")
+  @@unique([organizationId, id], map: "buildings_org_id_key")
+  @@unique([organizationId, propertyId, id], map: "buildings_org_prop_id_key")
+  @@index([organizationId, propertyId, status], map: "idx_buildings_org_prop_status")
+  @@map("buildings")
+}
+
+model Floor {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  propertyId     String   @map("property_id") @db.Uuid
+  buildingId     String   @map("building_id") @db.Uuid
+  floorNumber    Int      @map("floor_number") @db.SmallInt
+  floorName      String   @map("floor_name") @db.VarChar(80)
+  description    String?  @db.Text
+  status         String   @default("active") @db.VarChar(24)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  building     Building     @relation(fields: [organizationId, propertyId, buildingId], references: [organizationId, propertyId, id], onDelete: Restrict)
+  rooms        Room[]
+
+  @@unique([organizationId, buildingId, floorNumber], map: "floors_org_building_number_key")
+  @@unique([organizationId, id], map: "floors_org_id_key")
+  @@unique([organizationId, propertyId, buildingId, id], map: "floors_org_prop_bldg_id_key")
+  @@index([organizationId, buildingId, floorNumber], map: "idx_floors_org_building_num")
+  @@map("floors")
+}
+
+model Room {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
+  propertyId      String   @map("property_id") @db.Uuid
+  buildingId      String   @map("building_id") @db.Uuid
+  floorId         String   @map("floor_id") @db.Uuid
+  roomNumber      String   @map("room_number") @db.VarChar(40)
+  roomName        String?  @map("room_name") @db.VarChar(120)
+  roomType        String   @default("single") @map("room_type") @db.VarChar(24)
+  maxCapacity     Int      @default(1) @map("max_capacity") @db.SmallInt
+  monthlyRent     Decimal  @default(0.00) @map("monthly_rent") @db.Decimal(12, 2)
+  securityDeposit Decimal? @map("security_deposit") @db.Decimal(12, 2)
+  description     String?  @db.Text
+  amenities       String[] @default([])
+  status          String   @default("active") @db.VarChar(24)
+  images          Json     @default("[]")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization   Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  floor          Floor                @relation(fields: [organizationId, propertyId, buildingId, floorId], references: [organizationId, propertyId, buildingId, id], onDelete: Restrict)
+  beds           Bed[]
+  pricingHistory RoomPricingHistory[]
+
+  @@unique([organizationId, id], map: "rooms_org_id_key")
+  @@unique([organizationId, propertyId, id], map: "rooms_org_prop_id_key")
+  @@index([organizationId, propertyId, buildingId, floorId, status], map: "idx_rooms_org_prop_bldg_floor_status")
+  @@map("rooms")
+}
+
+model Bed {
+  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId     String   @map("organization_id") @db.Uuid
+  propertyId         String   @map("property_id") @db.Uuid
+  roomId             String   @map("room_id") @db.Uuid
+  bedCode            String   @map("bed_code") @db.VarChar(40)
+  bedLabel           String   @map("bed_label") @db.VarChar(80)
+  monthlyRent        Decimal  @default(0.00) @map("monthly_rent") @db.Decimal(12, 2)
+  securityDeposit    Decimal? @map("security_deposit") @db.Decimal(12, 2)
+  status             String   @default("available") @db.VarChar(24)
+  activeAssignmentId String?  @map("active_assignment_id") @db.Uuid
+  description        String?  @db.Text
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization   Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  room           Room                 @relation(fields: [organizationId, propertyId, roomId], references: [organizationId, propertyId, id], onDelete: Restrict)
+  pricingHistory RoomPricingHistory[]
+
+  @@unique([organizationId, bedCode], map: "beds_org_code_key")
+  @@unique([organizationId, roomId, bedLabel], map: "beds_org_room_label_key")
+  @@index([organizationId, roomId, status], map: "idx_beds_org_room_status")
+  @@index([organizationId, propertyId, status], map: "idx_beds_org_prop_status")
+  @@map("beds")
+}
+
+model RoomTypePricingDefault {
+  id                     String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId         String   @map("organization_id") @db.Uuid
+  propertyId             String?  @map("property_id") @db.Uuid
+  roomType               String   @map("room_type") @db.VarChar(24)
+  defaultMonthlyRent     Decimal  @default(0.00) @map("default_monthly_rent") @db.Decimal(12, 2)
+  defaultSecurityDeposit Decimal? @map("default_security_deposit") @db.Decimal(12, 2)
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  property     Property?    @relation(fields: [organizationId, propertyId], references: [organizationId, id], onDelete: Restrict)
+
+  @@map("room_type_pricing_defaults")
+}
+
+model RoomPricingHistory {
+  id                      String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId          String   @map("organization_id") @db.Uuid
+  propertyId              String?  @map("property_id") @db.Uuid
+  roomId                  String?  @map("room_id") @db.Uuid
+  bedId                   String?  @map("bed_id") @db.Uuid
+  pricingScope            String   @map("pricing_scope") @db.VarChar(16)
+  roomType                String?  @map("room_type") @db.VarChar(24)
+  previousMonthlyRent     Decimal? @map("previous_monthly_rent") @db.Decimal(12, 2)
+  newMonthlyRent          Decimal  @map("new_monthly_rent") @db.Decimal(12, 2)
+  previousSecurityDeposit Decimal? @map("previous_security_deposit") @db.Decimal(12, 2)
+  newSecurityDeposit      Decimal? @map("new_security_deposit") @db.Decimal(12, 2)
+  effectiveFrom           DateTime @default(now()) @map("effective_from") @db.Timestamptz(3)
+  changedByUserId         String?  @map("changed_by_user_id") @db.Uuid
+  reason                  String?  @db.VarChar(255)
+  createdAt               DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization  Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  property      Property?    @relation(fields: [organizationId, propertyId], references: [organizationId, id], onDelete: Restrict)
+  room          Room?        @relation(fields: [organizationId, propertyId, roomId], references: [organizationId, propertyId, id], onDelete: Restrict)
+  bed           Bed?         @relation(fields: [bedId], references: [id], onDelete: Restrict)
+  changedByUser User?        @relation(fields: [changedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, roomId, createdAt(sort: Desc)], map: "idx_rph_org_room_created")
+  @@index([organizationId, bedId, createdAt(sort: Desc)], map: "idx_rph_org_bed_created")
+  @@map("room_pricing_history")
 }

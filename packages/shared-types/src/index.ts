@@ -111,8 +111,16 @@ export const ALL_PERMISSION_KEYS = [
   'onboarding.view',
   'onboarding.manage',
   'owner_dashboard.view',
+  'buildings.view',
+  'buildings.manage',
   'rooms.view',
+  'rooms.create',
+  'rooms.update',
+  'rooms.archive',
   'rooms.manage',
+  'beds.manage',
+  'pricing.manage',
+  'occupancy.view',
   'tenants.view',
   'tenants.manage',
   'bookings.view',
@@ -671,3 +679,286 @@ export type PublicRouteId =
   | 'privacy-policy'
   | 'terms'
   | 'not-found';
+
+// =============================================================================
+// Phase 5: Buildings, Floors, Rooms, Beds, Pricing & Availability Contracts
+// =============================================================================
+
+export type StructureEntityStatus = 'active' | 'inactive' | 'archived';
+export type RoomType = 'single' | 'double' | 'triple' | 'dormitory' | 'custom';
+export type RoomStatus = 'active' | 'maintenance' | 'inactive' | 'archived';
+export type BedStatus = 'available' | 'occupied' | 'reserved' | 'maintenance' | 'inactive';
+export type PricingScope = 'room' | 'bed' | 'room_type';
+
+export interface BuildingData {
+  id: string;
+  organizationId: string;
+  propertyId: string;
+  buildingName: string;
+  buildingCode: string;
+  description: string | null;
+  status: StructureEntityStatus;
+  floorsCount?: number;
+  roomsCount?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateBuildingInput {
+  propertyId: string;
+  buildingName: string;
+  buildingCode: string;
+  description?: string | null;
+}
+
+export interface UpdateBuildingInput {
+  buildingName?: string;
+  buildingCode?: string;
+  description?: string | null;
+  status?: StructureEntityStatus;
+}
+
+export interface FloorData {
+  id: string;
+  organizationId: string;
+  propertyId: string;
+  buildingId: string;
+  floorNumber: number;
+  floorName: string;
+  description: string | null;
+  status: StructureEntityStatus;
+  roomsCount?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateFloorInput {
+  propertyId: string;
+  buildingId: string;
+  floorNumber: number;
+  floorName: string;
+  description?: string | null;
+}
+
+export interface UpdateFloorInput {
+  floorNumber?: number;
+  floorName?: string;
+  description?: string | null;
+  status?: StructureEntityStatus;
+}
+
+export interface RoomImageItem {
+  id: string;
+  path: string;
+  mimeType: string;
+  sizeBytes: number;
+  uploadedAt: string;
+}
+
+export interface RoomBedCounts {
+  totalBeds: number;
+  availableBeds: number;
+  occupiedBeds: number;
+  reservedBeds: number;
+  maintenanceBeds: number;
+  inactiveBeds: number;
+}
+
+export interface RoomData {
+  id: string;
+  organizationId: string;
+  propertyId: string;
+  buildingId: string;
+  floorId: string;
+  propertyName?: string;
+  buildingName?: string;
+  floorName?: string;
+  floorNumber?: number;
+  roomNumber: string;
+  roomName: string | null;
+  roomType: RoomType;
+  maxCapacity: number;
+  monthlyRent: string;
+  securityDeposit: string | null;
+  description: string | null;
+  amenities: readonly string[];
+  status: RoomStatus;
+  images: readonly RoomImageItem[];
+  bedCounts?: RoomBedCounts;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateRoomInput {
+  propertyId: string;
+  buildingId: string;
+  floorId: string;
+  roomNumber: string;
+  roomName?: string | null;
+  roomType: RoomType;
+  maxCapacity: number;
+  monthlyRent: string;
+  securityDeposit?: string | null;
+  description?: string | null;
+  amenities?: string[];
+  initialBedsCount?: number;
+}
+
+export interface UpdateRoomInput {
+  floorId?: string;
+  roomNumber?: string;
+  roomName?: string | null;
+  roomType?: RoomType;
+  maxCapacity?: number;
+  monthlyRent?: string;
+  securityDeposit?: string | null;
+  description?: string | null;
+  amenities?: string[];
+  pricingReason?: string | null;
+}
+
+export interface BedData {
+  id: string;
+  organizationId: string;
+  propertyId: string;
+  roomId: string;
+  roomNumber?: string;
+  bedCode: string;
+  bedLabel: string;
+  monthlyRent: string;
+  securityDeposit: string | null;
+  status: BedStatus;
+  activeAssignmentId: string | null;
+  description: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateBedInput {
+  roomId: string;
+  bedCode: string;
+  bedLabel: string;
+  monthlyRent: string;
+  securityDeposit?: string | null;
+  description?: string | null;
+}
+
+export interface UpdateBedInput {
+  bedCode?: string;
+  bedLabel?: string;
+  monthlyRent?: string;
+  securityDeposit?: string | null;
+  description?: string | null;
+  pricingReason?: string | null;
+}
+
+export interface RoomDetailData extends RoomData {
+  beds: readonly BedData[];
+  pricingHistory: readonly RoomPricingHistoryItem[];
+}
+
+export interface RoomTypePricingDefaultData {
+  id: string;
+  organizationId: string;
+  propertyId: string | null;
+  roomType: RoomType;
+  defaultMonthlyRent: string;
+  defaultSecurityDeposit: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UpsertRoomTypePricingDefaultInput {
+  propertyId?: string | null;
+  roomType: RoomType;
+  defaultMonthlyRent: string;
+  defaultSecurityDeposit?: string | null;
+  applyToExistingRooms?: boolean;
+  reason?: string | null;
+}
+
+export interface RoomPricingHistoryItem {
+  id: string;
+  organizationId: string;
+  propertyId: string | null;
+  roomId: string | null;
+  bedId: string | null;
+  pricingScope: PricingScope;
+  roomType: RoomType | null;
+  previousMonthlyRent: string | null;
+  newMonthlyRent: string;
+  previousSecurityDeposit: string | null;
+  newSecurityDeposit: string | null;
+  effectiveFrom: string;
+  changedByUserId: string | null;
+  changedByName?: string;
+  reason: string | null;
+  createdAt: string;
+}
+
+export interface RoomAvailabilitySummary {
+  totalRooms: number;
+  activeRooms: number;
+  maintenanceRooms: number;
+  inactiveRooms: number;
+  totalBeds: number;
+  availableBeds: number;
+  occupiedBeds: number;
+  reservedBeds: number;
+  maintenanceBeds: number;
+  inactiveBeds: number;
+  occupancyPercentage: number;
+}
+
+export interface RoomListPayload {
+  items: readonly RoomData[];
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface BedListPayload {
+  items: readonly BedData[];
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface UpdateBedStatusInput {
+  status: BedStatus;
+  activeAssignmentId?: string | null;
+  reason?: string | null;
+}
+
+export interface RoomListQuery {
+  propertyId?: string;
+  buildingId?: string;
+  floorId?: string;
+  roomType?: RoomType;
+  status?: RoomStatus;
+  availability?: 'all' | 'has_available' | 'full';
+  search?: string;
+  sortBy?: 'roomNumber' | 'monthlyRent' | 'createdAt';
+  sortOrder?: 'asc' | 'desc';
+  page?: number;
+  limit?: number;
+}
+
+export interface BedListQuery {
+  propertyId?: string;
+  roomId?: string;
+  status?: BedStatus;
+  search?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface PricingHistoryListPayload {
+  items: readonly RoomPricingHistoryItem[];
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}

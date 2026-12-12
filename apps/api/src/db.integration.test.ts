@@ -71,7 +71,7 @@ describe('PostgreSQL + SQL Migrations + Prisma Readiness Integration', () => {
     await db?.close();
   });
 
-  it('verifies seeded metadata, 20 public tables, 8 system roles, and 39 permissions via PrismaClient', async () => {
+  it('verifies seeded metadata, 26 public tables, 8 system roles, and 47 permissions via PrismaClient', async () => {
     const metadata = await prisma.platformMetadata.findMany();
     expect(metadata.find((m) => m.key === 'platform.name')?.value).toBe('Roomorah');
 
@@ -79,12 +79,12 @@ describe('PostgreSQL + SQL Migrations + Prisma Readiness Integration', () => {
     expect(roles).toHaveLength(8);
 
     const permissions = await prisma.permission.findMany();
-    expect(permissions).toHaveLength(39);
+    expect(permissions).toHaveLength(47);
 
     const tables = await prisma.$queryRaw<Array<{ tablename: string }>>`
       SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename
     `;
-    expect(tables).toHaveLength(20);
+    expect(tables).toHaveLength(26);
   });
 
   it('verifies /api/v1/ready succeeds against live PostgreSQL TCP connection', async () => {

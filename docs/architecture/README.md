@@ -71,8 +71,8 @@ Phase 1 establishes the non-negotiable architectural boundaries for Phase 2+:
 
 - **Server-First Aggregation (`DashboardService`)**: `/api/v1/dashboard/*` aggregates active organization KPIs, distribution metrics, audited activity, and actionable notifications inside transaction-local PostgreSQL RLS context (`roomorah_app`), eliminating N+1 queries and avoiding unpaginated tenant dumps.
 - **KPI Metric Availability**:
-  - **Live Today**: `total_properties`, `active_properties`, `inactive_properties` (computed directly from `public.properties`).
-  - **Deferred Phases (Never Fabricated)**: Rooms & Beds (Phase 5), Occupancy & Tenant Allocations (Phase 7), Expected Rent / Collection (Phase 8), Rent Collected / Pending Rent (Phase 9), and Expenses / Net Balance (Phase 10) return `availability: 'pending_phase'` with `value: null` and explanatory phase badges in UI.
+  - **Live Today**: `total_properties`, `active_properties`, `inactive_properties` (computed directly from `public.properties`) plus **Phase 5 live room & bed availability KPIs** (`total_rooms`, `total_beds`, `occupied_beds`, `vacant_beds`, `occupancy_percentage`, computed dynamically from `public.rooms` and `public.beds`).
+  - **Deferred Phases (Never Fabricated)**: Expected Rent (Phase 8), Rent Collected / Pending Rent / Collection Rate (Phase 9), and Expenses / Net Balance (Phase 10) return `availability: 'pending_phase'` with `value: null` and explanatory phase badges in UI.
 - **Persistent Property Filter**: `public.dashboard_preferences` stores per-user, per-organization `selected_property_id` and `default_period` (`7d`, `30d`, `3m`, `6m`, `12m`, `custom`). Ownership of `selectedPropertyId` is verified server-side on every read/write; filtering never escalates or crosses organization context.
 - **RBAC Enforcement**: `TENANT` accounts are blocked from `/api/v1/dashboard/*` (`403 Forbidden`) and the Owner Dashboard UI. Staff without `organization_preferences.view`, `reports.view`, `rent.view`, or `payments.view` see operational property data with financial blocks redacted (`permitted: false`).
   - `TENANT`

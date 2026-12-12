@@ -68,6 +68,9 @@ import { PropertiesListMobileScreen } from '../../app/properties/index';
 import { NewPropertyMobileScreen } from '../../app/properties/new';
 import { PropertyDetailsMobileScreen } from '../../app/properties/[propertyId]';
 import { PropertySettingsMobileScreen } from '../../app/properties/[propertyId]/settings';
+import { RoomsListMobileScreen } from '../../app/rooms/index';
+import { NewRoomMobileScreen } from '../../app/rooms/new';
+import { RoomDetailsMobileScreen } from '../../app/rooms/[roomId]';
 import RegisterScreen from '../../app/register';
 
 const sampleAuthSession: AuthSessionData = {
@@ -771,7 +774,13 @@ describe('Roomorah Mobile Application (Expo)', () => {
           value: propFilter ? 0 : 1,
           unit: 'count',
         },
-        { key: 'total_rooms', availability: 'pending_phase', value: null, availableAfterPhase: 5 },
+        { key: 'total_rooms', availability: 'available', value: 3, unit: 'count' },
+        {
+          key: 'monthly_expected_rent',
+          availability: 'pending_phase',
+          value: null,
+          availableAfterPhase: 8,
+        },
       ],
       properties: [],
       allPropertiesSummary: [
@@ -892,8 +901,9 @@ describe('Roomorah Mobile Application (Expo)', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('mobile-kpi-total_properties').props.children).toBe('2');
+      expect(screen.getByTestId('mobile-kpi-total_rooms').props.children).toBe('3');
       expect(screen.getByText(/PROPERTY CREATED • Arjun Kumar/i)).toBeTruthy();
-      expect(screen.getByText(/Available after Phase 5/i)).toBeTruthy();
+      expect(screen.getByText(/Available after Phase 8/i)).toBeTruthy();
     });
 
     fireEvent.press(screen.getByTestId('mobile-filter-prop-ARJ-01'));
@@ -957,6 +967,290 @@ describe('Roomorah Mobile Application (Expo)', () => {
 
     await waitFor(() => {
       expect(screen.getByText(/Owner Dashboard Restricted/i)).toBeTruthy();
+    });
+  });
+
+  it('renders Phase 5 mobile rooms list, creates room with pricing default, and updates bed status', async () => {
+    mockSecureStoreMap.set('roomorah_access_token', 'token-p5');
+    let bedStatus = 'available';
+
+    const roomPayload = {
+      id: 'room-m-1',
+      organizationId: 'org-m-1',
+      propertyId: 'prop-m-1',
+      buildingId: 'bld-m-1',
+      floorId: 'flr-m-1',
+      propertyName: 'Arjun Mens Block',
+      buildingName: 'Main Block',
+      floorName: 'First Floor',
+      floorNumber: 1,
+      roomNumber: '101',
+      roomName: 'AC Twin',
+      roomType: 'double',
+      maxCapacity: 2,
+      monthlyRent: '9500.00',
+      securityDeposit: '15000.00',
+      description: null,
+      amenities: ['ac', 'wifi'],
+      status: 'active',
+      images: [],
+      bedCounts: {
+        totalBeds: 1,
+        availableBeds: 1,
+        occupiedBeds: 0,
+        reservedBeds: 0,
+        maintenanceBeds: 0,
+        inactiveBeds: 0,
+      },
+      createdAt: '2026-12-12T00:00:00Z',
+      updatedAt: '2026-12-12T00:00:00Z',
+    };
+
+    const apiFetch = jest
+      .fn()
+      .mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = (init?.method ?? 'GET').toUpperCase();
+        const ok = (data: unknown, status = 200) =>
+          new Response(
+            JSON.stringify({
+              success: true,
+              data,
+              meta: { requestId: 'm-p5', timestamp: '2026-12-12T00:00:00Z', version: '0.1.0' },
+            }),
+            { status, headers: { 'Content-Type': 'application/json' } },
+          );
+
+        if (url.endsWith('/auth/me')) {
+          return ok({
+            ...sampleAuthSession,
+            activeWorkspace: {
+              ...sampleAuthSession.activeWorkspace!,
+              permissions: ALL_PERMISSION_KEYS,
+            },
+          });
+        }
+        if (url.endsWith('/properties')) {
+          return ok({
+            properties: [
+              {
+                id: 'prop-m-1',
+                organizationId: 'org-m-1',
+                propertyName: 'Arjun Mens Block',
+                propertyCode: 'ARJ-01',
+                propertyType: 'pg_accommodation',
+                description: null,
+                contactPerson: 'Arjun',
+                contactPhone: '+919840012345',
+                email: null,
+                addressLine1: '10 Main Rd',
+                addressLine2: null,
+                city: 'Chennai',
+                district: 'Chennai',
+                state: 'Tamil Nadu',
+                postalCode: '600032',
+                country: 'India',
+                accommodationType: 'male',
+                status: 'active',
+                createdAt: '2026-12-12T00:00:00Z',
+                updatedAt: '2026-12-12T00:00:00Z',
+              },
+            ],
+          });
+        }
+        if (url.includes('/buildings')) {
+          return ok({
+            buildings: [
+              {
+                id: 'bld-m-1',
+                organizationId: 'org-m-1',
+                propertyId: 'prop-m-1',
+                buildingName: 'Main Block',
+                buildingCode: 'BLK-A',
+                description: null,
+                status: 'active',
+                createdAt: '2026-12-12T00:00:00Z',
+                updatedAt: '2026-12-12T00:00:00Z',
+              },
+            ],
+          });
+        }
+        if (url.includes('/floors')) {
+          return ok({
+            floors: [
+              {
+                id: 'flr-m-1',
+                organizationId: 'org-m-1',
+                propertyId: 'prop-m-1',
+                buildingId: 'bld-m-1',
+                floorNumber: 1,
+                floorName: 'First Floor',
+                description: null,
+                status: 'active',
+                createdAt: '2026-12-12T00:00:00Z',
+                updatedAt: '2026-12-12T00:00:00Z',
+              },
+            ],
+          });
+        }
+        if (url.includes('/pricing/defaults')) {
+          return ok({
+            defaults: [
+              {
+                id: 'def-m-1',
+                organizationId: 'org-m-1',
+                propertyId: 'prop-m-1',
+                roomType: 'double',
+                defaultMonthlyRent: '9500.00',
+                defaultSecurityDeposit: '15000.00',
+                createdAt: '2026-12-12T00:00:00Z',
+                updatedAt: '2026-12-12T00:00:00Z',
+              },
+            ],
+          });
+        }
+        if (url.includes('/occupancy/summary')) {
+          return ok({
+            summary: {
+              totalRooms: 1,
+              activeRooms: 1,
+              maintenanceRooms: 0,
+              inactiveRooms: 0,
+              totalBeds: 1,
+              availableBeds: 1,
+              occupiedBeds: 0,
+              reservedBeds: 0,
+              maintenanceBeds: 0,
+              inactiveBeds: 0,
+              occupancyPercentage: 0,
+            },
+          });
+        }
+        if (url.includes('/rooms?') || url.endsWith('/rooms')) {
+          if (method === 'POST') {
+            return ok(
+              {
+                room: {
+                  ...roomPayload,
+                  beds: [
+                    {
+                      id: 'bed-m-1',
+                      organizationId: 'org-m-1',
+                      propertyId: 'prop-m-1',
+                      roomId: 'room-m-1',
+                      bedCode: 'BLK-A-101-B1',
+                      bedLabel: 'Bed A',
+                      monthlyRent: '9500.00',
+                      securityDeposit: '15000.00',
+                      status: bedStatus,
+                      activeAssignmentId: null,
+                      description: null,
+                      createdAt: '2026-12-12T00:00:00Z',
+                      updatedAt: '2026-12-12T00:00:00Z',
+                    },
+                  ],
+                  pricingHistory: [],
+                },
+              },
+              201,
+            );
+          }
+          return ok({ items: [roomPayload], page: 1, limit: 30, total: 1, totalPages: 1 });
+        }
+        if (url.endsWith('/rooms/room-m-1')) {
+          return ok({
+            room: {
+              ...roomPayload,
+              beds: [
+                {
+                  id: 'bed-m-1',
+                  organizationId: 'org-m-1',
+                  propertyId: 'prop-m-1',
+                  roomId: 'room-m-1',
+                  bedCode: 'BLK-A-101-B1',
+                  bedLabel: 'Bed A',
+                  monthlyRent: '9500.00',
+                  securityDeposit: '15000.00',
+                  status: bedStatus,
+                  activeAssignmentId: null,
+                  description: null,
+                  createdAt: '2026-12-12T00:00:00Z',
+                  updatedAt: '2026-12-12T00:00:00Z',
+                },
+              ],
+              pricingHistory: [],
+            },
+          });
+        }
+        if (url.endsWith('/beds/bed-m-1/status') && method === 'PATCH') {
+          bedStatus = 'reserved';
+          return ok({ bed: { id: 'bed-m-1', status: 'reserved' } });
+        }
+        return ok({});
+      });
+
+    const client = createApiClient({
+      baseUrl: 'http://localhost:4000',
+      fetchImpl: apiFetch as unknown as typeof fetch,
+      getAccessToken: () => mockSecureStoreMap.get('roomorah_access_token') ?? null,
+    });
+
+    // 1. Rooms overview + Tamil localization
+    const listRender = render(
+      <MobileThemeProvider initialTheme="light">
+        <MobileLocaleProvider initialLocale="en">
+          <MobileAuthProvider client={client}>
+            <RoomsListMobileScreen client={client} />
+          </MobileAuthProvider>
+        </MobileLocaleProvider>
+      </MobileThemeProvider>,
+    );
+    await waitFor(() => {
+      expect(screen.getByText(/101 • AC Twin/i)).toBeTruthy();
+      expect(screen.getByText(/Occupancy Rate: 0%/i)).toBeTruthy();
+    });
+    fireEvent.press(screen.getByTestId('mobile-lang-ta'));
+    await waitFor(() => {
+      expect(screen.getByText(/அறைகள் & படுக்கைகள்/i)).toBeTruthy();
+    });
+    listRender.unmount();
+
+    // 2. New Room auto-fills 9500.00 pricing default and creates cleanly
+    const newRender = render(
+      <MobileThemeProvider initialTheme="dark">
+        <MobileLocaleProvider initialLocale="en">
+          <MobileAuthProvider client={client}>
+            <NewRoomMobileScreen client={client} />
+          </MobileAuthProvider>
+        </MobileLocaleProvider>
+      </MobileThemeProvider>,
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId('mobile-room-rent-input').props.value).toBe('9500.00');
+    });
+    fireEvent.changeText(screen.getByTestId('mobile-room-number-input'), '101');
+    fireEvent.press(screen.getByTestId('mobile-room-submit-btn'));
+    await waitFor(() => {
+      expect(mockReplace).toHaveBeenCalledWith('/rooms/room-m-1');
+    });
+    newRender.unmount();
+
+    // 3. Room details updates bed status safely
+    render(
+      <MobileThemeProvider initialTheme="light">
+        <MobileLocaleProvider initialLocale="en">
+          <MobileAuthProvider client={client}>
+            <RoomDetailsMobileScreen client={client} overrideRoomId="room-m-1" />
+          </MobileAuthProvider>
+        </MobileLocaleProvider>
+      </MobileThemeProvider>,
+    );
+    await waitFor(() => {
+      expect(screen.getByText(/Bed A \(BLK-A-101-B1\)/i)).toBeTruthy();
+    });
+    fireEvent.press(screen.getByTestId('mobile-bed-bed-m-1-reserved'));
+    await waitFor(() => {
+      expect(screen.getByText(/Bed status updated/i)).toBeTruthy();
     });
   });
 });

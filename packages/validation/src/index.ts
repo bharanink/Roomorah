@@ -401,3 +401,248 @@ export const dashboardPreferencesUpdateSchema = z
   .refine((val) => val.selectedPropertyId !== undefined || val.defaultPeriod !== undefined, {
     message: 'validation.atLeastOneField',
   });
+
+// =============================================================================
+// Phase 5: Buildings, Floors, Rooms, Beds, Pricing & Availability Schemas
+// =============================================================================
+
+export const structureEntityStatusSchema = z.enum(['active', 'inactive', 'archived']);
+export const roomTypeSchema = z.enum(['single', 'double', 'triple', 'dormitory', 'custom']);
+export const roomStatusSchema = z.enum(['active', 'maintenance', 'inactive', 'archived']);
+export const bedStatusSchema = z.enum([
+  'available',
+  'occupied',
+  'reserved',
+  'maintenance',
+  'inactive',
+]);
+
+const optionalMonetarySchema = z
+  .string()
+  .trim()
+  .nullish()
+  .transform((val) => (val === '' || val === undefined ? null : val))
+  .refine((val) => !val || monetaryDecimalRegex.test(val), 'validation.monetaryInvalid');
+
+const patchableTrimmedString = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullish()
+    .transform((val) => (val === undefined ? undefined : val === '' ? null : val));
+
+const patchableMonetarySchema = z
+  .string()
+  .trim()
+  .nullish()
+  .transform((val) => (val === undefined ? undefined : val === '' ? null : val))
+  .refine((val) => !val || monetaryDecimalRegex.test(val), 'validation.monetaryInvalid');
+
+export const buildingSchema = z.object({
+  propertyId: z.string().uuid('validation.propertyIdInvalid'),
+  buildingName: z.string().trim().min(2, 'validation.buildingNameMin').max(120),
+  buildingCode: z
+    .string()
+    .trim()
+    .min(2, 'validation.buildingCodeMin')
+    .max(40)
+    .regex(/^[A-Za-z0-9_-]+$/, 'validation.buildingCodeFormat')
+    .transform((v) => v.toUpperCase()),
+  description: optionalTrimmedString(1000),
+});
+
+export const updateBuildingSchema = z
+  .object({
+    buildingName: z.string().trim().min(2, 'validation.buildingNameMin').max(120).optional(),
+    buildingCode: z
+      .string()
+      .trim()
+      .min(2, 'validation.buildingCodeMin')
+      .max(40)
+      .regex(/^[A-Za-z0-9_-]+$/, 'validation.buildingCodeFormat')
+      .transform((v) => v.toUpperCase())
+      .optional(),
+    description: patchableTrimmedString(1000),
+    status: structureEntityStatusSchema.optional(),
+  })
+  .refine((data) => Object.values(data).some((v) => v !== undefined), {
+    message: 'validation.atLeastOneField',
+  });
+
+export const floorSchema = z.object({
+  propertyId: z.string().uuid('validation.propertyIdInvalid'),
+  buildingId: z.string().uuid('validation.buildingIdInvalid'),
+  floorNumber: z.coerce
+    .number()
+    .int()
+    .min(-5, 'validation.floorNumberRange')
+    .max(100, 'validation.floorNumberRange'),
+  floorName: z.string().trim().min(2, 'validation.floorNameMin').max(80),
+  description: optionalTrimmedString(1000),
+});
+
+export const updateFloorSchema = z
+  .object({
+    floorNumber: z.coerce
+      .number()
+      .int()
+      .min(-5, 'validation.floorNumberRange')
+      .max(100, 'validation.floorNumberRange')
+      .optional(),
+    floorName: z.string().trim().min(2, 'validation.floorNameMin').max(80).optional(),
+    description: patchableTrimmedString(1000),
+    status: structureEntityStatusSchema.optional(),
+  })
+  .refine((data) => Object.values(data).some((v) => v !== undefined), {
+    message: 'validation.atLeastOneField',
+  });
+
+export const roomSchema = z
+  .object({
+    propertyId: z.string().uuid('validation.propertyIdInvalid'),
+    buildingId: z.string().uuid('validation.buildingIdInvalid'),
+    floorId: z.string().uuid('validation.floorIdInvalid'),
+    roomNumber: z
+      .string()
+      .trim()
+      .min(1, 'validation.roomNumberMin')
+      .max(40)
+      .regex(/^[A-Za-z0-9_/-]+$/, 'validation.roomNumberFormat')
+      .transform((v) => v.toUpperCase()),
+    roomName: optionalTrimmedString(120),
+    roomType: roomTypeSchema.default('single'),
+    maxCapacity: z.coerce
+      .number()
+      .int()
+      .min(1, 'validation.capacityRange')
+      .max(50, 'validation.capacityRange'),
+    monthlyRent: z.string().trim().regex(monetaryDecimalRegex, 'validation.monetaryInvalid'),
+    securityDeposit: optionalMonetarySchema,
+    description: optionalTrimmedString(2000),
+    amenities: z.array(z.string().trim().min(1).max(60)).max(25).default([]),
+    initialBedsCount: z.coerce.number().int().min(0).max(50).default(0),
+  })
+  .superRefine((data, ctx) => {
+    if (data.initialBedsCount > data.maxCapacity) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['initialBedsCount'],
+        message: 'validation.bedsExceedCapacity',
+      });
+    }
+  });
+
+export const updateRoomSchema = z
+  .object({
+    floorId: z.string().uuid('validation.floorIdInvalid').optional(),
+    roomNumber: z
+      .string()
+      .trim()
+      .min(1, 'validation.roomNumberMin')
+      .max(40)
+      .regex(/^[A-Za-z0-9_/-]+$/, 'validation.roomNumberFormat')
+      .transform((v) => v.toUpperCase())
+      .optional(),
+    roomName: patchableTrimmedString(120),
+    roomType: roomTypeSchema.optional(),
+    maxCapacity: z.coerce
+      .number()
+      .int()
+      .min(1, 'validation.capacityRange')
+      .max(50, 'validation.capacityRange')
+      .optional(),
+    monthlyRent: z
+      .string()
+      .trim()
+      .regex(monetaryDecimalRegex, 'validation.monetaryInvalid')
+      .optional(),
+    securityDeposit: patchableMonetarySchema,
+    description: patchableTrimmedString(2000),
+    amenities: z.array(z.string().trim().min(1).max(60)).max(25).optional(),
+    pricingReason: patchableTrimmedString(255),
+  })
+  .refine((data) => Object.values(data).some((v) => v !== undefined), {
+    message: 'validation.atLeastOneField',
+  });
+
+export const updateRoomStatusSchema = z.object({
+  status: roomStatusSchema,
+});
+
+export const bedSchema = z.object({
+  roomId: z.string().uuid('validation.roomIdInvalid'),
+  bedCode: z
+    .string()
+    .trim()
+    .min(2, 'validation.bedCodeMin')
+    .max(40)
+    .regex(/^[A-Za-z0-9_/-]+$/, 'validation.bedCodeFormat')
+    .transform((v) => v.toUpperCase()),
+  bedLabel: z.string().trim().min(1, 'validation.bedLabelMin').max(80),
+  monthlyRent: z.string().trim().regex(monetaryDecimalRegex, 'validation.monetaryInvalid'),
+  securityDeposit: optionalMonetarySchema,
+  description: optionalTrimmedString(1000),
+});
+
+export const updateBedSchema = z
+  .object({
+    bedCode: z
+      .string()
+      .trim()
+      .min(2, 'validation.bedCodeMin')
+      .max(40)
+      .regex(/^[A-Za-z0-9_/-]+$/, 'validation.bedCodeFormat')
+      .transform((v) => v.toUpperCase())
+      .optional(),
+    bedLabel: z.string().trim().min(1, 'validation.bedLabelMin').max(80).optional(),
+    monthlyRent: z
+      .string()
+      .trim()
+      .regex(monetaryDecimalRegex, 'validation.monetaryInvalid')
+      .optional(),
+    securityDeposit: patchableMonetarySchema,
+    description: patchableTrimmedString(1000),
+    pricingReason: patchableTrimmedString(255),
+  })
+  .refine((data) => Object.values(data).some((v) => v !== undefined), {
+    message: 'validation.atLeastOneField',
+  });
+
+export const updateBedStatusSchema = z.object({
+  status: bedStatusSchema,
+  activeAssignmentId: z.string().uuid().nullable().optional(),
+  reason: optionalTrimmedString(255),
+});
+
+export const roomTypePricingDefaultSchema = z.object({
+  propertyId: z.string().uuid('validation.propertyIdInvalid').nullable().optional(),
+  roomType: roomTypeSchema,
+  defaultMonthlyRent: z.string().trim().regex(monetaryDecimalRegex, 'validation.monetaryInvalid'),
+  defaultSecurityDeposit: optionalMonetarySchema,
+  applyToExistingRooms: z.boolean().default(false),
+  reason: optionalTrimmedString(255),
+});
+
+export const roomListQuerySchema = z.object({
+  propertyId: z.string().uuid('validation.propertyIdInvalid').optional(),
+  buildingId: z.string().uuid('validation.buildingIdInvalid').optional(),
+  floorId: z.string().uuid('validation.floorIdInvalid').optional(),
+  roomType: roomTypeSchema.optional(),
+  status: roomStatusSchema.optional(),
+  availability: z.enum(['all', 'has_available', 'full']).default('all'),
+  search: z.string().trim().max(120).optional(),
+  sortBy: z.enum(['roomNumber', 'monthlyRent', 'createdAt']).default('roomNumber'),
+  sortOrder: z.enum(['asc', 'desc']).default('asc'),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+
+export const bedListQuerySchema = z.object({
+  propertyId: z.string().uuid('validation.propertyIdInvalid').optional(),
+  roomId: z.string().uuid('validation.roomIdInvalid').optional(),
+  status: bedStatusSchema.optional(),
+  search: z.string().trim().max(120).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
