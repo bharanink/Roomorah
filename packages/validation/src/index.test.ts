@@ -3,6 +3,10 @@ import {
   businessProfileSchema,
   contactInquirySchema,
   createOrganizationSchema,
+  dashboardActivityQuerySchema,
+  dashboardFilterQuerySchema,
+  dashboardPreferencesUpdateSchema,
+  dashboardPropertiesQuerySchema,
   forgotPasswordSchema,
   localeSchema,
   loginSchema,
@@ -188,6 +192,57 @@ describe('@roomorah/validation', () => {
 
     expect(
       onboardingProgressSchema.safeParse({ currentStep: 3, completedSteps: [1, 2] }).success,
+    ).toBe(true);
+  });
+
+  it('validates Phase 4 dashboard filters, sorting, activity pagination, and preferences', () => {
+    expect(
+      dashboardFilterQuerySchema.safeParse({
+        propertyId: '550e8400-e29b-41d4-a716-446655440000',
+        period: '30d',
+      }).success,
+    ).toBe(true);
+
+    // Inverted custom date range rejected
+    expect(
+      dashboardFilterQuerySchema.safeParse({
+        period: 'custom',
+        fromDate: '2026-12-10',
+        toDate: '2026-12-01',
+      }).success,
+    ).toBe(false);
+
+    // Custom period without dates rejected
+    expect(dashboardFilterQuerySchema.safeParse({ period: 'custom' }).success).toBe(false);
+
+    expect(
+      dashboardPropertiesQuerySchema.safeParse({
+        sortBy: 'name',
+        sortOrder: 'asc',
+        page: 1,
+        limit: 20,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      dashboardActivityQuerySchema.safeParse({
+        page: 2,
+        limit: 15,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      dashboardPreferencesUpdateSchema.safeParse({
+        selectedPropertyId: null,
+        defaultPeriod: '90d',
+      }).success,
+    ).toBe(false);
+
+    expect(
+      dashboardPreferencesUpdateSchema.safeParse({
+        selectedPropertyId: null,
+        defaultPeriod: '3m',
+      }).success,
     ).toBe(true);
   });
 });

@@ -153,4 +153,40 @@ describe('@roomorah/api-client', () => {
 
     await expect(client.getHealth()).rejects.toMatchObject({ kind: 'timeout' });
   });
+
+  it('builds dashboard query strings and hits Phase 4 overview & read endpoints cleanly', async () => {
+    const fetchMock = vi.fn().mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: { unreadCount: 0 },
+            meta: { requestId: 'req-d', timestamp: '2026-12-11T00:00:00.000Z', version: '0.1.0' },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+    );
+    const client = createApiClient({
+      baseUrl: 'http://localhost:4000',
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+
+    await client.getDashboardOverview({
+      propertyId: '550e8400-e29b-41d4-a716-446655440000',
+      period: '3m',
+      search: 'Sunrise',
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:4000/api/v1/dashboard/overview?propertyId=550e8400-e29b-41d4-a716-446655440000&period=3m&search=Sunrise',
+      expect.objectContaining({
+        headers: expect.objectContaining({ Accept: 'application/json' }),
+      }),
+    );
+
+    await client.markNotificationRead('00000000-0000-0000-0000-000000000111');
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'http://localhost:4000/api/v1/dashboard/notifications/00000000-0000-0000-0000-000000000111/read',
+      expect.objectContaining({ method: 'PATCH' }),
+    );
+  });
 });

@@ -1,4 +1,5 @@
 import { ApiClientError, type RoomorahApiClient } from '@roomorah/api-client';
+import type { DashboardOverviewPayload } from '@roomorah/shared-types';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -37,6 +38,13 @@ export function HomeWorkspaceScreen({ client = mobileApiClient }: { client?: Roo
   const metrics = getResponsiveLayoutMetrics(width);
 
   const [connection, setConnection] = useState<ConnectionState>({ status: 'loading' });
+  const [selectedPropertyId, setSelectedPropertyId] = useState<string>('');
+  const [overview, setOverview] = useState<DashboardOverviewPayload | null>(null);
+  const [dashboardLoading, setDashboardLoading] = useState(false);
+  const [dashboardError, setDashboardError] = useState<string | null>(null);
+
+  const isTenant = activeWorkspace?.role.name === 'TENANT';
+  const canViewOwnerDashboard = !isTenant && hasPermission('owner_dashboard.view');
 
   const checkApiStatus = useCallback(async () => {
     setConnection({ status: 'loading' });
@@ -65,9 +73,68 @@ export function HomeWorkspaceScreen({ client = mobileApiClient }: { client?: Roo
     }
   }, [client, t]);
 
+  const loadDashboardOverview = useCallback(async () => {
+    if (status !== 'authenticated' || !canViewOwnerDashboard) {
+      setOverview(null);
+      return;
+    }
+
+    setDashboardLoading(true);
+    setDashboardError(null);
+    try {
+      const res = await client.getDashboardOverview({
+        propertyId: selectedPropertyId || undefined,
+        period: '30d',
+      });
+      setOverview(res.data);
+    } catch (error) {
+      setDashboardError(
+        error instanceof ApiClientError ? error.message : t('mobile.home.disconnected'),
+      );
+    } finally {
+      setDashboardLoading(false);
+    }
+  }, [client, status, canViewOwnerDashboard, selectedPropertyId, t]);
+
   useEffect(() => {
     void checkApiStatus();
   }, [checkApiStatus]);
+
+  useEffect(() => {
+    void loadDashboardOverview();
+  }, [loadDashboardOverview, activeWorkspace?.organization.id]);
+
+  const handlePropertyFilter = async (nextPropId: string) => {
+    setSelectedPropertyId(nextPropId);
+    try {
+      await client.updateDashboardPreferences({
+        selectedPropertyId: nextPropId ? nextPropId : null,
+      });
+    } catch {
+      // Non-blocking preference save
+    }
+  };
+
+  const handleMarkNotifRead = async (notificationId: string) => {
+    try {
+      const res = await client.markNotificationRead(notificationId);
+      setOverview((prev) =>
+        prev
+          ? {
+              ...prev,
+              notifications: {
+                items: prev.notifications.items.map((n) =>
+                  n.id === notificationId ? { ...n, isRead: true } : n,
+                ),
+                unreadCount: res.data.unreadCount,
+              },
+            }
+          : prev,
+      );
+    } catch {
+      // Ignore transient errors
+    }
+  };
 
   const handleLogout = async () => {
     await logout();
@@ -79,83 +146,240 @@ export function HomeWorkspaceScreen({ client = mobileApiClient }: { client?: Roo
       <PreferenceBar />
 
       {status === 'authenticated' && user && activeWorkspace ? (
-        <MobileCard style={styles.apiCard}>
-          <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>
-            {t('workspace.dashboard.title', { orgName: activeWorkspace.organization.name })}
-          </Text>
-          <Text style={{ fontSize: 13, color: palette.textSecondary }}>
-            {user.fullName} • {activeWorkspace.role.displayName}
-          </Text>
-          <Text style={{ fontSize: 12, color: palette.textMuted }}>
-            {t('workspace.dashboard.emailStatus')}:{' '}
-            {user.emailVerifiedAt
-              ? t('workspace.dashboard.verified')
-              : t('workspace.dashboard.unverified')}
-          </Text>
+        <>
+          <MobileCard style={styles.apiCard}>
+            <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>
+              {t('workspace.dashboard.title', { orgName: activeWorkspace.organization.name })}
+            </Text>
+            <Text style={{ fontSize: 13, color: palette.textSecondary }}>
+              {user.fullName} • {activeWorkspace.role.displayName}
+            </Text>
+            <Text style={{ fontSize: 12, color: palette.textMuted }}>
+              {t('workspace.dashboard.emailStatus')}:{' '}
+              {user.emailVerifiedAt
+                ? t('workspace.dashboard.verified')
+                : t('workspace.dashboard.unverified')}
+            </Text>
 
-          {!user.emailVerifiedAt ? (
+            {organizations.length > 1 ? (
+              <View style={{ gap: 8 }}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: palette.textMuted }}>
+                  {t('workspace.org.switch')}
+                </Text>
+                {organizations.map((org) => (
+                  <MobileButton
+                    key={org.id}
+                    testID={`mobile-switch-org-${org.id}`}
+                    label={org.name}
+                    variant={org.id === activeWorkspace.organization.id ? 'primary' : 'outline'}
+                    onPress={() => {
+                      setSelectedPropertyId('');
+                      void switchOrganization(org.id);
+                    }}
+                  />
+                ))}
+              </View>
+            ) : null}
+
             <MobileButton
-              label={t('auth.verify.submit')}
+              testID="mobile-logout-btn"
+              label={t('auth.logout')}
               variant="outline"
-              onPress={() => router.push('/verify-email')}
+              onPress={() => void handleLogout()}
+            />
+            <MobileButton
+              testID="mobile-logout-all-btn"
+              label={t('auth.logoutAll')}
+              variant="outline"
+              onPress={() => void logoutAll().then(() => router.replace('/login'))}
+            />
+          </MobileCard>
+
+          {isTenant ? (
+            <MobileErrorState
+              title={t('dashboard.tenantRestrictedTitle')}
+              description={t('dashboard.tenantRestrictedDesc')}
             />
           ) : null}
 
-          {organizations.length > 1 ? (
-            <View style={{ gap: 8 }}>
-              <Text style={{ fontSize: 12, fontWeight: '700', color: palette.textMuted }}>
-                {t('workspace.org.switch')}
-              </Text>
-              {organizations.map((org) => (
-                <MobileButton
-                  key={org.id}
-                  label={org.name}
-                  variant={org.id === activeWorkspace.organization.id ? 'primary' : 'outline'}
-                  onPress={() => void switchOrganization(org.id)}
+          {canViewOwnerDashboard ? (
+            <>
+              {dashboardLoading ? <MobileLoadingState label={t('common.loading')} /> : null}
+
+              {!dashboardLoading && dashboardError ? (
+                <MobileErrorState
+                  title={t('workspace.nav.overview')}
+                  description={dashboardError}
+                  retryLabel={t('common.retry')}
+                  onRetry={() => void loadDashboardOverview()}
                 />
-              ))}
-            </View>
-          ) : null}
+              ) : null}
 
-          {hasPermission('onboarding.view') ? (
-            <MobileButton
-              testID="mobile-nav-onboarding-btn"
-              label={t('workspace.nav.onboarding')}
-              onPress={() => router.push('/onboarding')}
-            />
-          ) : null}
+              {overview ? (
+                <>
+                  {overview.allPropertiesSummary.length > 0 ? (
+                    <MobileCard style={styles.apiCard}>
+                      <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>
+                        {t('dashboard.topNav.propertyFilter')}
+                      </Text>
+                      <MobileButton
+                        testID="mobile-filter-all-properties"
+                        label={t('dashboard.topNav.allProperties')}
+                        variant={selectedPropertyId === '' ? 'primary' : 'outline'}
+                        onPress={() => void handlePropertyFilter('')}
+                      />
+                      {overview.allPropertiesSummary.map((prop) => (
+                        <MobileButton
+                          key={prop.id}
+                          testID={`mobile-filter-prop-${prop.propertyCode}`}
+                          label={`${prop.propertyName} (${prop.propertyCode})`}
+                          variant={selectedPropertyId === prop.id ? 'primary' : 'outline'}
+                          onPress={() => void handlePropertyFilter(prop.id)}
+                        />
+                      ))}
+                    </MobileCard>
+                  ) : null}
 
-          {hasPermission('business_profile.view') ? (
-            <MobileButton
-              testID="mobile-nav-business-btn"
-              label={t('workspace.nav.businessProfile')}
-              variant="outline"
-              onPress={() => router.push('/business-profile')}
-            />
-          ) : null}
+                  <View style={metrics.isTablet ? styles.gridRow : styles.gridColumn}>
+                    {overview.kpis.slice(0, 6).map((kpi) => (
+                      <MobileCard
+                        key={kpi.key}
+                        style={metrics.isTablet ? styles.halfCard : undefined}
+                      >
+                        <Text style={[styles.metricLabel, { color: palette.textMuted }]}>
+                          {t(`dashboard.kpi.${kpi.key}` as Parameters<typeof t>[0])}
+                        </Text>
+                        <Text
+                          testID={`mobile-kpi-${kpi.key}`}
+                          style={[styles.metricValue, { color: palette.textPrimary }]}
+                        >
+                          {kpi.availability === 'available' && kpi.value !== null
+                            ? String(kpi.value)
+                            : kpi.availability === 'restricted'
+                              ? t('dashboard.kpi.restricted')
+                              : t('dashboard.kpi.pendingPhase', {
+                                  phase: kpi.availableAfterPhase ?? 5,
+                                })}
+                        </Text>
+                      </MobileCard>
+                    ))}
+                  </View>
 
-          {hasPermission('properties.view') ? (
-            <MobileButton
-              testID="mobile-nav-properties-btn"
-              label={t('workspace.nav.properties')}
-              variant="outline"
-              onPress={() => router.push('/properties')}
-            />
-          ) : null}
+                  <MobileCard style={styles.apiCard}>
+                    <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>
+                      {t('dashboard.financial.title')}
+                    </Text>
+                    {!overview.financialOverview.permitted ? (
+                      <Text style={{ fontSize: 13, color: palette.textSecondary }}>
+                        {t('dashboard.financial.restrictedDesc')}
+                      </Text>
+                    ) : (
+                      <>
+                        <Text
+                          style={{ fontSize: 14, fontWeight: '700', color: palette.textPrimary }}
+                        >
+                          {t('prefs.securityDeposit')}:{' '}
+                          {formatCurrency(
+                            Number(overview.financialOverview.defaultSecurityDeposit ?? 0),
+                          )}
+                        </Text>
+                        <Text style={{ fontSize: 12, color: palette.textMuted }}>
+                          {t('dashboard.financial.rentLedgerPending')}
+                        </Text>
+                      </>
+                    )}
+                  </MobileCard>
 
-          <MobileButton
-            testID="mobile-logout-btn"
-            label={t('auth.logout')}
-            variant="outline"
-            onPress={() => void handleLogout()}
-          />
-          <MobileButton
-            testID="mobile-logout-all-btn"
-            label={t('auth.logoutAll')}
-            variant="outline"
-            onPress={() => void logoutAll().then(() => router.replace('/login'))}
-          />
-        </MobileCard>
+                  <MobileCard style={styles.apiCard}>
+                    <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>
+                      {t('dashboard.quickActions.title')}
+                    </Text>
+                    {overview.availableQuickActions.includes('complete_onboarding') ? (
+                      <MobileButton
+                        testID="mobile-nav-onboarding-btn"
+                        label={t('workspace.nav.onboarding')}
+                        onPress={() => router.push('/onboarding')}
+                      />
+                    ) : null}
+                    {overview.availableQuickActions.includes('add_property') ? (
+                      <MobileButton
+                        testID="mobile-quick-add-prop-btn"
+                        label={t('dashboard.quickActions.addProperty')}
+                        variant="outline"
+                        onPress={() => router.push('/properties/new')}
+                      />
+                    ) : null}
+                    {overview.availableQuickActions.includes('view_properties') ? (
+                      <MobileButton
+                        testID="mobile-nav-properties-btn"
+                        label={t('workspace.nav.properties')}
+                        variant="outline"
+                        onPress={() => router.push('/properties')}
+                      />
+                    ) : null}
+                    {overview.availableQuickActions.includes('edit_business_profile') ? (
+                      <MobileButton
+                        testID="mobile-nav-business-btn"
+                        label={t('workspace.nav.businessProfile')}
+                        variant="outline"
+                        onPress={() => router.push('/business-profile')}
+                      />
+                    ) : null}
+                  </MobileCard>
+
+                  <MobileCard style={styles.apiCard}>
+                    <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>
+                      {t('dashboard.notifications.title')} ({overview.notifications.unreadCount})
+                    </Text>
+                    {overview.notifications.items.length === 0 ? (
+                      <Text style={{ fontSize: 13, color: palette.textSecondary }}>
+                        {t('dashboard.notifications.empty')}
+                      </Text>
+                    ) : (
+                      overview.notifications.items.map((alert) => (
+                        <View key={alert.id} style={styles.alertBox}>
+                          <Text
+                            style={{ fontSize: 13, fontWeight: '700', color: palette.textPrimary }}
+                          >
+                            {alert.title}
+                          </Text>
+                          <Text style={{ fontSize: 12, color: palette.textSecondary }}>
+                            {alert.message}
+                          </Text>
+                          {!alert.isRead ? (
+                            <MobileButton
+                              testID={`mobile-mark-read-${alert.id}`}
+                              label={t('dashboard.notifications.markRead')}
+                              variant="outline"
+                              onPress={() => void handleMarkNotifRead(alert.id)}
+                            />
+                          ) : null}
+                        </View>
+                      ))
+                    )}
+                  </MobileCard>
+
+                  <MobileCard style={styles.apiCard}>
+                    <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>
+                      {t('dashboard.activity.title')}
+                    </Text>
+                    {overview.recentActivities.length === 0 ? (
+                      <Text style={{ fontSize: 13, color: palette.textSecondary }}>
+                        {t('dashboard.activity.emptyTitle')}
+                      </Text>
+                    ) : (
+                      overview.recentActivities.map((act) => (
+                        <Text key={act.id} style={{ fontSize: 12, color: palette.textSecondary }}>
+                          {act.action.replace(/_/g, ' ')} • {act.actorName}
+                        </Text>
+                      ))
+                    )}
+                  </MobileCard>
+                </>
+              ) : null}
+            </>
+          ) : null}
+        </>
       ) : (
         <View
           style={[
@@ -168,24 +392,6 @@ export function HomeWorkspaceScreen({ client = mobileApiClient }: { client?: Roo
           </Text>
         </View>
       )}
-
-      <View style={metrics.isTablet ? styles.gridRow : styles.gridColumn}>
-        <MobileCard style={metrics.isTablet ? styles.halfCard : undefined}>
-          <Text style={[styles.metricLabel, { color: palette.textMuted }]}>
-            {t('preview.kpi.totalBeds')}
-          </Text>
-          <Text style={[styles.metricValue, { color: palette.textPrimary }]}>48</Text>
-        </MobileCard>
-
-        <MobileCard style={metrics.isTablet ? styles.halfCard : undefined}>
-          <Text style={[styles.metricLabel, { color: palette.textMuted }]}>
-            {t('preview.kpi.pendingRent')}
-          </Text>
-          <Text style={[styles.metricValue, { color: palette.textPrimary }]}>
-            {formatCurrency(15500)}
-          </Text>
-        </MobileCard>
-      </View>
 
       <MobileCard style={styles.apiCard}>
         <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>
@@ -266,13 +472,14 @@ const styles = StyleSheet.create({
   },
   gridRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: spacing.md,
   },
   gridColumn: {
     gap: spacing.md,
   },
   halfCard: {
-    flex: 1,
+    width: '48%',
   },
   metricLabel: {
     fontSize: 12,
@@ -280,8 +487,12 @@ const styles = StyleSheet.create({
   },
   metricValue: {
     marginTop: 6,
-    fontSize: 22,
+    fontSize: 18,
     fontWeight: '800',
+  },
+  alertBox: {
+    gap: 6,
+    paddingVertical: 6,
   },
   apiCard: {
     gap: spacing.sm + 4,

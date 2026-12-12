@@ -110,6 +110,7 @@ export const ALL_PERMISSION_KEYS = [
   'organization_preferences.manage',
   'onboarding.view',
   'onboarding.manage',
+  'owner_dashboard.view',
   'rooms.view',
   'rooms.manage',
   'tenants.view',
@@ -448,6 +449,210 @@ export interface OnboardingStatePayload {
 export interface UpdateOnboardingProgressInput {
   currentStep: number;
   completedSteps: number[];
+}
+
+// =============================================================================
+// Phase 4: Owner Dashboard, Property Analytics, Activity & Notification Contracts
+// =============================================================================
+
+export type DashboardPeriod = '7d' | '30d' | '3m' | '6m' | '12m' | 'custom';
+export type DashboardPropertySortField = 'name' | 'createdAt';
+export type SortDirection = 'asc' | 'desc';
+export type KpiMetricAvailability = 'available' | 'pending_phase' | 'restricted';
+
+export type DashboardKpiKey =
+  | 'total_properties'
+  | 'active_properties'
+  | 'inactive_properties'
+  | 'total_rooms'
+  | 'total_beds'
+  | 'occupied_beds'
+  | 'vacant_beds'
+  | 'occupancy_percentage'
+  | 'monthly_expected_rent'
+  | 'rent_collected'
+  | 'pending_rent'
+  | 'collection_percentage';
+
+export interface KpiCardItem {
+  key: DashboardKpiKey;
+  availability: KpiMetricAvailability;
+  value: string | number | null;
+  unit?: 'count' | 'percent' | 'INR';
+  availableAfterPhase?: 5 | 6 | 7 | 8 | 9;
+}
+
+export interface DashboardPreferenceData {
+  selectedPropertyId: string | null;
+  defaultPeriod: DashboardPeriod;
+  updatedAt: string;
+}
+
+export interface DashboardPropertyOverviewItem extends PropertyData {
+  settings: PropertySettingsData | null;
+}
+
+export interface DashboardFinancialSummary {
+  permitted: boolean;
+  currency: 'INR';
+  billingFrequency: 'monthly' | null;
+  rentDueDay: number | null;
+  gracePeriodDays: number | null;
+  lateFeeType: LateFeeType | null;
+  lateFeeValue: string | null;
+  defaultSecurityDeposit: string | null;
+  rentModuleAvailable: boolean;
+  expenseModuleAvailable: boolean;
+  expectedMonthlyRent: string | null;
+  totalCollectedRent: string | null;
+  outstandingRent: string | null;
+  partialPayments: string | null;
+  overdueRent: string | null;
+  collectionPercentage: string | null;
+  monthlyExpenseTotal: string | null;
+  netOperatingBalance: string | null;
+}
+
+export interface DistributionSlice {
+  key: string;
+  count: number;
+  percentage: number;
+}
+
+export interface CityDistributionItem {
+  city: string;
+  count: number;
+  percentage: number;
+}
+
+export interface DashboardPropertyDistributionData {
+  totalProperties: number;
+  byStatus: readonly DistributionSlice[];
+  byAccommodationType: readonly DistributionSlice[];
+  byCity: readonly CityDistributionItem[];
+  byPropertyType: readonly DistributionSlice[];
+}
+
+export interface PropertyComparisonItem {
+  id: string;
+  propertyName: string;
+  propertyCode: string;
+  status: PropertyStatus;
+  accommodationType: AccommodationGenderType;
+  city: string;
+  foodAvailable: FoodAvailability | null;
+  wifiAvailable: boolean;
+  laundryAvailable: boolean;
+  parkingAvailable: boolean;
+}
+
+export interface DashboardAnalyticsData {
+  period: DashboardPeriod;
+  fromDate: string;
+  toDate: string;
+  propertyId: string | null;
+  propertyDistribution: DashboardPropertyDistributionData;
+  financialAnalytics: {
+    available: boolean;
+    permitted: boolean;
+    availableAfterPhase: 8 | 9;
+    expectedVsCollectedTrend: readonly unknown[];
+  };
+  occupancyAnalytics: {
+    available: boolean;
+    availableAfterPhase: 5 | 7;
+    occupancyTrend: readonly unknown[];
+  };
+  expenseAnalytics: {
+    available: boolean;
+    permitted: boolean;
+    availableAfterPhase: 10;
+    expenseTrend: readonly unknown[];
+  };
+  propertyComparison: readonly PropertyComparisonItem[];
+}
+
+export interface DashboardActivityItem {
+  id: string;
+  action: string;
+  targetType: string;
+  targetId: string | null;
+  actorName: string;
+  propertyName: string | null;
+  metadata: Record<string, string | number | boolean | null>;
+  createdAt: string;
+}
+
+export interface DashboardActivityPayload {
+  items: readonly DashboardActivityItem[];
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export type NotificationCategory =
+  | 'onboarding'
+  | 'business_profile'
+  | 'property'
+  | 'security'
+  | 'rent'
+  | 'payment'
+  | 'booking'
+  | 'complaint'
+  | 'maintenance'
+  | 'announcement';
+
+export type NotificationSeverity = 'info' | 'warning' | 'error' | 'success';
+
+export interface DashboardNotificationItem {
+  id: string;
+  category: NotificationCategory;
+  severity: NotificationSeverity;
+  notificationKey: string | null;
+  title: string;
+  message: string;
+  actionPath: string | null;
+  propertyId: string | null;
+  metadata: Record<string, string | number | boolean | null>;
+  isRead: boolean;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface DashboardNotificationsPayload {
+  items: readonly DashboardNotificationItem[];
+  unreadCount: number;
+}
+
+export type QuickActionKey =
+  | 'add_property'
+  | 'view_properties'
+  | 'edit_business_profile'
+  | 'edit_preferences'
+  | 'view_activity'
+  | 'complete_onboarding';
+
+export interface DashboardOverviewPayload {
+  organization: OrganizationSummary;
+  businessProfile: BusinessProfileData | null;
+  onboardingProgress: OnboardingProgressData | null;
+  selectedPropertyId: string | null;
+  selectedProperty: PropertyData | null;
+  period: DashboardPeriod;
+  fromDate: string;
+  toDate: string;
+  kpis: readonly KpiCardItem[];
+  properties: readonly DashboardPropertyOverviewItem[];
+  allPropertiesSummary: readonly Pick<
+    PropertyData,
+    'id' | 'propertyName' | 'propertyCode' | 'status' | 'city'
+  >[];
+  financialOverview: DashboardFinancialSummary;
+  propertyDistribution: DashboardPropertyDistributionData;
+  recentActivities: readonly DashboardActivityItem[];
+  notifications: DashboardNotificationsPayload;
+  availableQuickActions: readonly QuickActionKey[];
 }
 
 export type PublicRouteId =

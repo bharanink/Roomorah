@@ -1,64 +1,254 @@
-import type { OnboardingStatePayload } from '@roomorah/shared-types';
+import { ApiClientError } from '@roomorah/api-client';
+import type { DashboardOverviewPayload, DashboardPeriod } from '@roomorah/shared-types';
 import {
   ArrowRight,
-  BriefcaseBusiness,
   Building2,
+  CalendarDays,
   CheckCircle2,
-  Home,
-  IndianRupee,
   MailWarning,
+  RefreshCw,
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ActivityCenterCard } from '../../components/dashboard/ActivityCenterCard';
+import { AnalyticsCharts } from '../../components/dashboard/AnalyticsCharts';
+import { FinancialOverviewCard } from '../../components/dashboard/FinancialOverviewCard';
+import { KpiGrid } from '../../components/dashboard/KpiGrid';
+import {
+  NotificationsCard,
+  QuickActionsCard,
+} from '../../components/dashboard/NotificationsAndQuickActions';
+import { PropertyOverviewSection } from '../../components/dashboard/PropertyOverviewSection';
 import {
   Badge,
+  Button,
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
+  ErrorState,
+  Select,
+  Skeleton,
   buttonClassName,
 } from '../../components/ui';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLocale } from '../../contexts/LocaleContext';
+import { useWorkspaceFilter } from '../../contexts/WorkspaceFilterContext';
 import { apiClient } from '../../lib/api';
 import { SeoHead } from '../../seo/SeoHead';
 
-export function DashboardPage() {
+function FallbackDashboard() {
   const { user, activeWorkspace, hasPermission } = useAuth();
   const { t, localizedPath } = useLocale();
-  const [onboardingState, setOnboardingState] = useState<OnboardingStatePayload | null>(null);
+  const orgName = activeWorkspace?.organization.name ?? 'Roomorah';
 
-  const canViewOnboarding = hasPermission('onboarding.view');
+  return (
+    <div className="space-y-6">
+      <div className="rounded-2xl border border-line-subtle bg-surface-card p-6">
+        <Badge variant="brand">{activeWorkspace?.role.displayName ?? ''}</Badge>
+        <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-ink-primary sm:text-3xl">
+          {t('workspace.dashboard.title', { orgName })}
+        </h1>
+        <p className="mt-2 text-sm text-ink-secondary">{t('workspace.dashboard.subtitle')}</p>
+      </div>
 
-  useEffect(() => {
-    if (!canViewOnboarding) {
-      setOnboardingState(null);
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Card>
+          <CardHeader>
+            <CardDescription>{t('workspace.org.label')}</CardDescription>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Building2
+                className="h-4 w-4 text-brand-600 dark:text-brand-400"
+                aria-hidden="true"
+              />
+              <span>{orgName}</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Link
+              to={localizedPath('/app/organizations')}
+              className={buttonClassName({ variant: 'outline', size: 'sm' })}
+            >
+              {t('workspace.org.switch')}
+            </Link>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardDescription>{t('workspace.dashboard.roleLabel')}</CardDescription>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <ShieldCheck className="h-4 w-4 text-tealAccent-600" aria-hidden="true" />
+              <span>{activeWorkspace?.role.displayName}</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {hasPermission('users.view') && (
+              <Link
+                to={localizedPath('/app/team')}
+                className={buttonClassName({ variant: 'outline', size: 'sm' })}
+              >
+                {t('workspace.nav.team')}
+              </Link>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardDescription>{t('workspace.dashboard.emailStatus')}</CardDescription>
+            <CardTitle className="flex items-center gap-2 text-base">
+              {user?.emailVerifiedAt ? (
+                <>
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+                  <span>{t('workspace.dashboard.verified')}</span>
+                </>
+              ) : (
+                <>
+                  <MailWarning className="h-4 w-4 text-amber-500" aria-hidden="true" />
+                  <span>{t('workspace.dashboard.unverified')}</span>
+                </>
+              )}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {!user?.emailVerifiedAt && (
+              <Link
+                to={localizedPath('/verify-email')}
+                className={buttonClassName({ variant: 'outline', size: 'sm' })}
+              >
+                {t('auth.verify.submit')}
+              </Link>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+export function DashboardPage() {
+  const { user, activeWorkspace, hasPermission } = useAuth();
+  const { t, localizedPath, formatDate } = useLocale();
+  const {
+    selectedPropertyId,
+    setSelectedPropertyId,
+    period,
+    setPeriod,
+    globalSearch,
+    setPropertyOptions,
+    setNotifications,
+  } = useWorkspaceFilter();
+
+  const [overview, setOverview] = useState<DashboardOverviewPayload | null>(null);
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [dateError, setDateError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  const isTenant = activeWorkspace?.role.name === 'TENANT';
+  const canViewOwnerDashboard = !isTenant && hasPermission('owner_dashboard.view');
+
+  const loadDashboard = useCallback(async () => {
+    if (!canViewOwnerDashboard) {
+      setLoading(false);
       return;
     }
 
-    let cancelled = false;
-    apiClient
-      .getOnboarding()
-      .then((res) => {
-        if (!cancelled) {
-          setOnboardingState(res.data);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setOnboardingState(null);
-        }
+    if (period === 'custom') {
+      if (!fromDate || !toDate || Date.parse(fromDate) > Date.parse(toDate)) {
+        setDateError(t('validation.dateRangeInvalid'));
+        return;
+      }
+    }
+    setDateError(null);
+    setLoading(true);
+    setErrorMsg(null);
+
+    try {
+      const res = await apiClient.getDashboardOverview({
+        propertyId: selectedPropertyId || undefined,
+        period,
+        fromDate: period === 'custom' ? fromDate : undefined,
+        toDate: period === 'custom' ? toDate : undefined,
+        search: globalSearch || undefined,
       });
+      setOverview(res.data);
+      setPropertyOptions(res.data.allPropertiesSummary);
+      setNotifications(res.data.notifications);
+    } catch (error) {
+      setErrorMsg(error instanceof ApiClientError ? error.message : t('contact.form.errorDesc'));
+    } finally {
+      setLoading(false);
+    }
+  }, [
+    canViewOwnerDashboard,
+    selectedPropertyId,
+    period,
+    fromDate,
+    toDate,
+    globalSearch,
+    setPropertyOptions,
+    setNotifications,
+    t,
+  ]);
 
-    return () => {
-      cancelled = true;
-    };
-  }, [canViewOnboarding, activeWorkspace?.organization.id]);
+  useEffect(() => {
+    void loadDashboard();
+  }, [loadDashboard, activeWorkspace?.organization.id, refreshTick]);
 
-  const orgName = activeWorkspace?.organization.name ?? 'Roomorah';
+  const handlePropertyFilterSelect = async (nextPropId: string) => {
+    setSelectedPropertyId(nextPropId);
+    try {
+      await apiClient.updateDashboardPreferences({
+        selectedPropertyId: nextPropId ? nextPropId : null,
+      });
+    } catch {
+      // Non-blocking preference save
+    }
+  };
+
+  const handlePeriodChange = async (nextPeriod: DashboardPeriod) => {
+    setPeriod(nextPeriod);
+    if (nextPeriod !== 'custom') {
+      try {
+        await apiClient.updateDashboardPreferences({ defaultPeriod: nextPeriod });
+      } catch {
+        // Non-blocking preference save
+      }
+    }
+  };
+
+  const handleMarkNotificationRead = async (id: string) => {
+    const res = await apiClient.markNotificationRead(id);
+    if (overview) {
+      const updatedNotifications = {
+        items: overview.notifications.items.map((item) =>
+          item.id === id ? { ...item, isRead: true } : item,
+        ),
+        unreadCount: res.data.unreadCount,
+      };
+      setOverview({ ...overview, notifications: updatedNotifications });
+      setNotifications(updatedNotifications);
+    }
+  };
+
+  const handleMarkAllRead = async () => {
+    await apiClient.markAllNotificationsRead();
+    if (overview) {
+      const updatedNotifications = {
+        items: overview.notifications.items.map((item) => ({ ...item, isRead: true })),
+        unreadCount: 0,
+      };
+      setOverview({ ...overview, notifications: updatedNotifications });
+      setNotifications(updatedNotifications);
+    }
+  };
 
   return (
     <>
@@ -69,215 +259,162 @@ export function DashboardPage() {
         noindex
       />
 
-      <div className="space-y-6">
-        <div className="rounded-2xl border border-line-subtle bg-surface-card p-6">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="brand">{activeWorkspace?.role.displayName ?? ''}</Badge>
-            {onboardingState?.progress.isCompleted && (
-              <Badge variant="success">{t('workspace.dashboard.onboardingDone')}</Badge>
-            )}
-          </div>
-          <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-ink-primary sm:text-3xl">
-            {t('workspace.dashboard.title', { orgName })}
-          </h1>
-          <p className="mt-2 text-sm text-ink-secondary">{t('workspace.dashboard.subtitle')}</p>
-        </div>
+      {isTenant && (
+        <ErrorState
+          title={t('dashboard.tenantRestrictedTitle')}
+          description={t('dashboard.tenantRestrictedDesc')}
+        />
+      )}
 
-        {onboardingState && !onboardingState.progress.isCompleted && (
-          <Card className="border-brand-500/40 bg-brand-50/50 dark:bg-brand-950/30">
-            <CardContent className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-start gap-3">
-                <Sparkles
-                  className="mt-0.5 h-5 w-5 shrink-0 text-brand-600 dark:text-brand-400"
-                  aria-hidden="true"
-                />
-                <div>
-                  <h2 className="text-base font-semibold text-ink-primary">
-                    {t('workspace.dashboard.onboardingIncompleteTitle')}
-                  </h2>
-                  <p className="mt-1 text-sm text-ink-secondary">
-                    {t('workspace.dashboard.onboardingIncompleteDesc', {
-                      step: onboardingState.progress.currentStep,
-                    })}
-                  </p>
-                </div>
-              </div>
-              <Link
-                to={localizedPath('/app/onboarding')}
-                className={buttonClassName({ variant: 'primary', size: 'sm' })}
-              >
-                <span>{t('workspace.dashboard.resumeOnboarding')}</span>
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
-            </CardContent>
-          </Card>
-        )}
+      {!isTenant && !canViewOwnerDashboard && <FallbackDashboard />}
 
-        {(hasPermission('business_profile.view') ||
-          hasPermission('properties.view') ||
-          hasPermission('organization_preferences.view')) && (
-          <div className="grid gap-4 sm:grid-cols-3">
-            {hasPermission('business_profile.view') && (
-              <Card>
-                <CardHeader>
-                  <CardDescription>{t('workspace.nav.businessProfile')}</CardDescription>
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <BriefcaseBusiness
-                      className="h-4 w-4 text-brand-600 dark:text-brand-400"
-                      aria-hidden="true"
-                    />
-                    <span>
-                      {onboardingState?.businessProfile?.displayName ?? t('business.title')}
-                    </span>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <Link
-                    to={localizedPath('/app/business-profile')}
-                    className={buttonClassName({ variant: 'outline', size: 'sm' })}
-                  >
-                    {t('workspace.nav.businessProfile')}
-                  </Link>
-                </CardContent>
-              </Card>
-            )}
-
-            {hasPermission('properties.view') && (
-              <Card>
-                <CardHeader>
-                  <CardDescription>{t('workspace.nav.properties')}</CardDescription>
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <Home className="h-4 w-4 text-tealAccent-600" aria-hidden="true" />
-                    <span>
-                      {onboardingState
-                        ? `${onboardingState.properties.length}`
-                        : t('properties.title')}
-                    </span>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <Link
-                    to={localizedPath('/app/properties')}
-                    className={buttonClassName({ variant: 'outline', size: 'sm' })}
-                  >
-                    {t('workspace.nav.properties')}
-                  </Link>
-                </CardContent>
-              </Card>
-            )}
-
-            {hasPermission('organization_preferences.view') && (
-              <Card>
-                <CardHeader>
-                  <CardDescription>{t('workspace.nav.preferences')}</CardDescription>
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <IndianRupee className="h-4 w-4 text-emerald-600" aria-hidden="true" />
-                    <span>
-                      {onboardingState?.organizationPreferences?.receiptDisplayName ??
-                        t('prefs.title')}
-                    </span>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <Link
-                    to={localizedPath('/app/preferences')}
-                    className={buttonClassName({ variant: 'outline', size: 'sm' })}
-                  >
-                    {t('workspace.nav.preferences')}
-                  </Link>
-                </CardContent>
-              </Card>
-            )}
-          </div>
-        )}
-
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Card>
-            <CardHeader>
-              <CardDescription>{t('workspace.org.label')}</CardDescription>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Building2
-                  className="h-4 w-4 text-brand-600 dark:text-brand-400"
-                  aria-hidden="true"
-                />
-                <span>{orgName}</span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <Link
-                to={localizedPath('/app/organizations')}
-                className={buttonClassName({ variant: 'outline', size: 'sm' })}
-              >
-                {t('workspace.org.switch')}
-              </Link>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardDescription>{t('workspace.dashboard.roleLabel')}</CardDescription>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <ShieldCheck className="h-4 w-4 text-tealAccent-600" aria-hidden="true" />
-                <span>{activeWorkspace?.role.displayName}</span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {hasPermission('users.view') && (
-                <Link
-                  to={localizedPath('/app/team')}
-                  className={buttonClassName({ variant: 'outline', size: 'sm' })}
-                >
-                  {t('workspace.nav.team')}
-                </Link>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardDescription>{t('workspace.dashboard.emailStatus')}</CardDescription>
-              <CardTitle className="flex items-center gap-2 text-base">
-                {user?.emailVerifiedAt ? (
-                  <>
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
-                    <span>{t('workspace.dashboard.verified')}</span>
-                  </>
-                ) : (
-                  <>
-                    <MailWarning className="h-4 w-4 text-amber-500" aria-hidden="true" />
-                    <span>{t('workspace.dashboard.unverified')}</span>
-                  </>
+      {canViewOwnerDashboard && (
+        <div className="space-y-6">
+          <div className="flex flex-col gap-4 rounded-2xl border border-line-subtle bg-surface-card p-6 lg:flex-row lg:items-center lg:justify-between">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="brand">{activeWorkspace?.role.displayName ?? ''}</Badge>
+                {overview?.onboardingProgress?.isCompleted && (
+                  <Badge variant="success">{t('workspace.dashboard.onboardingDone')}</Badge>
                 )}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {!user?.emailVerifiedAt && (
-                <Link
-                  to={localizedPath('/verify-email')}
-                  className={buttonClassName({ variant: 'outline', size: 'sm' })}
-                >
-                  {t('auth.verify.submit')}
-                </Link>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>{t('workspace.dashboard.permissionsTitle')}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="flex flex-wrap gap-2">
-              {activeWorkspace?.permissions.map((perm) => (
-                <Badge key={perm} variant="neutral">
-                  {perm}
-                </Badge>
-              ))}
+                <span className="inline-flex items-center gap-1 text-xs text-ink-muted">
+                  <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{formatDate(new Date())}</span>
+                </span>
+              </div>
+              <h1 className="mt-2.5 text-2xl font-extrabold tracking-tight text-ink-primary sm:text-3xl">
+                {t('dashboard.welcome.title', { name: user?.fullName ?? '' })}
+              </h1>
+              <p className="mt-1 text-sm text-ink-secondary">
+                {t('dashboard.welcome.subtitle', {
+                  orgName:
+                    overview?.businessProfile?.displayName ??
+                    activeWorkspace?.organization.name ??
+                    'Roomorah',
+                })}
+              </p>
             </div>
-          </CardContent>
-        </Card>
-      </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              {overview && overview.allPropertiesSummary.length > 0 && (
+                <div className="w-56">
+                  <Select
+                    aria-label={t('dashboard.topNav.propertyFilter')}
+                    value={selectedPropertyId}
+                    onChange={(e) => void handlePropertyFilterSelect(e.target.value)}
+                    options={[
+                      { value: '', label: t('dashboard.topNav.allProperties') },
+                      ...overview.allPropertiesSummary.map((prop) => ({
+                        value: prop.id,
+                        label: `${prop.propertyName} (${prop.propertyCode})`,
+                      })),
+                    ]}
+                  />
+                </div>
+              )}
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                loading={loading}
+                onClick={() => setRefreshTick((c) => c + 1)}
+              >
+                <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                <span>{t('dashboard.refresh')}</span>
+              </Button>
+            </div>
+          </div>
+
+          {overview?.onboardingProgress && !overview.onboardingProgress.isCompleted && (
+            <Card className="border-brand-500/40 bg-brand-50/50 dark:bg-brand-950/30">
+              <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-3">
+                  <Sparkles
+                    className="mt-0.5 h-5 w-5 shrink-0 text-brand-600 dark:text-brand-400"
+                    aria-hidden="true"
+                  />
+                  <div>
+                    <h2 className="text-base font-semibold text-ink-primary">
+                      {t('workspace.dashboard.onboardingIncompleteTitle')}
+                    </h2>
+                    <p className="mt-1 text-sm text-ink-secondary">
+                      {t('workspace.dashboard.onboardingIncompleteDesc', {
+                        step: overview.onboardingProgress.currentStep,
+                      })}
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  to={localizedPath('/app/onboarding')}
+                  className={buttonClassName({ variant: 'primary', size: 'sm' })}
+                >
+                  <span>{t('workspace.dashboard.resumeOnboarding')}</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              </CardContent>
+            </Card>
+          )}
+
+          {loading && !overview && (
+            <div className="space-y-4">
+              <KpiGrid kpis={[]} loading />
+              <Skeleton className="h-64 w-full" />
+            </div>
+          )}
+
+          {errorMsg && (
+            <ErrorState
+              title={t('workspace.nav.overview')}
+              description={errorMsg}
+              retryLabel={t('common.retry')}
+              onRetry={() => void loadDashboard()}
+            />
+          )}
+
+          {overview && (
+            <>
+              <QuickActionsCard actions={overview.availableQuickActions} />
+
+              <KpiGrid kpis={overview.kpis} loading={loading} />
+
+              <AnalyticsCharts
+                distribution={overview.propertyDistribution}
+                properties={overview.properties}
+                period={period}
+                onPeriodChange={(nextPeriod) => void handlePeriodChange(nextPeriod)}
+                fromDate={fromDate}
+                toDate={toDate}
+                onDateChange={(f, to) => {
+                  setFromDate(f);
+                  setToDate(to);
+                }}
+                dateError={dateError}
+                financialPermitted={overview.financialOverview.permitted}
+              />
+
+              <FinancialOverviewCard summary={overview.financialOverview} />
+
+              {hasPermission('properties.view') && (
+                <PropertyOverviewSection properties={overview.properties} />
+              )}
+
+              <div className="grid gap-6 lg:grid-cols-2">
+                <NotificationsCard
+                  notifications={overview.notifications}
+                  onMarkRead={handleMarkNotificationRead}
+                  onMarkAllRead={handleMarkAllRead}
+                />
+                <ActivityCenterCard
+                  propertyId={overview.selectedPropertyId ?? undefined}
+                  organizationId={overview.organization.id}
+                  refreshToken={refreshTick}
+                />
+              </div>
+            </>
+          )}
+        </div>
+      )}
     </>
   );
 }

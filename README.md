@@ -3,7 +3,7 @@
 > **Smart PG Management. Simplified.**  
 > Manage rooms, tenants, rent, payments and everyday PG operations from one simple platform built for Indian Paying Guest owners.
 
-This repository implements **Phases 1–3**: multi-platform monorepo foundation (`web`, `mobile`, `api`), custom authentication, multi-tenancy, PostgreSQL RLS, RBAC, **PG Business Profile & Private Logo Upload**, **Multi-Property Registration**, **Operational Policies**, **INR Financial Defaults**, and the **6-Step Organization Onboarding Wizard** across English, Tamil, and Hindi.
+This repository implements **Phases 1–4**: multi-platform monorepo foundation (`web`, `mobile`, `api`), custom authentication, multi-tenancy, PostgreSQL RLS, RBAC, Business Profile & Private Logo Upload, Multi-Property Registration, INR Financial Defaults, 6-Step Organization Onboarding Wizard, and **Owner Dashboard, Property Analytics, Activity Center & Notifications** across English, Tamil, and Hindi.
 
 ---
 
@@ -27,7 +27,7 @@ roomorah/
     scripts/      # SQL migration runner (db-migrate.mjs) & local PG runner (local-pg.mjs)
   supabase/
     config.toml   # Supabase project ref (fnaxjakgdhfwljqylppd)
-    migrations/   # 0001..0014 SQL-first schema & RLS source of truth
+    migrations/   # 0001..0017 SQL-first schema & RLS source of truth
     seed.sql      # Idempotent baseline seed data
   docs/
     architecture/ # Architecture, design system, i18n, and Light/Dark mode guides

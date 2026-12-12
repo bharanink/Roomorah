@@ -23,6 +23,11 @@ erDiagram
   organizations ||--o{ property_settings : scopes
   organizations ||--o| organization_preferences : configures
   organizations ||--o| onboarding_progress : tracks
+  organizations ||--o{ dashboard_preferences : scopes
+  users ||--o{ dashboard_preferences : saves
+  properties ||--o{ dashboard_preferences : filters
+  organizations ||--o{ notifications : owns
+  users ||--o{ notifications : targets
 ```
 
 ---
@@ -45,6 +50,9 @@ All schema changes live in version-controlled SQL migration files under `supabas
 12. `0012_onboarding_progress.sql` — `onboarding_progress` table tracking `current_step`, `completed_steps`, `is_completed`, and `completed_at` + forced RLS.
 13. `0013_phase3_rbac_permissions.sql` — Idempotently inserts 9 Phase 3 RBAC permissions (`business_profile.*`, `properties.deactivate`, `property_settings.*`, `organization_preferences.*`, `onboarding.*`) and maps them to system roles.
 14. `0014_business_profile_indexes_and_constraints.sql` — Phase 3 search/filter indexes and additional data-integrity constraints.
+15. `0015_dashboard_preferences.sql` — Per-user, per-organization persistent property filter & date period preference (`dashboard_preferences`) with composite org-property FK and forced RLS.
+16. `0016_notifications.sql` — Persistent organization-scoped actionable `notifications` table (onboarding/profile/property/security alerts + extensible categories for rent, payments, complaints) with deduplicating partial unique index and forced RLS.
+17. `0017_phase4_indexes_and_rbac.sql` — Adds `owner_dashboard.view` permission (excluding `TENANT`) and composite performance indexes across `properties`, `audit_logs`, `notifications`, and `dashboard_preferences`.
 
 ### Strict Rules
 

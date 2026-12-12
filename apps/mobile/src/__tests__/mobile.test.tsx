@@ -3,6 +3,7 @@ import {
   ALL_PERMISSION_KEYS,
   type AuthSessionData,
   type BusinessProfileData,
+  type DashboardOverviewPayload,
   type OnboardingStatePayload,
   type PropertyData,
   type PropertySettingsData,
@@ -713,6 +714,249 @@ describe('Roomorah Mobile Application (Expo)', () => {
     fireEvent.press(screen.getByTestId('mobile-settings-save-btn'));
     await waitFor(() => {
       expect(screen.getByText(/Property operational settings saved\./i)).toBeTruthy();
+    });
+  });
+
+  it('renders native Phase 4 owner dashboard KPIs, property filter, alerts, activity & TENANT RBAC restriction', async () => {
+    mockPush.mockClear();
+    mockSecureStoreMap.set('roomorah_access_token', 'mobile-access-p4');
+    mockSecureStoreMap.set('roomorah_refresh_token', 'mobile-refresh-p4');
+
+    const ownerSession: AuthSessionData = {
+      ...sampleAuthSession,
+      organizations: [
+        sampleAuthSession.organizations[0]!,
+        {
+          ...sampleAuthSession.organizations[0]!,
+          id: 'org-m-2',
+          name: 'Second PG Org',
+          slug: 'second-pg-org',
+        },
+      ],
+      activeWorkspace: {
+        ...sampleAuthSession.activeWorkspace!,
+        permissions: [...ALL_PERMISSION_KEYS],
+      },
+    };
+
+    const makeMobileOverview = (propFilter?: string | null): DashboardOverviewPayload => ({
+      organization: ownerSession.activeWorkspace!.organization,
+      businessProfile: null,
+      onboardingProgress: {
+        id: 'onb-p4',
+        organizationId: 'org-m-1',
+        currentStep: 2,
+        completedSteps: [1],
+        isCompleted: false,
+        completedAt: null,
+        createdAt: '2026-12-11T00:00:00.000Z',
+        updatedAt: '2026-12-11T00:00:00.000Z',
+      },
+      selectedPropertyId: propFilter ?? null,
+      selectedProperty: null,
+      period: '30d',
+      fromDate: '2026-11-11T00:00:00.000Z',
+      toDate: '2026-12-11T00:00:00.000Z',
+      kpis: [
+        {
+          key: 'total_properties',
+          availability: 'available',
+          value: propFilter ? 1 : 2,
+          unit: 'count',
+        },
+        { key: 'active_properties', availability: 'available', value: 1, unit: 'count' },
+        {
+          key: 'inactive_properties',
+          availability: 'available',
+          value: propFilter ? 0 : 1,
+          unit: 'count',
+        },
+        { key: 'total_rooms', availability: 'pending_phase', value: null, availableAfterPhase: 5 },
+      ],
+      properties: [],
+      allPropertiesSummary: [
+        {
+          id: 'prop-m-1',
+          propertyName: 'Arjun Mens Block',
+          propertyCode: 'ARJ-01',
+          status: 'active',
+          city: 'Chennai',
+        },
+      ],
+      financialOverview: {
+        permitted: true,
+        currency: 'INR',
+        billingFrequency: 'monthly',
+        rentDueDay: 5,
+        gracePeriodDays: 3,
+        lateFeeType: 'none',
+        lateFeeValue: '0.00',
+        defaultSecurityDeposit: '12000.00',
+        rentModuleAvailable: false,
+        expenseModuleAvailable: false,
+        expectedMonthlyRent: null,
+        totalCollectedRent: null,
+        outstandingRent: null,
+        partialPayments: null,
+        overdueRent: null,
+        collectionPercentage: null,
+        monthlyExpenseTotal: null,
+        netOperatingBalance: null,
+      },
+      propertyDistribution: {
+        totalProperties: 2,
+        byStatus: [],
+        byAccommodationType: [],
+        byCity: [],
+        byPropertyType: [],
+      },
+      recentActivities: [
+        {
+          id: 'act-m-1',
+          action: 'PROPERTY_CREATED',
+          targetType: 'property',
+          targetId: 'prop-m-1',
+          actorName: 'Arjun Kumar',
+          propertyName: 'Arjun Mens Block',
+          metadata: {},
+          createdAt: '2026-12-11T00:00:00.000Z',
+        },
+      ],
+      notifications: {
+        items: [
+          {
+            id: 'notif-m-1',
+            category: 'onboarding',
+            severity: 'warning',
+            notificationKey: 'ONBOARDING_INCOMPLETE',
+            title: 'Finish organization onboarding',
+            message: 'Complete onboarding setup.',
+            actionPath: '/app/onboarding',
+            propertyId: null,
+            metadata: {},
+            isRead: false,
+            readAt: null,
+            createdAt: '2026-12-11T00:00:00.000Z',
+          },
+        ],
+        unreadCount: 1,
+      },
+      availableQuickActions: ['complete_onboarding', 'add_property', 'view_properties'],
+    });
+
+    const apiFetch = jest.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const ok = (data: unknown) =>
+        new Response(
+          JSON.stringify({
+            success: true,
+            data,
+            meta: { requestId: 'm-p4', timestamp: '2026-12-11T00:00:00Z', version: '0.1.0' },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+
+      if (url.endsWith('/auth/me')) return ok(ownerSession);
+      if (url.endsWith('/version')) {
+        return ok({
+          name: 'roomorah-api',
+          version: '0.1.0',
+          apiPrefix: '/api/v1',
+          environment: 'test',
+        });
+      }
+      if (url.includes('/dashboard/overview')) {
+        const parsed = new URL(url, 'http://localhost');
+        return ok(makeMobileOverview(parsed.searchParams.get('propertyId')));
+      }
+      if (url.includes('/dashboard/preferences')) return ok({ preference: {} });
+      if (url.includes('/notifications/notif-m-1/read')) return ok({ unreadCount: 0 });
+      return ok({});
+    });
+
+    const client = createApiClient({
+      baseUrl: 'http://localhost:4000',
+      fetchImpl: apiFetch as unknown as typeof fetch,
+      getAccessToken: () => mockSecureStoreMap.get('roomorah_access_token') ?? null,
+    });
+
+    const { unmount } = render(
+      <MobileThemeProvider initialTheme="light">
+        <MobileLocaleProvider initialLocale="en">
+          <MobileAuthProvider client={client}>
+            <HomeWorkspaceScreen client={client} />
+          </MobileAuthProvider>
+        </MobileLocaleProvider>
+      </MobileThemeProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('mobile-kpi-total_properties').props.children).toBe('2');
+      expect(screen.getByText(/PROPERTY CREATED • Arjun Kumar/i)).toBeTruthy();
+      expect(screen.getByText(/Available after Phase 5/i)).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByTestId('mobile-filter-prop-ARJ-01'));
+    await waitFor(() => {
+      expect(screen.getByTestId('mobile-kpi-total_properties').props.children).toBe('1');
+    });
+
+    fireEvent.press(screen.getByTestId('mobile-mark-read-notif-m-1'));
+    await waitFor(() => {
+      expect(screen.queryByTestId('mobile-mark-read-notif-m-1')).toBeNull();
+    });
+
+    // Switch locale cleanly to Tamil
+    fireEvent.press(screen.getByTestId('mobile-lang-ta'));
+    await waitFor(() => {
+      expect(screen.getByText(/நிதி மேலோட்டம்/i)).toBeTruthy();
+    });
+    unmount();
+
+    // Verify TENANT cannot view owner dashboard on mobile
+    const tenantSession: AuthSessionData = {
+      ...ownerSession,
+      activeWorkspace: {
+        ...ownerSession.activeWorkspace!,
+        role: { id: 'r-ten', name: 'TENANT', displayName: 'Tenant', isSystemRole: true },
+        permissions: ['dashboard.view', 'rent.view'],
+      },
+    };
+    const tenantClient = createApiClient({
+      baseUrl: 'http://localhost:4000',
+      fetchImpl: (async (input: RequestInfo | URL) => {
+        const u = String(input);
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: u.endsWith('/auth/me')
+              ? tenantSession
+              : {
+                  name: 'roomorah-api',
+                  version: '0.1.0',
+                  apiPrefix: '/api/v1',
+                  environment: 'test',
+                },
+            meta: { requestId: 'm-t', timestamp: '2026-12-11T00:00:00Z', version: '0.1.0' },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }) as unknown as typeof fetch,
+      getAccessToken: () => 't-tok',
+    });
+
+    render(
+      <MobileThemeProvider initialTheme="light">
+        <MobileLocaleProvider initialLocale="en">
+          <MobileAuthProvider client={tenantClient}>
+            <HomeWorkspaceScreen client={tenantClient} />
+          </MobileAuthProvider>
+        </MobileLocaleProvider>
+      </MobileThemeProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/Owner Dashboard Restricted/i)).toBeTruthy();
     });
   });
 });

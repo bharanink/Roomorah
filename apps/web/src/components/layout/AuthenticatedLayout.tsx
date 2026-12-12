@@ -1,19 +1,29 @@
 import { SUPPORTED_LOCALES, getLocaleMetadata } from '@roomorah/i18n';
 import type { SupportedLocale } from '@roomorah/shared-types';
 import {
+  BedDouble,
+  Bell,
   BriefcaseBusiness,
   Building2,
+  CalendarClock,
+  CreditCard,
+  FileBarChart2,
   Globe,
   Home,
   IndianRupee,
   LayoutDashboard,
   LogOut,
   Menu,
+  MessageSquareWarning,
   Moon,
+  Receipt,
+  Search,
   Settings,
   Sparkles,
   Sun,
+  UserCheck,
   Users,
+  Wallet,
   X,
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -21,8 +31,22 @@ import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLocale } from '../../contexts/LocaleContext';
 import { useTheme } from '../../contexts/ThemeContext';
-import { Dropdown, Tooltip, cn, useToast } from '../ui';
+import { useWorkspaceFilter } from '../../contexts/WorkspaceFilterContext';
+import { apiClient } from '../../lib/api';
+import { Badge, Dropdown, Tooltip, cn, useToast } from '../ui';
 import { BrandLogo } from './BrandLogo';
+
+const FUTURE_NAV_ITEMS = [
+  { labelKey: 'workspace.nav.roomsBeds', icon: BedDouble, phase: 5 },
+  { labelKey: 'workspace.nav.tenants', icon: UserCheck, phase: 6 },
+  { labelKey: 'workspace.nav.bookings', icon: CalendarClock, phase: 7 },
+  { labelKey: 'workspace.nav.rent', icon: Receipt, phase: 8 },
+  { labelKey: 'workspace.nav.payments', icon: CreditCard, phase: 9 },
+  { labelKey: 'workspace.nav.expenses', icon: Wallet, phase: 10 },
+  { labelKey: 'workspace.nav.staff', icon: Users, phase: 11 },
+  { labelKey: 'workspace.nav.complaints', icon: MessageSquareWarning, phase: 12 },
+  { labelKey: 'workspace.nav.reports', icon: FileBarChart2, phase: 13 },
+] as const;
 
 export function AuthenticatedLayout({ children }: { children: ReactNode }) {
   const {
@@ -37,22 +61,34 @@ export function AuthenticatedLayout({ children }: { children: ReactNode }) {
   const { locale, t, switchLocale, localizedPath } = useLocale();
   const { theme, toggleTheme } = useTheme();
   const { pushToast } = useToast();
+  const {
+    selectedPropertyId,
+    setSelectedPropertyId,
+    globalSearch,
+    setGlobalSearch,
+    propertyOptions,
+    notifications,
+    setNotifications,
+  } = useWorkspaceFilter();
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [notifDrawerOpen, setNotifDrawerOpen] = useState(false);
+
+  const isTenant = activeWorkspace?.role.name === 'TENANT';
 
   const navItems = [
     {
-      label: t('workspace.nav.dashboard'),
+      label: t('workspace.nav.overview'),
       to: localizedPath('/app'),
       icon: LayoutDashboard,
       visible: true,
       end: true,
     },
     {
-      label: t('workspace.nav.onboarding'),
-      to: localizedPath('/app/onboarding'),
-      icon: Sparkles,
-      visible: hasPermission('onboarding.view'),
+      label: t('workspace.nav.properties'),
+      to: localizedPath('/app/properties'),
+      icon: Home,
+      visible: hasPermission('properties.view'),
       end: false,
     },
     {
@@ -63,10 +99,10 @@ export function AuthenticatedLayout({ children }: { children: ReactNode }) {
       end: false,
     },
     {
-      label: t('workspace.nav.properties'),
-      to: localizedPath('/app/properties'),
-      icon: Home,
-      visible: hasPermission('properties.view'),
+      label: t('workspace.nav.onboarding'),
+      to: localizedPath('/app/onboarding'),
+      icon: Sparkles,
+      visible: hasPermission('onboarding.view'),
       end: false,
     },
     {
@@ -115,6 +151,7 @@ export function AuthenticatedLayout({ children }: { children: ReactNode }) {
   const handleOrgSwitch = async (orgId: string) => {
     try {
       await switchOrganization(orgId);
+      setSelectedPropertyId('');
       pushToast({
         type: 'success',
         title: t('workspace.org.switchedToast'),
@@ -127,6 +164,31 @@ export function AuthenticatedLayout({ children }: { children: ReactNode }) {
     }
   };
 
+  const handlePropertyFilterChange = async (propertyId: string) => {
+    setSelectedPropertyId(propertyId);
+    try {
+      await apiClient.updateDashboardPreferences({
+        selectedPropertyId: propertyId ? propertyId : null,
+      });
+    } catch {
+      // Allow UI filtering even when preference persistence cannot complete
+    }
+  };
+
+  const handleMarkNotifRead = async (id: string) => {
+    try {
+      const res = await apiClient.markNotificationRead(id);
+      if (notifications) {
+        setNotifications({
+          items: notifications.items.map((n) => (n.id === id ? { ...n, isRead: true } : n)),
+          unreadCount: res.data.unreadCount,
+        });
+      }
+    } catch {
+      // Ignore transient errors
+    }
+  };
+
   const handleLogout = async () => {
     await logout();
     navigate(localizedPath('/login'));
@@ -136,6 +198,8 @@ export function AuthenticatedLayout({ children }: { children: ReactNode }) {
     await logoutAll();
     navigate(localizedPath('/login'));
   };
+
+  const unreadCount = notifications?.unreadCount ?? 0;
 
   return (
     <div className="flex min-h-screen flex-col bg-surface-canvas text-ink-primary">
@@ -173,9 +237,121 @@ export function AuthenticatedLayout({ children }: { children: ReactNode }) {
                 />
               </div>
             )}
+
+            {hasPermission('owner_dashboard.view') && propertyOptions.length > 0 && (
+              <div className="hidden xl:block">
+                <select
+                  aria-label={t('dashboard.topNav.propertyFilter')}
+                  value={selectedPropertyId}
+                  onChange={(e) => void handlePropertyFilterChange(e.target.value)}
+                  className="h-9 rounded-lg border border-line-subtle bg-surface-card px-3 text-sm font-medium text-ink-primary hover:bg-surface-subtle transition-colors"
+                >
+                  <option value="">{t('dashboard.topNav.allProperties')}</option>
+                  {propertyOptions.map((prop) => (
+                    <option key={prop.id} value={prop.id}>
+                      {prop.propertyName} ({prop.propertyCode})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
+            {hasPermission('owner_dashboard.view') && (
+              <div className="relative hidden md:block">
+                <Search
+                  className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-ink-muted"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  aria-label={t('dashboard.topNav.searchPlaceholder')}
+                  placeholder={t('dashboard.topNav.searchPlaceholder')}
+                  value={globalSearch}
+                  onChange={(e) => setGlobalSearch(e.target.value)}
+                  className="h-9 w-48 rounded-lg border border-line-subtle bg-surface-card pl-8 pr-3 text-xs text-ink-primary placeholder:text-ink-muted focus:border-brand-500"
+                />
+              </div>
+            )}
+
+            {hasPermission('owner_dashboard.view') && (
+              <div className="relative">
+                <button
+                  type="button"
+                  aria-label={t('dashboard.topNav.notifications')}
+                  aria-expanded={notifDrawerOpen}
+                  onClick={() => setNotifDrawerOpen((prev) => !prev)}
+                  className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-line-subtle bg-surface-card text-ink-primary hover:bg-surface-subtle transition-colors"
+                >
+                  <Bell className="h-4 w-4" aria-hidden="true" />
+                  {unreadCount > 0 && (
+                    <span
+                      data-testid="navbar-unread-badge"
+                      className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold text-white"
+                    >
+                      {unreadCount}
+                    </span>
+                  )}
+                </button>
+
+                {notifDrawerOpen && (
+                  <div className="absolute right-0 z-50 mt-2 w-80 rounded-2xl border border-line-subtle bg-surface-elevated p-4 shadow-elevated">
+                    <div className="flex items-center justify-between">
+                      <p className="text-sm font-semibold text-ink-primary">
+                        {t('dashboard.notifications.title')}
+                      </p>
+                      <button
+                        type="button"
+                        aria-label={t('common.close')}
+                        onClick={() => setNotifDrawerOpen(false)}
+                        className="rounded-lg p-1 text-ink-muted hover:bg-surface-subtle"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                    <div className="mt-3 max-h-72 space-y-2 overflow-y-auto">
+                      {!notifications || notifications.items.length === 0 ? (
+                        <p className="text-xs text-ink-secondary">
+                          {t('dashboard.notifications.empty')}
+                        </p>
+                      ) : (
+                        notifications.items.map((n) => (
+                          <div
+                            key={n.id}
+                            className="rounded-xl border border-line-subtle bg-surface-card p-2.5 text-xs"
+                          >
+                            <p className="font-semibold text-ink-primary">{n.title}</p>
+                            <p className="mt-0.5 text-ink-secondary">{n.message}</p>
+                            <div className="mt-2 flex items-center justify-between gap-2">
+                              {n.actionPath && (
+                                <Link
+                                  to={localizedPath(n.actionPath)}
+                                  onClick={() => setNotifDrawerOpen(false)}
+                                  className="font-semibold text-brand-600 hover:underline dark:text-brand-400"
+                                >
+                                  {t('common.learnMore')}
+                                </Link>
+                              )}
+                              {!n.isRead && (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleMarkNotifRead(n.id)}
+                                  className="font-semibold text-ink-muted hover:text-ink-primary"
+                                >
+                                  {t('dashboard.notifications.markRead')}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             <Dropdown
               label={activeLocaleMeta.nativeLabel}
               ariaLabel={t('common.selectLanguage')}
@@ -214,7 +390,7 @@ export function AuthenticatedLayout({ children }: { children: ReactNode }) {
       </header>
 
       <div className="mx-auto flex w-full max-w-7xl flex-1 gap-6 px-4 py-6 sm:px-6 lg:px-8">
-        <aside className="hidden w-60 shrink-0 lg:block">
+        <aside className="hidden w-64 shrink-0 lg:block">
           <div className="rounded-2xl border border-line-subtle bg-surface-card p-3 space-y-1">
             {navItems.map((item) => {
               const Icon = item.icon;
@@ -237,11 +413,42 @@ export function AuthenticatedLayout({ children }: { children: ReactNode }) {
                 </NavLink>
               );
             })}
+
+            {!isTenant && (
+              <div className="mt-3 border-t border-line-subtle pt-3 space-y-1">
+                {FUTURE_NAV_ITEMS.map((future) => {
+                  const Icon = future.icon;
+                  return (
+                    <div
+                      key={future.labelKey}
+                      aria-disabled="true"
+                      title={t('workspace.nav.futureModuleDisabled', { phase: future.phase })}
+                      className="flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-medium text-ink-muted/80 select-none"
+                    >
+                      <span className="flex items-center gap-2.5 truncate">
+                        <Icon className="h-4 w-4 shrink-0 opacity-60" aria-hidden="true" />
+                        <span className="truncate">
+                          {t(future.labelKey as Parameters<typeof t>[0])}
+                        </span>
+                      </span>
+                      <Badge variant="neutral">
+                        {t('workspace.nav.futurePhaseBadge', { phase: future.phase })}
+                      </Badge>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {user && (
             <div className="mt-4 rounded-2xl border border-line-subtle bg-surface-card p-4">
-              <p className="text-sm font-semibold text-ink-primary truncate">{user.fullName}</p>
+              <Link
+                to={localizedPath('/app/settings')}
+                className="block text-sm font-semibold text-ink-primary truncate hover:underline"
+              >
+                {user.fullName}
+              </Link>
               <p className="text-xs text-ink-muted truncate">{user.email}</p>
               <button
                 type="button"

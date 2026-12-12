@@ -239,6 +239,60 @@ describe('Phase 3 Web Workspace — Onboarding, Business Profile, Properties & P
           };
           return jsonResponse({ progress: onboardingState.progress });
         }
+        if (url.includes('/dashboard/overview')) {
+          return jsonResponse({
+            organization: makeSession().activeWorkspace!.organization,
+            businessProfile: onboardingState.businessProfile,
+            onboardingProgress: onboardingState.progress,
+            selectedPropertyId: null,
+            selectedProperty: null,
+            period: '30d',
+            fromDate: '2026-11-11T00:00:00.000Z',
+            toDate: '2026-12-11T00:00:00.000Z',
+            kpis: [],
+            properties: onboardingState.properties.map((p) => ({ ...p, settings: null })),
+            allPropertiesSummary: onboardingState.properties.map((p) => ({
+              id: p.id,
+              propertyName: p.propertyName,
+              propertyCode: p.propertyCode,
+              status: p.status,
+              city: p.city,
+            })),
+            financialOverview: {
+              permitted: false,
+              currency: 'INR',
+              billingFrequency: null,
+              rentDueDay: null,
+              gracePeriodDays: null,
+              lateFeeType: null,
+              lateFeeValue: null,
+              defaultSecurityDeposit: null,
+              rentModuleAvailable: false,
+              expenseModuleAvailable: false,
+              expectedMonthlyRent: null,
+              totalCollectedRent: null,
+              outstandingRent: null,
+              partialPayments: null,
+              overdueRent: null,
+              collectionPercentage: null,
+              monthlyExpenseTotal: null,
+              netOperatingBalance: null,
+            },
+            propertyDistribution: {
+              totalProperties: onboardingState.properties.length,
+              byStatus: [],
+              byAccommodationType: [],
+              byCity: [],
+              byPropertyType: [],
+            },
+            recentActivities: [],
+            notifications: { items: [], unreadCount: 0 },
+            availableQuickActions: [],
+          });
+        }
+        if (url.includes('/dashboard/activity')) {
+          return jsonResponse({ items: [], page: 1, limit: 6, total: 0, totalPages: 1 });
+        }
         return jsonResponse({ code: 'NOT_FOUND', message: `Unhandled ${url}` }, 404);
       });
     vi.stubGlobal('fetch', fetchMock);

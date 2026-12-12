@@ -7,6 +7,7 @@ import { ToastProvider } from './components/ui';
 import { AuthProvider } from './contexts/AuthContext';
 import { LocaleProvider } from './contexts/LocaleContext';
 import { ThemeProvider } from './contexts/ThemeContext';
+import { WorkspaceFilterProvider } from './contexts/WorkspaceFilterContext';
 import { AboutPage } from './pages/AboutPage';
 import { ContactPage } from './pages/ContactPage';
 import { FeaturesPage } from './pages/FeaturesPage';
@@ -55,9 +56,11 @@ function PublicOutlet() {
 function AuthenticatedOutlet() {
   return (
     <ProtectedRoute>
-      <AuthenticatedLayout>
-        <Outlet />
-      </AuthenticatedLayout>
+      <WorkspaceFilterProvider>
+        <AuthenticatedLayout>
+          <Outlet />
+        </AuthenticatedLayout>
+      </WorkspaceFilterProvider>
     </ProtectedRoute>
   );
 }

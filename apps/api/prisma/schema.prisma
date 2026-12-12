@@ -64,6 +64,8 @@ model User {
   emailVerificationTokens EmailVerificationToken[]
   passwordResetTokens     PasswordResetToken[]
   auditLogs               AuditLog[]               @relation("AuditActor")
+  dashboardPreferences    DashboardPreference[]
+  notifications           Notification[]
 
   @@index([status], map: "idx_users_status")
   @@map("users")
@@ -88,6 +90,8 @@ model Organization {
   properties              Property[]
   organizationPreferences OrganizationPreferences?
   onboardingProgress      OnboardingProgress?
+  dashboardPreferences    DashboardPreference[]
+  notifications           Notification[]
 
   @@index([ownerId, status], map: "idx_organizations_owner")
   @@map("organizations")
@@ -270,8 +274,10 @@ model Property {
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  settings     PropertySettings?
+  organization         Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  settings             PropertySettings?
+  dashboardPreferences DashboardPreference[]
+  notifications        Notification[]
 
   @@unique([organizationId, propertyCode], map: "properties_org_code_key")
   @@unique([organizationId, id], map: "properties_org_id_composite_key")
@@ -340,4 +346,48 @@ model OnboardingProgress {
 
   @@index([organizationId, isCompleted], map: "idx_onboarding_org_completed")
   @@map("onboarding_progress")
+}
+
+model DashboardPreference {
+  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId     String   @map("organization_id") @db.Uuid
+  userId             String   @map("user_id") @db.Uuid
+  selectedPropertyId String?  @map("selected_property_id") @db.Uuid
+  defaultPeriod      String   @default("30d") @map("default_period") @db.VarChar(16)
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user             User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  selectedProperty Property?    @relation(fields: [organizationId, selectedPropertyId], references: [organizationId, id], onDelete: NoAction)
+
+  @@unique([organizationId, userId], map: "dashboard_preferences_org_user_key")
+  @@index([organizationId, userId], map: "idx_dashboard_preferences_org_user")
+  @@map("dashboard_preferences")
+}
+
+model Notification {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId  String    @map("organization_id") @db.Uuid
+  userId          String?   @map("user_id") @db.Uuid
+  propertyId      String?   @map("property_id") @db.Uuid
+  category        String    @db.VarChar(32)
+  severity        String    @default("info") @db.VarChar(16)
+  notificationKey String?   @map("notification_key") @db.VarChar(120)
+  title           String    @db.VarChar(180)
+  message         String    @db.Text
+  actionPath      String?   @map("action_path") @db.VarChar(255)
+  metadata        Json      @default("{}")
+  isRead          Boolean   @default(false) @map("is_read")
+  readAt          DateTime? @map("read_at") @db.Timestamptz(3)
+  resolvedAt      DateTime? @map("resolved_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user         User?        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  property     Property?    @relation(fields: [organizationId, propertyId], references: [organizationId, id], onDelete: NoAction)
+
+  @@index([organizationId, isRead, resolvedAt, createdAt(sort: Desc)], map: "idx_notifications_org_unread_created")
+  @@map("notifications")
 }

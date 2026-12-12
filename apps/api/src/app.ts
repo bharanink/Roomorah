@@ -17,10 +17,12 @@ import { createLogoStorageAdapter, type LogoStorageAdapter } from './lib/storage
 import { createAuthMiddleware } from './plugins/auth.js';
 import { registerAuthRoutes } from './routes/v1/auth.routes.js';
 import { registerBusinessRoutes } from './routes/v1/business.routes.js';
+import { registerDashboardRoutes } from './routes/v1/dashboard.routes.js';
 import { registerOrganizationRoutes } from './routes/v1/organization.routes.js';
 import { registerSystemRoutes } from './routes/v1/system.routes.js';
 import { AuthService } from './services/auth.service.js';
 import { BusinessProfileService } from './services/business-profile.service.js';
+import { DashboardService } from './services/dashboard.service.js';
 import { OnboardingService } from './services/onboarding.service.js';
 import { OrganizationService } from './services/organization.service.js';
 import { PreferencesService } from './services/preferences.service.js';
@@ -148,6 +150,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
           description: 'INR financial defaults and billing settings',
         },
         { name: 'Onboarding', description: 'Multi-step organization onboarding progress' },
+        { name: 'Dashboard', description: 'Owner dashboard KPIs, analytics, activity & alerts' },
       ],
     },
   });
@@ -168,6 +171,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const propertyService = new PropertyService(prisma, env);
   const preferencesService = new PreferencesService(prisma, env);
   const onboardingService = new OnboardingService(prisma, env);
+  const dashboardService = new DashboardService(prisma, env);
   const authenticate = createAuthMiddleware(prisma, env);
 
   app.setNotFoundHandler((request, reply) => {
@@ -257,6 +261,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
         propertyService,
         preferencesService,
         onboardingService,
+        authenticate,
+      });
+      await registerDashboardRoutes(v1, {
+        env,
+        dashboardService,
         authenticate,
       });
     },

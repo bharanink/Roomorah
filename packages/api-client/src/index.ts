@@ -8,8 +8,18 @@ import type {
   ContactInquiryReceipt,
   CreateOrganizationRequest,
   CreatePropertyInput,
+  DashboardActivityPayload,
+  DashboardAnalyticsData,
+  DashboardNotificationsPayload,
+  DashboardOverviewPayload,
+  DashboardPeriod,
+  DashboardPreferenceData,
+  DashboardPropertyDistributionData,
+  DashboardPropertyOverviewItem,
+  DashboardPropertySortField,
   ForgotPasswordRequest,
   HealthStatusData,
+  KpiCardItem,
   LoginRequest,
   OnboardingProgressData,
   OnboardingStatePayload,
@@ -24,6 +34,7 @@ import type {
   RegisterRequest,
   ResetPasswordRequest,
   RoleSummary,
+  SortDirection,
   UpdateMemberRoleRequest,
   UpdateOnboardingProgressInput,
   UpdateOrganizationRequest,
@@ -511,6 +522,135 @@ export class RoomorahApiClient {
     return this.request('/api/v1/onboarding/complete', {
       method: 'POST',
       body: JSON.stringify({}),
+    });
+  }
+
+  // Phase 4: Owner Dashboard, Analytics, Activity & Notifications
+  private buildQueryString(params?: Record<string, string | number | undefined>): string {
+    const query = new URLSearchParams();
+    if (params) {
+      for (const [k, v] of Object.entries(params)) {
+        if (v !== undefined && String(v).trim() !== '') {
+          query.set(k, String(v).trim());
+        }
+      }
+    }
+    const qs = query.toString();
+    return qs ? `?${qs}` : '';
+  }
+
+  getDashboardOverview(params?: {
+    propertyId?: string;
+    period?: DashboardPeriod;
+    fromDate?: string;
+    toDate?: string;
+    search?: string;
+  }): Promise<ApiSuccessResponse<DashboardOverviewPayload>> {
+    return this.request(`/api/v1/dashboard/overview${this.buildQueryString(params)}`);
+  }
+
+  getDashboardKpis(params?: {
+    propertyId?: string;
+    period?: DashboardPeriod;
+    fromDate?: string;
+    toDate?: string;
+  }): Promise<ApiSuccessResponse<{ kpis: readonly KpiCardItem[]; propertyId: string | null }>> {
+    return this.request(`/api/v1/dashboard/kpis${this.buildQueryString(params)}`);
+  }
+
+  getDashboardProperties(params?: {
+    propertyId?: string;
+    search?: string;
+    status?: PropertyStatus | '';
+    sortBy?: DashboardPropertySortField;
+    sortOrder?: SortDirection;
+    page?: number;
+    limit?: number;
+  }): Promise<
+    ApiSuccessResponse<{
+      items: readonly DashboardPropertyOverviewItem[];
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
+    }>
+  > {
+    return this.request(`/api/v1/dashboard/properties${this.buildQueryString(params)}`);
+  }
+
+  getDashboardActivity(params?: {
+    propertyId?: string;
+    action?: string;
+    fromDate?: string;
+    toDate?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<ApiSuccessResponse<DashboardActivityPayload>> {
+    return this.request(`/api/v1/dashboard/activity${this.buildQueryString(params)}`);
+  }
+
+  getDashboardNotifications(): Promise<ApiSuccessResponse<DashboardNotificationsPayload>> {
+    return this.request('/api/v1/dashboard/notifications');
+  }
+
+  markNotificationRead(
+    notificationId: string,
+  ): Promise<ApiSuccessResponse<{ unreadCount: number }>> {
+    return this.request(`/api/v1/dashboard/notifications/${notificationId}/read`, {
+      method: 'PATCH',
+      body: JSON.stringify({}),
+    });
+  }
+
+  markAllNotificationsRead(): Promise<ApiSuccessResponse<{ unreadCount: number }>> {
+    return this.request('/api/v1/dashboard/notifications/read-all', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  }
+
+  getDashboardAnalytics(params?: {
+    propertyId?: string;
+    period?: DashboardPeriod;
+    fromDate?: string;
+    toDate?: string;
+  }): Promise<ApiSuccessResponse<DashboardAnalyticsData>> {
+    return this.request(`/api/v1/dashboard/analytics${this.buildQueryString(params)}`);
+  }
+
+  getDashboardPropertyDistribution(params?: {
+    propertyId?: string;
+  }): Promise<ApiSuccessResponse<DashboardPropertyDistributionData>> {
+    return this.request(
+      `/api/v1/dashboard/analytics/property-distribution${this.buildQueryString(params)}`,
+    );
+  }
+
+  getDashboardFinancialAnalytics(params?: {
+    propertyId?: string;
+    period?: DashboardPeriod;
+    fromDate?: string;
+    toDate?: string;
+  }): Promise<ApiSuccessResponse<DashboardAnalyticsData['financialAnalytics']>> {
+    return this.request(`/api/v1/dashboard/analytics/financial${this.buildQueryString(params)}`);
+  }
+
+  getDashboardOccupancyAnalytics(params?: {
+    propertyId?: string;
+    period?: DashboardPeriod;
+    fromDate?: string;
+    toDate?: string;
+  }): Promise<ApiSuccessResponse<DashboardAnalyticsData['occupancyAnalytics']>> {
+    return this.request(`/api/v1/dashboard/analytics/occupancy${this.buildQueryString(params)}`);
+  }
+
+  updateDashboardPreferences(input: {
+    selectedPropertyId?: string | null;
+    defaultPeriod?: DashboardPeriod;
+  }): Promise<ApiSuccessResponse<{ preference: DashboardPreferenceData }>> {
+    return this.request('/api/v1/dashboard/preferences', {
+      method: 'PUT',
+      body: JSON.stringify(input),
     });
   }
 }

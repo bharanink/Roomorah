@@ -90,6 +90,18 @@ Internal exceptions never expose stack traces, credentials, or database connecti
 | `GET`    | `/api/v1/onboarding`                                               | Get 6-step onboarding progress & summary (`onboarding.view`)        | Active Tenant + RBAC        |
 | `PUT`    | `/api/v1/onboarding/progress`                                      | Persist onboarding step progress (`onboarding.manage`)              | Active Tenant + RBAC + CSRF |
 | `POST`   | `/api/v1/onboarding/complete`                                      | Validate & complete onboarding (`onboarding.manage`, audited)       | Active Tenant + RBAC + CSRF |
+| `GET`    | `/api/v1/dashboard/overview`                                       | Owner dashboard KPIs, distribution, financials, activity & alerts   | `owner_dashboard.view`      |
+| `GET`    | `/api/v1/dashboard/kpis`                                           | Property KPIs & future-phase metric readiness                       | `owner_dashboard.view`      |
+| `GET`    | `/api/v1/dashboard/properties`                                     | Filterable, searchable, sortable, paginated PG properties overview  | `owner_dashboard.view`      |
+| `GET`    | `/api/v1/dashboard/activity`                                       | Paginated & sanitized audited activity log                          | `owner_dashboard.view`      |
+| `GET`    | `/api/v1/dashboard/notifications`                                  | Active organization/user alerts and unread counts                   | `owner_dashboard.view`      |
+| `PATCH`  | `/api/v1/dashboard/notifications/:notificationId/read`             | Mark single notification read in PostgreSQL                         | `owner_dashboard.view`+CSRF |
+| `POST`   | `/api/v1/dashboard/notifications/read-all`                         | Mark all active notifications read                                  | `owner_dashboard.view`+CSRF |
+| `GET`    | `/api/v1/dashboard/analytics`                                      | Property distribution, comparison & future analytics placeholders   | `owner_dashboard.view`      |
+| `GET`    | `/api/v1/dashboard/analytics/property-distribution`                | Breakdown by status, accommodation category, city & type            | `owner_dashboard.view`      |
+| `GET`    | `/api/v1/dashboard/analytics/financial`                            | Rent analytics readiness (redacted if missing financial view perm)  | Financial View RBAC         |
+| `GET`    | `/api/v1/dashboard/analytics/occupancy`                            | Occupancy analytics readiness endpoint                              | `properties.view`           |
+| `PUT`    | `/api/v1/dashboard/preferences`                                    | Save persistent selected property filter and default date period    | `owner_dashboard.view`+CSRF |
 
 ---
 

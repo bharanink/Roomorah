@@ -314,3 +314,90 @@ export const onboardingProgressSchema = z.object({
 
 export const MAX_LOGO_SIZE_BYTES = 2 * 1024 * 1024;
 export const ALLOWED_LOGO_MIME_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
+
+// =============================================================================
+// Phase 4: Owner Dashboard, Analytics, Activity & Notification Filters
+// =============================================================================
+
+export const dashboardPeriodSchema = z.enum(['7d', '30d', '3m', '6m', '12m', 'custom']);
+
+const optionalDateStringSchema = z
+  .string()
+  .trim()
+  .optional()
+  .refine((val) => !val || !Number.isNaN(Date.parse(val)), 'validation.dateRangeInvalid');
+
+export const dashboardFilterQuerySchema = z
+  .object({
+    propertyId: z.string().uuid('validation.propertyIdInvalid').optional(),
+    period: dashboardPeriodSchema.default('30d'),
+    fromDate: optionalDateStringSchema,
+    toDate: optionalDateStringSchema,
+    search: z.string().trim().max(120).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.fromDate && data.toDate) {
+      const fromMs = Date.parse(data.fromDate);
+      const toMs = Date.parse(data.toDate);
+      if (fromMs > toMs) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['toDate'],
+          message: 'validation.dateRangeInvalid',
+        });
+      }
+      const diffDays = (toMs - fromMs) / (1000 * 60 * 60 * 24);
+      if (diffDays > 730) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['toDate'],
+          message: 'validation.dateRangeInvalid',
+        });
+      }
+    }
+    if (data.period === 'custom' && (!data.fromDate || !data.toDate)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['fromDate'],
+        message: 'validation.dateRangeInvalid',
+      });
+    }
+  });
+
+export const dashboardPropertiesQuerySchema = z.object({
+  propertyId: z.string().uuid('validation.propertyIdInvalid').optional(),
+  search: z.string().trim().max(120).optional(),
+  status: propertyStatusSchema.optional(),
+  sortBy: z.enum(['name', 'createdAt']).default('createdAt'),
+  sortOrder: z.enum(['asc', 'desc']).default('desc'),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+
+export const dashboardActivityQuerySchema = z
+  .object({
+    propertyId: z.string().uuid('validation.propertyIdInvalid').optional(),
+    action: z.string().trim().max(80).optional(),
+    fromDate: optionalDateStringSchema,
+    toDate: optionalDateStringSchema,
+    page: z.coerce.number().int().min(1).default(1),
+    limit: z.coerce.number().int().min(1).max(50).default(10),
+  })
+  .superRefine((data, ctx) => {
+    if (data.fromDate && data.toDate && Date.parse(data.fromDate) > Date.parse(data.toDate)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['toDate'],
+        message: 'validation.dateRangeInvalid',
+      });
+    }
+  });
+
+export const dashboardPreferencesUpdateSchema = z
+  .object({
+    selectedPropertyId: z.string().uuid('validation.propertyIdInvalid').nullable().optional(),
+    defaultPeriod: dashboardPeriodSchema.optional(),
+  })
+  .refine((val) => val.selectedPropertyId !== undefined || val.defaultPeriod !== undefined, {
+    message: 'validation.atLeastOneField',
+  });

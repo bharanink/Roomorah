@@ -177,6 +177,8 @@ async function cmdVerify() {
     'property_settings',
     'organization_preferences',
     'onboarding_progress',
+    'dashboard_preferences',
+    'notifications',
   ];
 
   await withPgClient(async (client) => {
@@ -204,6 +206,8 @@ async function cmdVerify() {
       'property_settings',
       'organization_preferences',
       'onboarding_progress',
+      'dashboard_preferences',
+      'notifications',
     ];
     for (const table of rlsRequired) {
       if (!tableMap.get(table)) {
