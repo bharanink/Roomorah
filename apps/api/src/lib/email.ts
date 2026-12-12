@@ -7,7 +7,7 @@ export interface EmailMessage {
   subject: string;
   text: string;
   html: string;
-  kind: 'verify_email' | 'password_reset';
+  kind: 'verify_email' | 'password_reset' | 'payment_reminder';
 }
 
 export interface EmailAdapter {

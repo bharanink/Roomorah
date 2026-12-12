@@ -79,6 +79,8 @@ import { NewAllocationMobileScreen } from '../../app/allocations/new';
 import { AllocationDetailMobileScreen } from '../../app/allocations/[allocationId]';
 import { BillingOverviewMobileScreen } from '../../app/billing/index';
 import { InvoiceDetailMobileScreen } from '../../app/billing/[invoiceId]';
+import { PaymentsMobileScreen } from '../../app/payments/index';
+import { PaymentDetailMobileScreen } from '../../app/payments/[paymentId]';
 import RegisterScreen from '../../app/register';
 
 const sampleAuthSession: AuthSessionData = {
@@ -1895,6 +1897,224 @@ describe('Roomorah Mobile Application (Expo)', () => {
     fireEvent.press(screen.getByTestId('mobile-issue-invoice-btn'));
     await waitFor(() => {
       expect(screen.getByText('INV-202612-0009')).toBeTruthy();
+    });
+  });
+
+  it('Phase 9: renders live Payment Dashboard, collects offline cash payment, and displays Payment Detail & Receipt natively', async () => {
+    const payOwnerSession: AuthSessionData = {
+      ...sampleAuthSession,
+      activeWorkspace: {
+        ...sampleAuthSession.activeWorkspace!,
+        permissions: ALL_PERMISSION_KEYS,
+      },
+    };
+    const samplePay = {
+      id: 'pay-m-1',
+      organizationId: 'org-1',
+      propertyId: 'prop-1',
+      propertyName: 'Alpha PG',
+      tenantId: 'ten-1',
+      tenantCode: 'TEN-0001',
+      tenantName: 'Karthik Sundaram',
+      invoiceId: 'inv-m-1',
+      invoiceNumber: 'INV-202612-0009',
+      invoiceTotalAmount: '9000.00',
+      invoiceBalanceDue: '4000.00',
+      paymentCode: 'PAY-202612-0001',
+      paymentMethod: 'cash',
+      customMethodLabel: null,
+      currency: 'INR',
+      amount: '5000.00',
+      refundedAmount: '0.00',
+      creditAppliedAmount: '0.00',
+      transactionReference: null,
+      gatewayProvider: null,
+      gatewayOrderId: null,
+      gatewayPaymentId: null,
+      paymentDate: '2026-12-12T08:00:00.000Z',
+      status: 'successful',
+      isOffline: true,
+      hasProof: false,
+      proofMimeType: null,
+      notes: null,
+      collectedByName: 'Arjun',
+      receiptId: 'rcpt-m-1',
+      receiptNumber: 'RCPT-202612-0001',
+      createdAt: '2026-12-12T08:00:00.000Z',
+      updatedAt: '2026-12-12T08:00:00.000Z',
+      allocations: [],
+      receipt: {
+        id: 'rcpt-m-1',
+        organizationId: 'org-1',
+        paymentId: 'pay-m-1',
+        invoiceId: 'inv-m-1',
+        tenantId: 'ten-1',
+        receiptNumber: 'RCPT-202612-0001',
+        organizationNameSnapshot: 'MetroStay PG',
+        propertyDetailsSnapshot: 'Alpha PG - Chennai',
+        tenantNameSnapshot: 'Karthik Sundaram',
+        tenantCodeSnapshot: 'TEN-0001',
+        invoiceNumberSnapshot: 'INV-202612-0009',
+        paymentMethod: 'cash',
+        transactionReference: null,
+        paymentDate: '2026-12-12T08:00:00.000Z',
+        amountReceived: '5000.00',
+        previousOutstanding: '9000.00',
+        remainingBalance: '4000.00',
+        receivedByName: 'Arjun',
+        paymentStatusSnapshot: 'successful',
+        isCorrection: false,
+        supersededByReceiptId: null,
+        createdAt: '2026-12-12T08:00:00.000Z',
+      },
+      refunds: [],
+      reversal: null,
+      reconciliations: [],
+    };
+    const sampleInv = {
+      id: 'inv-m-1',
+      organizationId: 'org-1',
+      propertyId: 'prop-1',
+      tenantId: 'ten-1',
+      allocationId: 'alloc-1',
+      billingCycleId: null,
+      invoiceNumber: 'INV-202612-0009',
+      billingPeriodKey: '2026-12',
+      currency: 'INR',
+      organizationNameSnapshot: 'MetroStay PG',
+      propertyNameSnapshot: 'Alpha PG',
+      propertyAddressSnapshot: 'Chennai',
+      tenantCodeSnapshot: 'TEN-0001',
+      tenantNameSnapshot: 'Karthik Sundaram',
+      roomNumberSnapshot: '101',
+      bedLabelSnapshot: 'B1',
+      periodStart: '2026-12-01',
+      periodEnd: '2026-12-31',
+      invoiceDate: '2026-12-01',
+      dueDate: '2026-12-05',
+      baseMonthlyRent: '9000.00',
+      proratedRent: '9000.00',
+      additionalChargesTotal: '0.00',
+      discountTotal: '0.00',
+      lateFeeTotal: '0.00',
+      adjustmentsTotal: '0.00',
+      taxRatePercent: '0.00',
+      taxLabel: null,
+      taxAmount: '0.00',
+      totalAmount: '9000.00',
+      amountPaid: '5000.00',
+      balanceDue: '4000.00',
+      previousOutstandingReference: '0.00',
+      prorationDetails: {
+        isProrated: false,
+        method: 'actual_days',
+        totalDaysInPeriod: 31,
+        eligibleDays: 31,
+        segments: [],
+      },
+      status: 'partially_paid',
+      notes: null,
+      cancellationReason: null,
+      issuedAt: '2026-12-01T00:00:00.000Z',
+      cancelledAt: null,
+      createdAt: '2026-12-01T00:00:00.000Z',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    };
+    const ok = (data: unknown) =>
+      new Response(
+        JSON.stringify({
+          success: true,
+          data,
+          meta: { requestId: 'mob-9', timestamp: new Date().toISOString(), version: '0.1.0' },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+
+    await mockSecureStoreMap.set('roomorah_access_token', 'mobile-token-9');
+    const apiFetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/api/v1/auth/me')) return ok(payOwnerSession);
+      if (url.includes('/api/v1/payments/reports/summary')) {
+        return ok({
+          currency: 'INR',
+          todaysCollections: '5000.00',
+          thisMonthGrossCollections: '5000.00',
+          thisMonthRefunds: '0.00',
+          thisMonthNetCollections: '5000.00',
+          totalGrossCollected: '5000.00',
+          totalRefunds: '0.00',
+          totalNetCollected: '5000.00',
+          totalOutstanding: '4000.00',
+          totalOverdue: '4000.00',
+          partialPaymentsTotal: '5000.00',
+          partialPaymentsCount: 1,
+          successfulOnlineTotal: '0.00',
+          successfulOnlineCount: 0,
+          cashCollectionsTotal: '5000.00',
+          cashCollectionsCount: 1,
+          pendingTransactionsCount: 0,
+          failedTransactionsCount: 0,
+          methodBreakdown: [{ method: 'cash', totalAmount: '5000.00', count: 1 }],
+          byProperty: [],
+          dailyTrend: [],
+          monthlyTrend: [],
+        });
+      }
+      if (url.includes('/api/v1/billing/invoices')) {
+        return ok({ items: [sampleInv], page: 1, limit: 25, total: 1, totalPages: 1 });
+      }
+      if (url.includes('/api/v1/payments/pay-m-1/reverse') && init?.method === 'POST') {
+        return ok({ payment: { ...samplePay, status: 'reversed' } });
+      }
+      if (url.includes('/api/v1/payments/pay-m-1')) {
+        return ok({ payment: samplePay });
+      }
+      if (url.includes('/api/v1/payments') && init?.method === 'POST') {
+        return ok({ payment: samplePay, created: true });
+      }
+      if (url.includes('/api/v1/payments')) {
+        return ok({ items: [samplePay], page: 1, limit: 25, total: 1, totalPages: 1 });
+      }
+      return ok({});
+    });
+
+    const client = createApiClient({
+      baseUrl: 'http://localhost:4000',
+      fetchImpl: apiFetch as unknown as typeof fetch,
+      getAccessToken: () => mockSecureStoreMap.get('roomorah_access_token') ?? null,
+    });
+
+    const payList = render(
+      <MobileThemeProvider initialTheme="light">
+        <MobileLocaleProvider initialLocale="en">
+          <MobileAuthProvider client={client}>
+            <PaymentsMobileScreen client={client} />
+          </MobileAuthProvider>
+        </MobileLocaleProvider>
+      </MobileThemeProvider>,
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId('mobile-pay-today')).toBeTruthy();
+      expect(screen.getByText(/PAY-202612-0001/)).toBeTruthy();
+    });
+    fireEvent.press(screen.getByTestId('mobile-pay-collect-btn'));
+    await waitFor(() => {
+      expect(apiFetch).toHaveBeenCalled();
+    });
+    payList.unmount();
+
+    render(
+      <MobileThemeProvider initialTheme="dark">
+        <MobileLocaleProvider initialLocale="ta">
+          <MobileAuthProvider client={client}>
+            <PaymentDetailMobileScreen client={client} overridePaymentId="pay-m-1" />
+          </MobileAuthProvider>
+        </MobileLocaleProvider>
+      </MobileThemeProvider>,
+    );
+    await waitFor(() => {
+      expect(screen.getByText(/RCPT-202612-0001/)).toBeTruthy();
+      expect(screen.getByTestId('mobile-pay-reverse-btn')).toBeTruthy();
     });
   });
 });

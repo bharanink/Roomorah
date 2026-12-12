@@ -1234,6 +1234,7 @@ export const upsertRentSettingSchema = z
     autoGenerateEnabled: z.boolean().optional().default(true),
     billFutureReservations: z.boolean().optional().default(false),
     autoIncludeRecurringCharges: z.boolean().optional().default(true),
+    allowOverpaymentCredit: z.boolean().optional().default(false),
     effectiveFrom: isoDaySchema.optional(),
     notes: optionalTrimmedString(1000),
     reason: optionalTrimmedString(255),
@@ -1504,4 +1505,178 @@ export const billingReportQuerySchema = z.object({
   propertyId: z.string().uuid('validation.propertyIdInvalid').optional(),
   billingPeriodKey: z.string().trim().max(32).optional(),
   months: z.coerce.number().int().min(1).max(24).default(6),
+});
+
+// =============================================================================
+// Phase 9: Payments, Razorpay Gateway, Receipts, Refunds, Reconciliation & Reminders
+// =============================================================================
+
+export const paymentMethodSchema = z.enum([
+  'cash',
+  'upi',
+  'bank_transfer',
+  'neft',
+  'rtgs',
+  'imps',
+  'cheque',
+  'payment_gateway',
+  'other',
+]);
+
+export const paymentStatusSchema = z.enum([
+  'initiated',
+  'pending',
+  'successful',
+  'failed',
+  'reversed',
+  'partially_refunded',
+  'refunded',
+]);
+
+export const refundTypeSchema = z.enum(['full', 'partial']);
+export const refundChannelSchema = z.enum([
+  'gateway_razorpay',
+  'offline_cash',
+  'offline_bank',
+  'offline_upi',
+]);
+export const reconciliationSourceSchema = z.enum([
+  'razorpay_settlement',
+  'upi_utr',
+  'bank_statement',
+  'manual',
+]);
+export const reconciliationStatusSchema = z.enum([
+  'matched',
+  'unmatched',
+  'duplicate',
+  'discrepancy',
+  'manual_resolved',
+]);
+
+export const createPaymentSchema = z
+  .object({
+    invoiceId: z.string().uuid('validation.invoiceIdInvalid'),
+    amount: positiveMonetarySchema,
+    paymentMethod: paymentMethodSchema,
+    customMethodLabel: optionalTrimmedString(80),
+    transactionReference: optionalTrimmedString(160),
+    paymentDate: z.string().datetime().optional().or(isoDaySchema.optional()),
+    notes: optionalTrimmedString(1000),
+    idempotencyKey: optionalTrimmedString(160),
+    invoiceItemAllocations: z
+      .array(
+        z.object({
+          invoiceItemId: z.string().uuid(),
+          amount: positiveMonetarySchema,
+        }),
+      )
+      .optional(),
+    allowOverpayment: z.boolean().optional().default(false),
+    isOffline: z.boolean().optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.paymentMethod === 'other' && !data.customMethodLabel) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['customMethodLabel'],
+        message: 'validation.reasonRequired',
+      });
+    }
+    if (
+      ['upi', 'bank_transfer', 'neft', 'rtgs', 'imps', 'cheque'].includes(data.paymentMethod) &&
+      data.transactionReference !== undefined &&
+      data.transactionReference !== null &&
+      data.transactionReference.length > 0 &&
+      data.transactionReference.length < 3
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['transactionReference'],
+        message: 'validation.reasonRequired',
+      });
+    }
+  });
+
+export const createRazorpayOrderSchema = z.object({
+  invoiceId: z.string().uuid('validation.invoiceIdInvalid'),
+  amount: positiveMonetarySchema.optional(),
+  notes: optionalTrimmedString(500),
+});
+
+export const verifyRazorpayPaymentSchema = z.object({
+  razorpayOrderId: z.string().trim().min(4).max(120),
+  razorpayPaymentId: z.string().trim().min(4).max(120),
+  razorpaySignature: z.string().trim().min(16).max(256),
+});
+
+export const reversePaymentSchema = z.object({
+  reason: z.string().trim().min(3, 'validation.reasonRequired').max(500),
+});
+
+export const createRefundSchema = z.object({
+  amount: positiveMonetarySchema,
+  refundType: refundTypeSchema,
+  refundChannel: refundChannelSchema,
+  reason: z.string().trim().min(3, 'validation.reasonRequired').max(500),
+  refundReference: optionalTrimmedString(160),
+});
+
+export const createReconciliationSchema = z.object({
+  paymentId: z.string().uuid().nullable().optional(),
+  matchSource: reconciliationSourceSchema,
+  externalReference: z.string().trim().min(2).max(160),
+  matchedAmount: nonNegativeMonetarySchema,
+  reconciliationStatus: reconciliationStatusSchema,
+  notes: optionalTrimmedString(500),
+});
+
+export const upsertPaymentReminderSchema = z.object({
+  id: z.string().uuid().nullable().optional(),
+  propertyId: z.string().uuid('validation.propertyIdInvalid').nullable().optional(),
+  scheduleName: z.string().trim().min(2).max(120),
+  upcomingDueDays: z.coerce.number().int().min(0).max(30).default(3),
+  remindDueToday: z.boolean().default(true),
+  overdueIntervalDays: z.coerce.number().int().min(1).max(30).default(3),
+  remindPartialBalance: z.boolean().default(true),
+  channelInApp: z.boolean().default(true),
+  channelEmail: z.boolean().default(true),
+  channelWhatsapp: z.boolean().default(false),
+  isEnabled: z.boolean().default(true),
+  optedOutTenantIds: z.array(z.string().uuid()).optional().default([]),
+});
+
+export const paymentListQuerySchema = z.object({
+  propertyId: z.string().uuid('validation.propertyIdInvalid').optional(),
+  tenantId: z.string().uuid('validation.tenantIdInvalid').optional(),
+  invoiceId: z.string().uuid('validation.invoiceIdInvalid').optional(),
+  paymentMethod: paymentMethodSchema.optional(),
+  status: paymentStatusSchema.optional(),
+  fromDate: optionalIsoDaySchema,
+  toDate: optionalIsoDaySchema,
+  search: z.string().trim().max(120).optional(),
+  sortBy: z.enum(['paymentDate', 'amount', 'createdAt']).default('paymentDate'),
+  sortOrder: z.enum(['asc', 'desc']).default('desc'),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+
+export const receiptListQuerySchema = z.object({
+  tenantId: z.string().uuid('validation.tenantIdInvalid').optional(),
+  invoiceId: z.string().uuid('validation.invoiceIdInvalid').optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+
+export const refundListQuerySchema = z.object({
+  tenantId: z.string().uuid('validation.tenantIdInvalid').optional(),
+  paymentId: z.string().uuid().optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+
+export const paymentReportQuerySchema = z.object({
+  propertyId: z.string().uuid('validation.propertyIdInvalid').optional(),
+  fromDate: optionalIsoDaySchema,
+  toDate: optionalIsoDaySchema,
 });

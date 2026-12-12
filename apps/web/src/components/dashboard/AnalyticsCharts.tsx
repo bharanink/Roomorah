@@ -83,12 +83,22 @@ export function AnalyticsCharts({
   dateError?: string | null;
   financialPermitted: boolean;
 }) {
-  const { t } = useLocale();
+  const { t, formatCurrency } = useLocale();
   const occupiedKpi = kpis.find((k) => k.key === 'occupied_beds' && k.availability === 'available');
   const vacantKpi = kpis.find((k) => k.key === 'vacant_beds' && k.availability === 'available');
   const rateKpi = kpis.find(
     (k) => k.key === 'occupancy_percentage' && k.availability === 'available',
   );
+  const expectedRentKpi = kpis.find(
+    (k) => k.key === 'monthly_expected_rent' && k.availability === 'available',
+  );
+  const collectedRentKpi = kpis.find(
+    (k) => k.key === 'rent_collected' && k.availability === 'available',
+  );
+  const collectionPctKpi = kpis.find(
+    (k) => k.key === 'collection_percentage' && k.availability === 'available',
+  );
+  const hasLiveRentComparison = financialPermitted && Boolean(expectedRentKpi && collectedRentKpi);
   const totalBedsKpi = kpis.find((k) => k.key === 'total_beds' && k.availability === 'available');
   const hasLiveOccupancy = Boolean(rateKpi && totalBedsKpi);
 
@@ -188,27 +198,63 @@ export function AnalyticsCharts({
           )}
 
           <div className="grid gap-4 md:grid-cols-3">
-            <div className="rounded-xl border border-dashed border-line-strong bg-surface-subtle/30 p-4">
-              <div className="flex items-center gap-2 text-sm font-semibold text-ink-primary">
-                {financialPermitted ? (
-                  <TrendingUp className="h-4 w-4 text-emerald-600" aria-hidden="true" />
-                ) : (
-                  <Lock className="h-4 w-4 text-ink-muted" aria-hidden="true" />
+            <div
+              className={
+                hasLiveRentComparison
+                  ? 'rounded-xl border border-line-subtle bg-surface-subtle/40 p-4'
+                  : 'rounded-xl border border-dashed border-line-strong bg-surface-subtle/30 p-4'
+              }
+            >
+              <div className="flex items-center justify-between gap-2 text-sm font-semibold text-ink-primary">
+                <span className="flex items-center gap-2">
+                  {financialPermitted ? (
+                    <TrendingUp className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+                  ) : (
+                    <Lock className="h-4 w-4 text-ink-muted" aria-hidden="true" />
+                  )}
+                  <span>{t('dashboard.analytics.rentComparisonTitle')}</span>
+                </span>
+                {hasLiveRentComparison && (
+                  <Badge variant="success">{collectionPctKpi?.value ?? 0}%</Badge>
                 )}
-                <span>{t('dashboard.analytics.rentComparisonTitle')}</span>
               </div>
-              <p className="mt-2 text-xs text-ink-secondary">
-                {financialPermitted
-                  ? t('dashboard.financial.rentLedgerPending')
-                  : t('dashboard.financial.restrictedDesc')}
-              </p>
-              <div className="mt-3">
-                <Badge variant="neutral">
-                  {financialPermitted
-                    ? t('dashboard.kpi.pendingPhase', { phase: 8 })
-                    : t('dashboard.kpi.restricted')}
-                </Badge>
-              </div>
+              {hasLiveRentComparison ? (
+                <div className="mt-3 space-y-2.5 text-xs text-ink-secondary">
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-surface-card">
+                    <div
+                      className="h-full rounded-full bg-emerald-600 transition-all duration-300"
+                      style={{
+                        width: `${Math.max(4, Math.min(100, Number(collectionPctKpi?.value ?? 0)))}%`,
+                      }}
+                    />
+                  </div>
+                  <div className="flex flex-wrap justify-between gap-2 font-medium text-ink-primary">
+                    <span>
+                      {t('dashboard.financial.expectedRent')}:{' '}
+                      {formatCurrency(Number(expectedRentKpi?.value ?? 0))}
+                    </span>
+                    <span>
+                      {t('dashboard.financial.collectedRent')}:{' '}
+                      {formatCurrency(Number(collectedRentKpi?.value ?? 0))}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <p className="mt-2 text-xs text-ink-secondary">
+                    {financialPermitted
+                      ? t('dashboard.financial.rentLedgerPending')
+                      : t('dashboard.financial.restrictedDesc')}
+                  </p>
+                  <div className="mt-3">
+                    <Badge variant="neutral">
+                      {financialPermitted
+                        ? t('dashboard.kpi.pendingPhase', { phase: 9 })
+                        : t('dashboard.kpi.restricted')}
+                    </Badge>
+                  </div>
+                </>
+              )}
             </div>
 
             <div

@@ -266,3 +266,15 @@ Internal exceptions never expose stack traces, credentials, or database connecti
 | `EXPO_PUBLIC_API_BASE_URL`             | No           | `http://localhost:4000`                       | API base URL used by Expo mobile app                                                 |
 
 Invalid environment configurations throw `EnvValidationError` and terminate startup safely.
+
+## Phase 9 Payment, Receipt, Refund, Reconciliation & Reminder Endpoints (`/api/v1`)
+
+- `POST /api/v1/payments`, `GET /api/v1/payments`, `GET /api/v1/payments/:id`, `POST /api/v1/payments/:id/reverse`
+- `POST /api/v1/payments/:id/proof`, `GET /api/v1/payments/:id/proof`
+- `POST /api/v1/payments/razorpay/order`, `POST /api/v1/payments/razorpay/verify`
+- `POST /api/v1/webhooks/razorpay` (encapsulated raw-body `Buffer` parser with mandatory `x-razorpay-signature` HMAC-SHA256 verification and `provider_event_id` idempotency)
+- `GET /api/v1/payments/:id/receipt`, `GET /api/v1/payments/:id/receipt/pdf`, `GET /api/v1/receipts`, `GET /api/v1/receipts/:id`, `GET /api/v1/receipts/:id/pdf`
+- `POST /api/v1/payments/:id/refunds`, `GET /api/v1/refunds`, `GET /api/v1/refunds/:id`
+- `GET /api/v1/payments/reconciliation`, `POST /api/v1/payments/reconciliation`, `GET /api/v1/payments/unmatched`
+- `GET /api/v1/tenants/:id/payment-ledger`, `GET /api/v1/payments/reports/summary`, `GET /api/v1/payments/reports/collections`
+- `GET /api/v1/payment-reminders`, `POST /api/v1/payment-reminders`, `POST /api/v1/payment-reminders/dispatch`, `GET /api/v1/payment-reminders/history`

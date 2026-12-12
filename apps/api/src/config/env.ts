@@ -50,6 +50,13 @@ const envSchema = z
     STORAGE_PROVIDER: z.enum(['local', 'supabase', 'memory']).default('local'),
     SUPABASE_STORAGE_BUCKET: z.string().trim().min(1).default('roomorah-business-logos'),
     SUPABASE_SERVICE_ROLE_KEY: z.string().trim().optional(),
+    RAZORPAY_MODE: z.enum(['test', 'live']).default('test'),
+    RAZORPAY_KEY_ID: z.string().trim().optional(),
+    RAZORPAY_KEY_SECRET: z.string().trim().optional(),
+    RAZORPAY_WEBHOOK_SECRET: z.string().trim().optional(),
+    WHATSAPP_PROVIDER: z.enum(['none', 'local', 'webhook']).default('none'),
+    WHATSAPP_API_URL: z.string().trim().optional(),
+    WHATSAPP_API_TOKEN: z.string().trim().optional(),
   })
   .superRefine((data, ctx) => {
     if (

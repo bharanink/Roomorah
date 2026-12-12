@@ -69,6 +69,7 @@ export function BillingConfigPage() {
   const [maxDiscountAmount, setMaxDiscountAmount] = useState('5000.00');
   const [autoGenerateEnabled, setAutoGenerateEnabled] = useState(true);
   const [autoIncludeRecurringCharges, setAutoIncludeRecurringCharges] = useState(true);
+  const [allowOverpaymentCredit, setAllowOverpaymentCredit] = useState(false);
 
   // Billing Cycle Form
   const [cycleType, setCycleType] = useState<BillingCycleType>('calendar_month');
@@ -123,6 +124,7 @@ export function BillingConfigPage() {
         setMaxDiscountAmount(eff.maxDiscountAmount ?? '');
         setAutoGenerateEnabled(eff.autoGenerateEnabled);
         setAutoIncludeRecurringCharges(eff.autoIncludeRecurringCharges);
+        setAllowOverpaymentCredit(Boolean(eff.allowOverpaymentCredit));
       }
       setDiscounts(discRes.data.discounts);
       setPolicies(lfRes.data.policies);
@@ -153,6 +155,7 @@ export function BillingConfigPage() {
         maxDiscountAmount: maxDiscountAmount || null,
         autoGenerateEnabled,
         autoIncludeRecurringCharges,
+        allowOverpaymentCredit,
       });
       pushToast({ type: 'success', title: t('rent.config.savedToast') });
       await loadConfig();
@@ -372,6 +375,14 @@ export function BillingConfigPage() {
                       onChange={(e) => setAutoIncludeRecurringCharges(e.target.checked)}
                     />
                     <span>{t('rent.config.autoRecurringCharges')}</span>
+                  </label>
+                  <label className="flex items-center gap-2 text-sm text-ink-primary">
+                    <input
+                      type="checkbox"
+                      checked={allowOverpaymentCredit}
+                      onChange={(e) => setAllowOverpaymentCredit(e.target.checked)}
+                    />
+                    <span>{t('payments.collect.allowOverpay')}</span>
                   </label>
                   {canManageSettings && (
                     <Button type="submit" disabled={saving} loading={saving}>

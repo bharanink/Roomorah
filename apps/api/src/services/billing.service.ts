@@ -119,6 +119,7 @@ function mapRentSetting(row: {
   autoGenerateEnabled: boolean;
   billFutureReservations: boolean;
   autoIncludeRecurringCharges: boolean;
+  allowOverpaymentCredit: boolean;
   effectiveFrom: Date;
   notes: string | null;
   updatedAt: Date;
@@ -151,6 +152,7 @@ function mapRentSetting(row: {
     autoGenerateEnabled: row.autoGenerateEnabled,
     billFutureReservations: row.billFutureReservations,
     autoIncludeRecurringCharges: row.autoIncludeRecurringCharges,
+    allowOverpaymentCredit: row.allowOverpaymentCredit,
     effectiveFrom: isoDateOnly(row.effectiveFrom),
     notes: row.notes,
     updatedAt: row.updatedAt.toISOString(),
@@ -386,6 +388,37 @@ export class BillingService {
       }
     }
 
+    const confirmedPayments = await tx.payment.findMany({
+      where: {
+        organizationId,
+        tenantId,
+        status: { in: ['successful', 'partially_refunded', 'refunded'] },
+      },
+      select: {
+        amount: true,
+        refundedAmount: true,
+        creditAppliedAmount: true,
+      },
+    });
+
+    let grossPaidPaise = 0;
+    let totalRefundedPaise = 0;
+    let creditBalancePaise = 0;
+    for (const p of confirmedPayments) {
+      const amtP = toPaise(p.amount);
+      const refP = toPaise(p.refundedAmount);
+      const credP = toPaise(p.creditAppliedAmount);
+      grossPaidPaise += amtP;
+      totalRefundedPaise += refP;
+      creditBalancePaise += Math.max(0, credP - Math.min(credP, refP));
+    }
+
+    const effectiveTotalPaidPaise = confirmedPayments.length > 0 ? grossPaidPaise : totalPaidPaise;
+    const netCollectedPaise =
+      confirmedPayments.length > 0
+        ? Math.max(0, grossPaidPaise - totalRefundedPaise)
+        : totalPaidPaise;
+
     const row = await tx.tenantBillingLedger.upsert({
       where: {
         organizationId_tenantId: {
@@ -402,7 +435,10 @@ export class BillingService {
         totalBilled: new Prisma.Decimal(fromPaise(totalBilledPaise)),
         totalCredits: new Prisma.Decimal(fromPaise(totalCreditsPaise)),
         totalLateFees: new Prisma.Decimal(fromPaise(totalLateFeesPaise)),
-        totalPaid: new Prisma.Decimal(fromPaise(totalPaidPaise)),
+        totalPaid: new Prisma.Decimal(fromPaise(effectiveTotalPaidPaise)),
+        totalRefunded: new Prisma.Decimal(fromPaise(totalRefundedPaise)),
+        creditBalance: new Prisma.Decimal(fromPaise(creditBalancePaise)),
+        netCollected: new Prisma.Decimal(fromPaise(netCollectedPaise)),
         outstandingAmount: new Prisma.Decimal(fromPaise(outstandingPaise)),
         lastInvoiceAt,
       },
@@ -418,7 +454,10 @@ export class BillingService {
         totalBilled: new Prisma.Decimal(fromPaise(totalBilledPaise)),
         totalCredits: new Prisma.Decimal(fromPaise(totalCreditsPaise)),
         totalLateFees: new Prisma.Decimal(fromPaise(totalLateFeesPaise)),
-        totalPaid: new Prisma.Decimal(fromPaise(totalPaidPaise)),
+        totalPaid: new Prisma.Decimal(fromPaise(effectiveTotalPaidPaise)),
+        totalRefunded: new Prisma.Decimal(fromPaise(totalRefundedPaise)),
+        creditBalance: new Prisma.Decimal(fromPaise(creditBalancePaise)),
+        netCollected: new Prisma.Decimal(fromPaise(netCollectedPaise)),
         outstandingAmount: new Prisma.Decimal(fromPaise(outstandingPaise)),
         lastInvoiceAt,
       },
@@ -436,6 +475,9 @@ export class BillingService {
       totalCredits: row.totalCredits.toFixed(2),
       totalLateFees: row.totalLateFees.toFixed(2),
       totalPaid: row.totalPaid.toFixed(2),
+      totalRefunded: row.totalRefunded.toFixed(2),
+      creditBalance: row.creditBalance.toFixed(2),
+      netCollected: row.netCollected.toFixed(2),
       outstandingAmount: row.outstandingAmount.toFixed(2),
       lastInvoiceAt: row.lastInvoiceAt ? row.lastInvoiceAt.toISOString() : null,
     };
@@ -617,6 +659,8 @@ export class BillingService {
             input.billFutureReservations ?? existing?.billFutureReservations ?? false,
           autoIncludeRecurringCharges:
             input.autoIncludeRecurringCharges ?? existing?.autoIncludeRecurringCharges ?? true,
+          allowOverpaymentCredit:
+            input.allowOverpaymentCredit ?? existing?.allowOverpaymentCredit ?? false,
           effectiveFrom: effectiveDate,
           notes: input.notes !== undefined ? input.notes : (existing?.notes ?? null),
           updatedByUserId: actorUserId,
@@ -3886,6 +3930,72 @@ export class BillingService {
   // 9. Tenant Billing Ledger & Financial Reports
   // ===========================================================================
 
+  async getTenantLedgerInTx(
+    tx: DbClient,
+    organizationId: string,
+    tenantId: string,
+  ): Promise<TenantBillingLedgerPayload> {
+    const summary = await this.reconcileTenantBillingLedger(tx, organizationId, tenantId);
+
+    const [invoices, adjustments, lateFees] = await Promise.all([
+      tx.invoice.findMany({
+        where: { organizationId, tenantId },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+      }),
+      tx.invoiceAdjustment.findMany({
+        where: { organizationId, tenantId },
+        include: {
+          approvedByUser: { select: { fullName: true } },
+          createdByUser: { select: { fullName: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+      }),
+      tx.lateFeeRecord.findMany({
+        where: { organizationId, tenantId },
+        include: {
+          invoice: { select: { invoiceNumber: true } },
+          waivedByUser: { select: { fullName: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+      }),
+    ]);
+
+    return {
+      summary,
+      invoices: invoices.map(mapInvoice),
+      adjustments: adjustments.map((a) => ({
+        id: a.id,
+        invoiceId: a.invoiceId,
+        tenantId: a.tenantId,
+        adjustmentType: a.adjustmentType as InvoiceAdjustmentType,
+        amount: a.amount.toFixed(2),
+        reason: a.reason,
+        approvedByName: a.approvedByUser?.fullName ?? null,
+        createdByName: a.createdByUser?.fullName ?? null,
+        createdAt: a.createdAt.toISOString(),
+      })),
+      lateFees: lateFees.map((r) => ({
+        id: r.id,
+        organizationId: r.organizationId,
+        invoiceId: r.invoiceId,
+        invoiceNumber: r.invoice.invoiceNumber,
+        tenantId: r.tenantId,
+        policyId: r.policyId,
+        feeType: r.feeType,
+        appliedForDate: isoDateOnly(r.appliedForDate),
+        amount: r.amount.toFixed(2),
+        status: r.status as LateFeeRecordData['status'],
+        waivedReason: r.waivedReason,
+        waivedByName: r.waivedByUser?.fullName ?? null,
+        waivedAt: r.waivedAt ? r.waivedAt.toISOString() : null,
+        createdAt: r.createdAt.toISOString(),
+      })),
+    };
+  }
+
   async getTenantBillingLedger(
     actorUserId: string,
     organizationId: string,
@@ -3902,65 +4012,7 @@ export class BillingService {
         const tenant = await tx.tenant.findFirst({ where: { id: tenantId, organizationId } });
         if (!tenant) throw notFound('Tenant not found in active organization');
 
-        const summary = await this.reconcileTenantBillingLedger(tx, organizationId, tenantId);
-
-        const [invoices, adjustments, lateFees] = await Promise.all([
-          tx.invoice.findMany({
-            where: { organizationId, tenantId },
-            orderBy: { createdAt: 'desc' },
-            take: 50,
-          }),
-          tx.invoiceAdjustment.findMany({
-            where: { organizationId, tenantId },
-            include: {
-              approvedByUser: { select: { fullName: true } },
-              createdByUser: { select: { fullName: true } },
-            },
-            orderBy: { createdAt: 'desc' },
-            take: 50,
-          }),
-          tx.lateFeeRecord.findMany({
-            where: { organizationId, tenantId },
-            include: {
-              invoice: { select: { invoiceNumber: true } },
-              waivedByUser: { select: { fullName: true } },
-            },
-            orderBy: { createdAt: 'desc' },
-            take: 50,
-          }),
-        ]);
-
-        return {
-          summary,
-          invoices: invoices.map(mapInvoice),
-          adjustments: adjustments.map((a) => ({
-            id: a.id,
-            invoiceId: a.invoiceId,
-            tenantId: a.tenantId,
-            adjustmentType: a.adjustmentType as InvoiceAdjustmentType,
-            amount: a.amount.toFixed(2),
-            reason: a.reason,
-            approvedByName: a.approvedByUser?.fullName ?? null,
-            createdByName: a.createdByUser?.fullName ?? null,
-            createdAt: a.createdAt.toISOString(),
-          })),
-          lateFees: lateFees.map((r) => ({
-            id: r.id,
-            organizationId: r.organizationId,
-            invoiceId: r.invoiceId,
-            invoiceNumber: r.invoice.invoiceNumber,
-            tenantId: r.tenantId,
-            policyId: r.policyId,
-            feeType: r.feeType,
-            appliedForDate: isoDateOnly(r.appliedForDate),
-            amount: r.amount.toFixed(2),
-            status: r.status as LateFeeRecordData['status'],
-            waivedReason: r.waivedReason,
-            waivedByName: r.waivedByUser?.fullName ?? null,
-            waivedAt: r.waivedAt ? r.waivedAt.toISOString() : null,
-            createdAt: r.createdAt.toISOString(),
-          })),
-        };
+        return this.getTenantLedgerInTx(tx, organizationId, tenantId);
       },
     );
   }

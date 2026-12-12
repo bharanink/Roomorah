@@ -36,6 +36,8 @@ import { DashboardPage } from './pages/workspace/DashboardPage';
 import { InvoiceDetailPage } from './pages/workspace/InvoiceDetailPage';
 import { OnboardingWizardPage } from './pages/workspace/OnboardingWizardPage';
 import { OrganizationsPage } from './pages/workspace/OrganizationsPage';
+import { PaymentDetailPage } from './pages/workspace/PaymentDetailPage';
+import { PaymentsHubPage } from './pages/workspace/PaymentsHubPage';
 import { PreferencesPage } from './pages/workspace/PreferencesPage';
 import { PricingManagementPage } from './pages/workspace/PricingManagementPage';
 import { PropertiesListPage } from './pages/workspace/PropertiesListPage';
@@ -303,6 +305,62 @@ function renderLocalizedRoutes(prefix = '') {
         element={
           <ProtectedRoute requiredPermission="billing.view">
             <BillingConfigPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/payments')}
+        element={
+          <ProtectedRoute requiredPermission="payments.view">
+            <PaymentsHubPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/payments/collect')}
+        element={
+          <ProtectedRoute requiredPermission="payments.collect">
+            <PaymentsHubPage initialTab="collect" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/payments/receipts')}
+        element={
+          <ProtectedRoute requiredPermission="payments.receipts.view">
+            <PaymentsHubPage initialTab="receipts" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/payments/refunds')}
+        element={
+          <ProtectedRoute requiredPermission="payments.view">
+            <PaymentsHubPage initialTab="refunds" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/payments/reconciliation')}
+        element={
+          <ProtectedRoute requiredPermission="payments.reconcile">
+            <PaymentsHubPage initialTab="reconciliation" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/payments/reminders')}
+        element={
+          <ProtectedRoute requiredPermission="payment_reminders.manage">
+            <PaymentsHubPage initialTab="reminders" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/payments/:paymentId')}
+        element={
+          <ProtectedRoute requiredPermission="payments.view">
+            <PaymentDetailPage />
           </ProtectedRoute>
         }
       />

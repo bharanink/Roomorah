@@ -53,6 +53,13 @@ import {
   generateSingleInvoiceSchema,
   upsertBillingCycleSchema,
   upsertRentSettingSchema,
+  createPaymentSchema,
+  createRazorpayOrderSchema,
+  createReconciliationSchema,
+  createRefundSchema,
+  reversePaymentSchema,
+  upsertPaymentReminderSchema,
+  verifyRazorpayPaymentSchema,
 } from './index.js';
 
 describe('@roomorah/validation', () => {
@@ -626,6 +633,71 @@ describe('@roomorah/validation', () => {
         feeType: 'daily',
         feeValue: '50.00',
         gracePeriodDays: 5,
+      }).success,
+    ).toBe(true);
+  });
+
+  it('validates Phase 9 payment collection, Razorpay verification, refunds, reconciliation & reminder schemas', () => {
+    const id = '11111111-1111-4111-8111-111111111111';
+
+    expect(
+      createPaymentSchema.safeParse({
+        invoiceId: id,
+        amount: '3000.00',
+        paymentMethod: 'upi',
+        transactionReference: 'UTR12345678',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      createPaymentSchema.safeParse({
+        invoiceId: id,
+        amount: '0.00',
+        paymentMethod: 'cash',
+      }).success,
+    ).toBe(false);
+
+    expect(
+      createRazorpayOrderSchema.safeParse({
+        invoiceId: id,
+        amount: '8000.00',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      verifyRazorpayPaymentSchema.safeParse({
+        razorpayOrderId: 'order_test_1234',
+        razorpayPaymentId: 'pay_test_1234',
+        razorpaySignature: '0123456789abcdef0123456789abcdef',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      createRefundSchema.safeParse({
+        amount: '1000.00',
+        refundType: 'partial',
+        refundChannel: 'offline_bank',
+        reason: 'Overpaid adjustment refunded',
+      }).success,
+    ).toBe(true);
+
+    expect(reversePaymentSchema.safeParse({ reason: 'Cheque bounced' }).success).toBe(true);
+
+    expect(
+      createReconciliationSchema.safeParse({
+        paymentId: id,
+        matchSource: 'upi_utr',
+        externalReference: 'UTR12345678',
+        matchedAmount: '3000.00',
+        reconciliationStatus: 'matched',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      upsertPaymentReminderSchema.safeParse({
+        scheduleName: 'Standard Monthly Reminder',
+        upcomingDueDays: 3,
+        channelEmail: true,
       }).success,
     ).toBe(true);
   });

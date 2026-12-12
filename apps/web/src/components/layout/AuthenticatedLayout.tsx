@@ -37,7 +37,6 @@ import { Badge, Dropdown, Tooltip, cn, useToast } from '../ui';
 import { BrandLogo } from './BrandLogo';
 
 const FUTURE_NAV_ITEMS = [
-  { labelKey: 'workspace.nav.payments', icon: CreditCard, phase: 9 },
   { labelKey: 'workspace.nav.expenses', icon: Wallet, phase: 10 },
   { labelKey: 'workspace.nav.staff', icon: Users, phase: 11 },
   { labelKey: 'workspace.nav.complaints', icon: MessageSquareWarning, phase: 12 },
@@ -113,6 +112,13 @@ export function AuthenticatedLayout({ children }: { children: ReactNode }) {
       to: localizedPath('/app/billing'),
       icon: Receipt,
       visible: hasPermission('billing.view'),
+      end: false,
+    },
+    {
+      label: t('workspace.nav.payments'),
+      to: localizedPath('/app/payments'),
+      icon: CreditCard,
+      visible: hasPermission('payments.view'),
       end: false,
     },
     {

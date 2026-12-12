@@ -13,6 +13,8 @@ import { type EmailAdapter, createEmailAdapter } from './lib/email.js';
 import { AppError } from './lib/errors.js';
 import { createPrismaClient, createPrismaDatabaseProbe, type DatabaseProbe } from './lib/prisma.js';
 import { buildErrorResponse } from './lib/response.js';
+import { createRazorpayAdapter, type RazorpayAdapter } from './lib/razorpay.js';
+import { createWhatsappAdapter, type WhatsappAdapter } from './lib/whatsapp.js';
 import { createLogoStorageAdapter, type LogoStorageAdapter } from './lib/storage.js';
 import { createAuthMiddleware } from './plugins/auth.js';
 import { registerAllocationRoutes } from './routes/v1/allocations.routes.js';
@@ -21,6 +23,7 @@ import { registerBillingRoutes } from './routes/v1/billing.routes.js';
 import { registerBusinessRoutes } from './routes/v1/business.routes.js';
 import { registerDashboardRoutes } from './routes/v1/dashboard.routes.js';
 import { registerOrganizationRoutes } from './routes/v1/organization.routes.js';
+import { registerPaymentRoutes } from './routes/v1/payment.routes.js';
 import { registerRoomRoutes } from './routes/v1/rooms.routes.js';
 import { registerSystemRoutes } from './routes/v1/system.routes.js';
 import { registerTenantRoutes } from './routes/v1/tenants.routes.js';
@@ -32,6 +35,7 @@ import { BusinessProfileService } from './services/business-profile.service.js';
 import { DashboardService } from './services/dashboard.service.js';
 import { OnboardingService } from './services/onboarding.service.js';
 import { OrganizationService } from './services/organization.service.js';
+import { PaymentService } from './services/payment.service.js';
 import { PreferencesService } from './services/preferences.service.js';
 import { PropertyService } from './services/property.service.js';
 import { RbacService } from './services/rbac.service.js';
@@ -45,6 +49,8 @@ export interface BuildAppOptions {
   dbProbe?: DatabaseProbe;
   emailAdapter?: EmailAdapter;
   logoStorage?: LogoStorageAdapter;
+  razorpayAdapter?: RazorpayAdapter;
+  whatsappAdapter?: WhatsappAdapter;
   logger?: boolean;
 }
 
@@ -56,6 +62,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const dbProbe = options.dbProbe ?? createPrismaDatabaseProbe(prisma);
   const emailAdapter = options.emailAdapter ?? createEmailAdapter(env);
   const logoStorage = options.logoStorage ?? createLogoStorageAdapter(env);
+  const razorpayAdapter = options.razorpayAdapter ?? createRazorpayAdapter(env);
+  const whatsappAdapter = options.whatsappAdapter ?? createWhatsappAdapter(env);
 
   const app = Fastify({
     logger:
@@ -196,6 +204,31 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
           name: 'Utilities',
           description: 'Meter-based electricity & water utility readings and tenant charge splits',
         },
+        {
+          name: 'Payments',
+          description:
+            'Offline/online payment collection, Razorpay gateway checkout, partial payments & reversals',
+        },
+        {
+          name: 'Receipts',
+          description: 'Immutable payment receipts and %PDF-1.4 downloads',
+        },
+        {
+          name: 'Refunds',
+          description: 'Full and partial payment refunds via gateway or offline channels',
+        },
+        {
+          name: 'Reconciliation',
+          description: 'Gateway, UPI, bank and manual transaction matching and unmatched queues',
+        },
+        {
+          name: 'Reminders',
+          description: 'Configurable payment reminders across in-app, email and WhatsApp channels',
+        },
+        {
+          name: 'Webhooks',
+          description: 'Signed external payment gateway webhook endpoints',
+        },
       ],
     },
   });
@@ -221,6 +254,14 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const tenantService = new TenantService(prisma, env, logoStorage);
   const allocationService = new AllocationService(prisma, env);
   const billingService = new BillingService(prisma, env);
+  const paymentService = new PaymentService(
+    prisma,
+    env,
+    razorpayAdapter,
+    logoStorage,
+    emailAdapter,
+    whatsappAdapter,
+  );
   const billingScheduler = createBillingScheduler(billingService, app.log);
   const authenticate = createAuthMiddleware(prisma, env);
 
@@ -336,6 +377,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       await registerBillingRoutes(v1, {
         env,
         billingService,
+        authenticate,
+      });
+      await registerPaymentRoutes(v1, {
+        env,
+        paymentService,
         authenticate,
       });
     },

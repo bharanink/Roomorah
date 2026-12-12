@@ -194,6 +194,20 @@ export function InvoiceDetailPage() {
                   {t('billing.invoices.issueBtn')}
                 </Button>
               )}
+              {(hasPermission('payments.collect') || hasPermission('payments.record_offline')) &&
+                Number(invoice.balanceDue) > 0 &&
+                invoice.status !== 'draft' &&
+                invoice.status !== 'cancelled' &&
+                invoice.status !== 'void' && (
+                  <Link
+                    to={localizedPath(
+                      `/app/payments/collect?invoiceId=${encodeURIComponent(invoice.id)}&tenantId=${encodeURIComponent(invoice.tenantId)}`,
+                    )}
+                    className={buttonClassName({ variant: 'primary', size: 'sm' })}
+                  >
+                    {t('payments.nav.collect')}
+                  </Link>
+                )}
               {canAdjust && invoice.status !== 'cancelled' && invoice.status !== 'void' && (
                 <Button
                   type="button"

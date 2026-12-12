@@ -132,6 +132,24 @@ import type {
   UpsertRentSettingInput,
   UtilityMeterData,
   UtilityReadingData,
+  CreatePaymentInput,
+  CreateRazorpayOrderInput,
+  CreateReconciliationInput,
+  CreateRefundInput,
+  PaymentData,
+  PaymentDetailData,
+  PaymentMethod,
+  PaymentReceiptData,
+  PaymentReconciliationData,
+  PaymentRefundData,
+  PaymentReminderData,
+  PaymentReminderLogData,
+  PaymentReportsSummaryData,
+  PaymentStatus,
+  RazorpayOrderData,
+  TenantPaymentLedgerPayload,
+  UpsertPaymentReminderInput,
+  VerifyRazorpayPaymentInput,
 } from '@roomorah/shared-types';
 
 export type ApiClientErrorKind = 'network' | 'timeout' | 'http' | 'parse';
@@ -1610,6 +1628,218 @@ export class RoomorahApiClient {
     toDate?: string;
   }): Promise<ApiSuccessResponse<{ monthlyTrend: readonly BillingMonthlyTrendPoint[] }>> {
     return this.request(`/api/v1/billing/reports/monthly${this.buildQueryString(params)}`);
+  }
+
+  // ===========================================================================
+  // Phase 9: Payments, Razorpay Gateway, Receipts, Refunds & Reminders
+  // ===========================================================================
+
+  collectPayment(
+    input: CreatePaymentInput,
+  ): Promise<ApiSuccessResponse<{ payment: PaymentDetailData; created: boolean }>> {
+    return this.request('/api/v1/payments', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  listPayments(params?: {
+    propertyId?: string;
+    tenantId?: string;
+    invoiceId?: string;
+    paymentMethod?: PaymentMethod;
+    status?: PaymentStatus;
+    fromDate?: string;
+    toDate?: string;
+    search?: string;
+    sortBy?: 'paymentDate' | 'amount' | 'createdAt';
+    sortOrder?: 'asc' | 'desc';
+    page?: number;
+    limit?: number;
+  }): Promise<
+    ApiSuccessResponse<{
+      items: readonly PaymentData[];
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
+    }>
+  > {
+    return this.request(`/api/v1/payments${this.buildQueryString(params)}`);
+  }
+
+  getPayment(paymentId: string): Promise<ApiSuccessResponse<{ payment: PaymentDetailData }>> {
+    return this.request(`/api/v1/payments/${encodeURIComponent(paymentId)}`);
+  }
+
+  reversePayment(
+    paymentId: string,
+    reason: string,
+  ): Promise<ApiSuccessResponse<{ payment: PaymentDetailData }>> {
+    return this.request(`/api/v1/payments/${encodeURIComponent(paymentId)}/reverse`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    });
+  }
+
+  uploadPaymentProof(
+    paymentId: string,
+    formData: FormData,
+  ): Promise<ApiSuccessResponse<{ payment: PaymentData }>> {
+    return this.request(`/api/v1/payments/${encodeURIComponent(paymentId)}/proof`, {
+      method: 'POST',
+      body: formData,
+    });
+  }
+
+  createRazorpayOrder(
+    input: CreateRazorpayOrderInput,
+  ): Promise<ApiSuccessResponse<{ order: RazorpayOrderData }>> {
+    return this.request('/api/v1/payments/razorpay/order', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  verifyRazorpayPayment(
+    input: VerifyRazorpayPaymentInput,
+  ): Promise<ApiSuccessResponse<{ payment: PaymentDetailData; created: boolean }>> {
+    return this.request('/api/v1/payments/razorpay/verify', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  getPaymentReceipt(
+    paymentId: string,
+  ): Promise<ApiSuccessResponse<{ receipt: PaymentReceiptData }>> {
+    return this.request(`/api/v1/payments/${encodeURIComponent(paymentId)}/receipt`);
+  }
+
+  getPaymentReceiptPdfUrl(receiptId: string): string {
+    return `${this.baseUrl}/api/v1/receipts/${encodeURIComponent(receiptId)}/pdf`;
+  }
+
+  listReceipts(params?: {
+    tenantId?: string;
+    invoiceId?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<
+    ApiSuccessResponse<{
+      items: readonly PaymentReceiptData[];
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
+    }>
+  > {
+    return this.request(`/api/v1/receipts${this.buildQueryString(params)}`);
+  }
+
+  getReceipt(receiptId: string): Promise<ApiSuccessResponse<{ receipt: PaymentReceiptData }>> {
+    return this.request(`/api/v1/receipts/${encodeURIComponent(receiptId)}`);
+  }
+
+  createRefund(
+    paymentId: string,
+    input: CreateRefundInput,
+  ): Promise<ApiSuccessResponse<{ refund: PaymentRefundData; payment: PaymentDetailData }>> {
+    return this.request(`/api/v1/payments/${encodeURIComponent(paymentId)}/refunds`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  listRefunds(params?: {
+    tenantId?: string;
+    paymentId?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<
+    ApiSuccessResponse<{
+      items: readonly PaymentRefundData[];
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
+    }>
+  > {
+    return this.request(`/api/v1/refunds${this.buildQueryString(params)}`);
+  }
+
+  getRefund(refundId: string): Promise<ApiSuccessResponse<{ refund: PaymentRefundData }>> {
+    return this.request(`/api/v1/refunds/${encodeURIComponent(refundId)}`);
+  }
+
+  listReconciliations(): Promise<
+    ApiSuccessResponse<{ records: readonly PaymentReconciliationData[] }>
+  > {
+    return this.request('/api/v1/payments/reconciliation');
+  }
+
+  createReconciliation(
+    input: CreateReconciliationInput,
+  ): Promise<ApiSuccessResponse<{ record: PaymentReconciliationData }>> {
+    return this.request('/api/v1/payments/reconciliation', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  listUnmatchedPayments(): Promise<ApiSuccessResponse<{ payments: readonly PaymentData[] }>> {
+    return this.request('/api/v1/payments/unmatched');
+  }
+
+  getTenantPaymentLedger(
+    tenantId: string,
+  ): Promise<ApiSuccessResponse<TenantPaymentLedgerPayload>> {
+    return this.request(`/api/v1/tenants/${encodeURIComponent(tenantId)}/payment-ledger`);
+  }
+
+  getPaymentReportsSummary(params?: {
+    propertyId?: string;
+    fromDate?: string;
+    toDate?: string;
+  }): Promise<ApiSuccessResponse<PaymentReportsSummaryData>> {
+    return this.request(`/api/v1/payments/reports/summary${this.buildQueryString(params)}`);
+  }
+
+  getPaymentCollectionsReport(params?: {
+    propertyId?: string;
+    fromDate?: string;
+    toDate?: string;
+  }): Promise<ApiSuccessResponse<PaymentReportsSummaryData>> {
+    return this.request(`/api/v1/payments/reports/collections${this.buildQueryString(params)}`);
+  }
+
+  listPaymentReminders(): Promise<
+    ApiSuccessResponse<{ reminders: readonly PaymentReminderData[] }>
+  > {
+    return this.request('/api/v1/payment-reminders');
+  }
+
+  upsertPaymentReminder(
+    input: UpsertPaymentReminderInput,
+  ): Promise<ApiSuccessResponse<{ reminder: PaymentReminderData }>> {
+    return this.request('/api/v1/payment-reminders', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  dispatchPaymentReminders(): Promise<
+    ApiSuccessResponse<{ sentCount: number; skippedCount: number }>
+  > {
+    return this.request('/api/v1/payment-reminders/dispatch', {
+      method: 'POST',
+    });
+  }
+
+  listPaymentReminderHistory(): Promise<
+    ApiSuccessResponse<{ logs: readonly PaymentReminderLogData[] }>
+  > {
+    return this.request('/api/v1/payment-reminders/history');
   }
 
   // Helper type references used in public API signatures

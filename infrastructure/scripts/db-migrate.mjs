@@ -213,6 +213,16 @@ async function cmdVerify() {
     'late_fee_records',
     'tenant_billing_ledger',
     'invoice_generation_logs',
+    'payments',
+    'payment_allocations',
+    'payment_gateway_orders',
+    'payment_gateway_events',
+    'payment_receipts',
+    'payment_refunds',
+    'payment_reversals',
+    'payment_reconciliation_records',
+    'payment_reminders',
+    'payment_reminder_logs',
   ];
 
   await withPgClient(async (client) => {
@@ -276,6 +286,16 @@ async function cmdVerify() {
       'late_fee_records',
       'tenant_billing_ledger',
       'invoice_generation_logs',
+      'payments',
+      'payment_allocations',
+      'payment_gateway_orders',
+      'payment_gateway_events',
+      'payment_receipts',
+      'payment_refunds',
+      'payment_reversals',
+      'payment_reconciliation_records',
+      'payment_reminders',
+      'payment_reminder_logs',
     ];
     for (const table of rlsRequired) {
       if (!tableMap.get(table)) {

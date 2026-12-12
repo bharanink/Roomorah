@@ -95,6 +95,13 @@ model User {
   waivedLateFees             LateFeeRecord[]             @relation("LateFeeWaivedBy")
   createdLateFees            LateFeeRecord[]             @relation("LateFeeCreatedBy")
   triggeredGenerationLogs    InvoiceGenerationLog[]      @relation("GenerationLogTriggeredBy")
+  collectedPayments          Payment[]                   @relation("PaymentCollectedBy")
+  createdPayments            Payment[]                   @relation("PaymentCreatedBy")
+  createdGatewayOrders       PaymentGatewayOrder[]       @relation("GatewayOrderCreatedBy")
+  approvedRefunds            PaymentRefund[]             @relation("RefundApprovedBy")
+  reversedPayments           PaymentReversal[]           @relation("ReversalPerformedBy")
+  reconciledRecords          PaymentReconciliationRecord[] @relation("ReconciliationByUser")
+  createdReminders           PaymentReminder[]           @relation("ReminderCreatedBy")
 
   @@index([status], map: "idx_users_status")
   @@map("users")
@@ -155,6 +162,16 @@ model Organization {
   lateFeeRecords              LateFeeRecord[]
   tenantBillingLedgers        TenantBillingLedger[]
   invoiceGenerationLogs       InvoiceGenerationLog[]
+  payments                    Payment[]
+  paymentAllocations          PaymentAllocation[]
+  paymentGatewayOrders        PaymentGatewayOrder[]
+  paymentGatewayEvents        PaymentGatewayEvent[]
+  paymentReceipts             PaymentReceipt[]
+  paymentRefunds              PaymentRefund[]
+  paymentReversals            PaymentReversal[]
+  paymentReconciliationRecords PaymentReconciliationRecord[]
+  paymentReminders            PaymentReminder[]
+  paymentReminderLogs         PaymentReminderLog[]
 
   @@index([ownerId, status], map: "idx_organizations_owner")
   @@map("organizations")
@@ -353,6 +370,9 @@ model Property {
   utilityReadings         UtilityReading[]
   lateFeePolicies         LateFeePolicy[]
   invoiceGenerationLogs   InvoiceGenerationLog[]
+  payments                Payment[]
+  paymentGatewayOrders    PaymentGatewayOrder[]
+  paymentReminders        PaymentReminder[]
 
   @@unique([organizationId, propertyCode], map: "properties_org_code_key")
   @@unique([organizationId, id], map: "properties_org_id_composite_key")
@@ -675,6 +695,12 @@ model Tenant {
   billingDiscounts  BillingDiscount[]
   lateFeeRecords    LateFeeRecord[]
   billingLedger     TenantBillingLedger?
+  payments          Payment[]
+  paymentGatewayOrders PaymentGatewayOrder[]
+  paymentReceipts   PaymentReceipt[]
+  paymentRefunds    PaymentRefund[]
+  paymentReversals  PaymentReversal[]
+  reminderLogs      PaymentReminderLog[]
 
   @@unique([organizationId, id], map: "tenants_org_id_key")
   @@unique([organizationId, tenantCode], map: "tenants_org_code_key")
@@ -1038,6 +1064,7 @@ model RentSetting {
   autoGenerateEnabled         Boolean   @default(true) @map("auto_generate_enabled")
   billFutureReservations      Boolean   @default(false) @map("bill_future_reservations")
   autoIncludeRecurringCharges Boolean   @default(true) @map("auto_include_recurring_charges")
+  allowOverpaymentCredit      Boolean   @default(false) @map("allow_overpayment_credit")
   effectiveFrom               DateTime  @default(dbgenerated("CURRENT_DATE")) @map("effective_from") @db.Date
   notes                       String?   @db.Text
   updatedByUserId             String?   @map("updated_by_user_id") @db.Uuid
@@ -1161,6 +1188,13 @@ model Invoice {
   additionalCharges AdditionalCharge[]
   discounts         BillingDiscount[]
   lateFees          LateFeeRecord[]
+  payments          Payment[]
+  paymentAllocations PaymentAllocation[]
+  paymentGatewayOrders PaymentGatewayOrder[]
+  paymentReceipts   PaymentReceipt[]
+  paymentRefunds    PaymentRefund[]
+  paymentReversals  PaymentReversal[]
+  reminderLogs      PaymentReminderLog[]
 
   @@unique([organizationId, id], map: "inv_org_id_key")
   @@unique([organizationId, invoiceNumber], map: "inv_org_number_key")
@@ -1185,6 +1219,7 @@ model InvoiceItem {
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   invoice      Invoice      @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Restrict)
+  paymentAllocations PaymentAllocation[]
 
   @@index([organizationId, invoiceId], map: "idx_ii_org_invoice")
   @@map("invoice_items")
@@ -1438,6 +1473,9 @@ model TenantBillingLedger {
   totalCredits          Decimal   @default(0.00) @map("total_credits") @db.Decimal(12, 2)
   totalLateFees         Decimal   @default(0.00) @map("total_late_fees") @db.Decimal(12, 2)
   totalPaid             Decimal   @default(0.00) @map("total_paid") @db.Decimal(12, 2)
+  totalRefunded         Decimal   @default(0.00) @map("total_refunded") @db.Decimal(12, 2)
+  creditBalance         Decimal   @default(0.00) @map("credit_balance") @db.Decimal(12, 2)
+  netCollected          Decimal   @default(0.00) @map("net_collected") @db.Decimal(12, 2)
   outstandingAmount     Decimal   @default(0.00) @map("outstanding_amount") @db.Decimal(12, 2)
   lastInvoiceAt         DateTime? @map("last_invoice_at") @db.Timestamptz(3)
   createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -1477,4 +1515,296 @@ model InvoiceGenerationLog {
 
   @@index([organizationId, createdAt(sort: Desc)], map: "idx_igl_org_created")
   @@map("invoice_generation_logs")
+}
+
+model Payment {
+  id                   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId       String   @map("organization_id") @db.Uuid
+  propertyId           String   @map("property_id") @db.Uuid
+  tenantId             String   @map("tenant_id") @db.Uuid
+  invoiceId            String   @map("invoice_id") @db.Uuid
+  paymentCode          String   @map("payment_code") @db.VarChar(40)
+  idempotencyKey       String?  @map("idempotency_key") @db.VarChar(160)
+  paymentMethod        String   @map("payment_method") @db.VarChar(32)
+  customMethodLabel    String?  @map("custom_method_label") @db.VarChar(80)
+  currency             String   @default("INR") @db.Char(3)
+  amount               Decimal  @db.Decimal(12, 2)
+  refundedAmount       Decimal  @default(0.00) @map("refunded_amount") @db.Decimal(12, 2)
+  creditAppliedAmount  Decimal  @default(0.00) @map("credit_applied_amount") @db.Decimal(12, 2)
+  transactionReference String?  @map("transaction_reference") @db.VarChar(160)
+  gatewayProvider      String?  @map("gateway_provider") @db.VarChar(32)
+  gatewayOrderId       String?  @map("gateway_order_id") @db.VarChar(120)
+  gatewayPaymentId     String?  @map("gateway_payment_id") @db.VarChar(120)
+  gatewaySignature     String?  @map("gateway_signature") @db.VarChar(256)
+  paymentDate          DateTime @default(now()) @map("payment_date") @db.Timestamptz(3)
+  status               String   @default("initiated") @db.VarChar(24)
+  isOffline            Boolean  @default(false) @map("is_offline")
+  proofPath            String?  @map("proof_path") @db.VarChar(512)
+  proofMimeType        String?  @map("proof_mime_type") @db.VarChar(64)
+  notes                String?  @db.Text
+  collectedByUserId    String?  @map("collected_by_user_id") @db.Uuid
+  createdByUserId      String?  @map("created_by_user_id") @db.Uuid
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization    Organization                  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  property        Property                      @relation(fields: [organizationId, propertyId], references: [organizationId, id], onDelete: Restrict)
+  tenant          Tenant                        @relation(fields: [organizationId, tenantId], references: [organizationId, id], onDelete: Restrict)
+  invoice         Invoice                       @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Restrict)
+  collectedByUser User?                         @relation("PaymentCollectedBy", fields: [collectedByUserId], references: [id], onDelete: Restrict)
+  createdByUser   User?                         @relation("PaymentCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  allocations     PaymentAllocation[]
+  gatewayOrders   PaymentGatewayOrder[]
+  receipts        PaymentReceipt[]
+  refunds         PaymentRefund[]
+  reversals       PaymentReversal[]
+  reconciliations PaymentReconciliationRecord[]
+
+  @@unique([organizationId, id], map: "pay_org_id_key")
+  @@unique([organizationId, paymentCode], map: "pay_org_code_key")
+  @@index([organizationId, status, paymentDate(sort: Desc)], map: "idx_pay_org_status_date")
+  @@index([organizationId, tenantId, paymentDate(sort: Desc)], map: "idx_pay_org_tenant_date")
+  @@index([organizationId, invoiceId, status], map: "idx_pay_org_invoice_status")
+  @@map("payments")
+}
+
+model PaymentAllocation {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
+  paymentId       String   @map("payment_id") @db.Uuid
+  invoiceId       String   @map("invoice_id") @db.Uuid
+  invoiceItemId   String?  @map("invoice_item_id") @db.Uuid
+  allocatedAmount Decimal  @map("allocated_amount") @db.Decimal(12, 2)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  payment      Payment      @relation(fields: [organizationId, paymentId], references: [organizationId, id], onDelete: Restrict)
+  invoice      Invoice      @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Restrict)
+  invoiceItem  InvoiceItem? @relation(fields: [invoiceItemId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, id], map: "pa_org_id_key")
+  @@index([organizationId, invoiceId], map: "idx_pa_org_invoice")
+  @@map("payment_allocations")
+}
+
+model PaymentGatewayOrder {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
+  propertyId      String   @map("property_id") @db.Uuid
+  tenantId        String   @map("tenant_id") @db.Uuid
+  invoiceId       String   @map("invoice_id") @db.Uuid
+  paymentId       String?  @map("payment_id") @db.Uuid
+  provider        String   @default("razorpay") @db.VarChar(32)
+  mode            String   @default("test") @db.VarChar(16)
+  gatewayOrderId  String   @unique(map: "pgo_gateway_order_unique") @map("gateway_order_id") @db.VarChar(120)
+  keyId           String?  @map("key_id") @db.VarChar(120)
+  receiptRef      String   @map("receipt_ref") @db.VarChar(80)
+  currency        String   @default("INR") @db.Char(3)
+  amount          Decimal  @db.Decimal(12, 2)
+  status          String   @default("created") @db.VarChar(24)
+  gatewayPayload  Json     @default("{}") @map("gateway_payload")
+  createdByUserId String?  @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization  Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  property      Property              @relation(fields: [organizationId, propertyId], references: [organizationId, id], onDelete: Restrict)
+  tenant        Tenant                @relation(fields: [organizationId, tenantId], references: [organizationId, id], onDelete: Restrict)
+  invoice       Invoice               @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Restrict)
+  payment       Payment?              @relation(fields: [organizationId, paymentId], references: [organizationId, id], onDelete: Restrict)
+  createdByUser User?                 @relation("GatewayOrderCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  events        PaymentGatewayEvent[]
+
+  @@unique([organizationId, id], map: "pgo_org_id_key")
+  @@index([organizationId, invoiceId, status], map: "idx_pgo_org_invoice_status")
+  @@map("payment_gateway_orders")
+}
+
+model PaymentGatewayEvent {
+  id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId      String   @map("organization_id") @db.Uuid
+  gatewayOrderRowId   String?  @map("gateway_order_row_id") @db.Uuid
+  provider            String   @default("razorpay") @db.VarChar(32)
+  providerEventId     String   @map("provider_event_id") @db.VarChar(160)
+  eventType           String   @map("event_type") @db.VarChar(80)
+  gatewayOrderId      String?  @map("gateway_order_id") @db.VarChar(120)
+  gatewayPaymentId    String?  @map("gateway_payment_id") @db.VarChar(120)
+  signatureVerified   Boolean  @default(false) @map("signature_verified")
+  processingStatus    String   @default("processed") @map("processing_status") @db.VarChar(24)
+  rawPayload          Json     @default("{}") @map("raw_payload")
+  errorMessage        String?  @map("error_message") @db.Text
+  processedAt         DateTime @default(now()) @map("processed_at") @db.Timestamptz(3)
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  gatewayOrder PaymentGatewayOrder? @relation(fields: [organizationId, gatewayOrderRowId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([provider, providerEventId], map: "pge_provider_event_unique")
+  @@index([organizationId, createdAt(sort: Desc)], map: "idx_pge_org_created")
+  @@map("payment_gateway_events")
+}
+
+model PaymentReceipt {
+  id                       String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId           String   @map("organization_id") @db.Uuid
+  paymentId                String   @map("payment_id") @db.Uuid
+  invoiceId                String   @map("invoice_id") @db.Uuid
+  tenantId                 String   @map("tenant_id") @db.Uuid
+  receiptNumber            String   @map("receipt_number") @db.VarChar(40)
+  organizationNameSnapshot String   @map("organization_name_snapshot") @db.VarChar(160)
+  propertyDetailsSnapshot  String   @map("property_details_snapshot") @db.Text
+  tenantNameSnapshot       String   @map("tenant_name_snapshot") @db.VarChar(160)
+  tenantCodeSnapshot       String   @map("tenant_code_snapshot") @db.VarChar(32)
+  invoiceNumberSnapshot    String   @map("invoice_number_snapshot") @db.VarChar(40)
+  paymentMethod            String   @map("payment_method") @db.VarChar(32)
+  transactionReference     String?  @map("transaction_reference") @db.VarChar(160)
+  paymentDate              DateTime @map("payment_date") @db.Timestamptz(3)
+  amountReceived           Decimal  @map("amount_received") @db.Decimal(12, 2)
+  previousOutstanding      Decimal  @map("previous_outstanding") @db.Decimal(12, 2)
+  remainingBalance         Decimal  @map("remaining_balance") @db.Decimal(12, 2)
+  receivedByName           String?  @map("received_by_name") @db.VarChar(160)
+  paymentStatusSnapshot    String   @map("payment_status_snapshot") @db.VarChar(24)
+  isCorrection             Boolean  @default(false) @map("is_correction")
+  supersededByReceiptId    String?  @map("superseded_by_receipt_id") @db.Uuid
+  createdAt                DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization        Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  payment             Payment          @relation(fields: [organizationId, paymentId], references: [organizationId, id], onDelete: Restrict)
+  invoice             Invoice          @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Restrict)
+  tenant              Tenant           @relation(fields: [organizationId, tenantId], references: [organizationId, id], onDelete: Restrict)
+  supersededByReceipt PaymentReceipt?  @relation("ReceiptCorrection", fields: [supersededByReceiptId], references: [id], onDelete: Restrict)
+  supersedes          PaymentReceipt[] @relation("ReceiptCorrection")
+
+  @@unique([organizationId, id], map: "pr_org_id_key")
+  @@unique([organizationId, receiptNumber], map: "pr_org_number_key")
+  @@index([organizationId, tenantId, createdAt(sort: Desc)], map: "idx_pr_org_tenant_created")
+  @@map("payment_receipts")
+}
+
+model PaymentRefund {
+  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId     String   @map("organization_id") @db.Uuid
+  paymentId          String   @map("payment_id") @db.Uuid
+  invoiceId          String   @map("invoice_id") @db.Uuid
+  tenantId           String   @map("tenant_id") @db.Uuid
+  refundNumber       String   @map("refund_number") @db.VarChar(40)
+  refundType         String   @map("refund_type") @db.VarChar(16)
+  refundChannel      String   @map("refund_channel") @db.VarChar(32)
+  amount             Decimal  @db.Decimal(12, 2)
+  reason             String   @db.Text
+  refundReference    String?  @map("refund_reference") @db.VarChar(160)
+  gatewayRefundId    String?  @map("gateway_refund_id") @db.VarChar(120)
+  refundDate         DateTime @default(now()) @map("refund_date") @db.Timestamptz(3)
+  status             String   @default("completed") @db.VarChar(24)
+  approvedByUserId   String   @map("approved_by_user_id") @db.Uuid
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  payment        Payment      @relation(fields: [organizationId, paymentId], references: [organizationId, id], onDelete: Restrict)
+  invoice        Invoice      @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Restrict)
+  tenant         Tenant       @relation(fields: [organizationId, tenantId], references: [organizationId, id], onDelete: Restrict)
+  approvedByUser User         @relation("RefundApprovedBy", fields: [approvedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, id], map: "pref_org_id_key")
+  @@unique([organizationId, refundNumber], map: "pref_org_number_key")
+  @@index([organizationId, paymentId, createdAt(sort: Desc)], map: "idx_pref_org_payment_created")
+  @@map("payment_refunds")
+}
+
+model PaymentReversal {
+  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId     String   @map("organization_id") @db.Uuid
+  paymentId          String   @map("payment_id") @db.Uuid
+  invoiceId          String   @map("invoice_id") @db.Uuid
+  tenantId           String   @map("tenant_id") @db.Uuid
+  reversalReference  String   @map("reversal_reference") @db.VarChar(80)
+  reason             String   @db.Text
+  reversedByUserId   String   @map("reversed_by_user_id") @db.Uuid
+  reversedAt         DateTime @default(now()) @map("reversed_at") @db.Timestamptz(3)
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  payment        Payment      @relation(fields: [organizationId, paymentId], references: [organizationId, id], onDelete: Restrict)
+  invoice        Invoice      @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Restrict)
+  tenant         Tenant       @relation(fields: [organizationId, tenantId], references: [organizationId, id], onDelete: Restrict)
+  reversedByUser User         @relation("ReversalPerformedBy", fields: [reversedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, paymentId], map: "prev_org_payment_unique")
+  @@map("payment_reversals")
+}
+
+model PaymentReconciliationRecord {
+  id                   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId       String   @map("organization_id") @db.Uuid
+  paymentId            String?  @map("payment_id") @db.Uuid
+  matchSource          String   @map("match_source") @db.VarChar(32)
+  externalReference    String   @map("external_reference") @db.VarChar(160)
+  matchedAmount        Decimal  @map("matched_amount") @db.Decimal(12, 2)
+  discrepancyAmount    Decimal  @default(0.00) @map("discrepancy_amount") @db.Decimal(12, 2)
+  reconciliationStatus String   @default("matched") @map("reconciliation_status") @db.VarChar(24)
+  notes                String?  @db.Text
+  reconciledByUserId   String?  @map("reconciled_by_user_id") @db.Uuid
+  reconciledAt         DateTime @default(now()) @map("reconciled_at") @db.Timestamptz(3)
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  payment          Payment?     @relation(fields: [organizationId, paymentId], references: [organizationId, id], onDelete: Restrict)
+  reconciledByUser User?        @relation("ReconciliationByUser", fields: [reconciledByUserId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, reconciliationStatus, createdAt(sort: Desc)], map: "idx_prr_org_status_created")
+  @@map("payment_reconciliation_records")
+}
+
+model PaymentReminder {
+  id                   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId       String   @map("organization_id") @db.Uuid
+  propertyId           String?  @map("property_id") @db.Uuid
+  scheduleName         String   @map("schedule_name") @db.VarChar(120)
+  upcomingDueDays      Int      @default(3) @map("upcoming_due_days") @db.SmallInt
+  remindDueToday       Boolean  @default(true) @map("remind_due_today")
+  overdueIntervalDays  Int      @default(3) @map("overdue_interval_days") @db.SmallInt
+  remindPartialBalance Boolean  @default(true) @map("remind_partial_balance")
+  channelInApp         Boolean  @default(true) @map("channel_in_app")
+  channelEmail         Boolean  @default(true) @map("channel_email")
+  channelWhatsapp      Boolean  @default(false) @map("channel_whatsapp")
+  isEnabled            Boolean  @default(true) @map("is_enabled")
+  optedOutTenantIds    String[] @default([]) @map("opted_out_tenant_ids") @db.Uuid
+  createdByUserId      String?  @map("created_by_user_id") @db.Uuid
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization  Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  property      Property?            @relation(fields: [organizationId, propertyId], references: [organizationId, id], onDelete: Restrict)
+  createdByUser User?                @relation("ReminderCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  logs          PaymentReminderLog[]
+
+  @@unique([organizationId, id], map: "prem_org_id_key")
+  @@map("payment_reminders")
+}
+
+model PaymentReminderLog {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  reminderId     String?  @map("reminder_id") @db.Uuid
+  invoiceId      String   @map("invoice_id") @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  triggerType    String   @map("trigger_type") @db.VarChar(32)
+  channel        String   @db.VarChar(24)
+  recipient      String?  @db.VarChar(160)
+  dedupKey       String   @map("dedup_key") @db.VarChar(180)
+  deliveryStatus String   @default("sent") @map("delivery_status") @db.VarChar(24)
+  messagePreview String?  @map("message_preview") @db.Text
+  errorMessage   String?  @map("error_message") @db.Text
+  sentAt         DateTime @default(now()) @map("sent_at") @db.Timestamptz(3)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  reminder     PaymentReminder? @relation(fields: [organizationId, reminderId], references: [organizationId, id], onDelete: Restrict)
+  invoice      Invoice          @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Restrict)
+  tenant       Tenant           @relation(fields: [organizationId, tenantId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, dedupKey], map: "prl_org_dedup_unique")
+  @@index([organizationId, sentAt(sort: Desc)], map: "idx_prl_org_sent")
+  @@map("payment_reminder_logs")
 }

@@ -546,6 +546,18 @@ export function TenantProfilePage() {
                           </span>
                         </div>
                         <div className="flex justify-between">
+                          <span className="text-ink-muted">{t('ledger.totalReceived')}</span>
+                          <span className="font-semibold text-emerald-600">
+                            {formatCurrency(Number(tenant.billingSummary.totalPaid))}
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-ink-muted">{t('ledger.totalRefunded')}</span>
+                          <span className="font-semibold text-rose-600">
+                            {formatCurrency(Number(tenant.billingSummary.totalRefunded ?? 0))}
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
                           <span className="text-ink-muted">{t('ledger.outstandingAmount')}</span>
                           <span className="font-bold text-amber-600">
                             {formatCurrency(Number(tenant.billingSummary.outstandingAmount))}
@@ -555,13 +567,42 @@ export function TenantProfilePage() {
                           {t('ledger.totalInvoices')}: {tenant.billingSummary.totalInvoices} ·{' '}
                           {t('ledger.overdueInvoices')}: {tenant.billingSummary.overdueInvoices}
                         </p>
-                        {hasPermission('billing.view') && (
-                          <Link
-                            to={localizedPath('/app/billing')}
-                            className={buttonClassName({ variant: 'outline', size: 'sm' })}
-                          >
-                            {t('billing.nav.invoices')}
-                          </Link>
+                        <div className="flex flex-wrap gap-2">
+                          {hasPermission('billing.view') && (
+                            <Link
+                              to={localizedPath('/app/billing')}
+                              className={buttonClassName({ variant: 'outline', size: 'sm' })}
+                            >
+                              {t('billing.nav.invoices')}
+                            </Link>
+                          )}
+                          {hasPermission('payments.view') && (
+                            <Link
+                              to={localizedPath(`/app/payments/collect?tenantId=${tenant.id}`)}
+                              className={buttonClassName({ variant: 'primary', size: 'sm' })}
+                            >
+                              {t('payments.nav.collect')}
+                            </Link>
+                          )}
+                        </div>
+                        {tenant.recentPayments && tenant.recentPayments.length > 0 && (
+                          <div className="mt-3 space-y-1.5 border-t border-line-subtle pt-3">
+                            <p className="text-xs font-semibold text-ink-muted">
+                              {t('payments.nav.history')} ({tenant.recentPayments.length})
+                            </p>
+                            {tenant.recentPayments.slice(0, 3).map((pm) => (
+                              <Link
+                                key={pm.id}
+                                to={localizedPath(`/app/payments/${pm.id}`)}
+                                className="flex items-center justify-between rounded-lg bg-surface-subtle/50 px-2.5 py-1.5 text-xs hover:bg-surface-subtle"
+                              >
+                                <span className="font-mono text-brand-600">{pm.paymentCode}</span>
+                                <span className="font-semibold text-ink-primary">
+                                  {formatCurrency(Number(pm.amount))}
+                                </span>
+                              </Link>
+                            ))}
+                          </div>
                         )}
                       </div>
                     ) : (

@@ -20,6 +20,7 @@ import type {
   NotificationCategory,
   NotificationSeverity,
   OnboardingProgressData,
+  PaymentReportsSummaryData,
   PermissionKey,
   PropertyData,
   PropertyStatus,
@@ -28,8 +29,11 @@ import type {
   SortDirection,
 } from '@roomorah/shared-types';
 import type { AppEnv } from '../config/env.js';
+import { toPaise } from '../lib/billing-math.js';
 import { forbidden, notFound } from '../lib/errors.js';
 import { type DbClient, withTenantContext } from '../lib/prisma.js';
+import { createRazorpayAdapter } from '../lib/razorpay.js';
+import { createLogoStorageAdapter } from '../lib/storage.js';
 import { mapBusinessProfile } from './business-profile.service.js';
 import { mapOnboardingProgress } from './onboarding.service.js';
 import { mapProperty, mapPropertySettings } from './property.service.js';
@@ -38,6 +42,7 @@ import { computeLiveOccupancySummary } from './room-inventory.service.js';
 import { computeLiveTenantSummary } from './tenant.service.js';
 import { computeLiveAllocationSummary } from './allocation.service.js';
 import { BillingService } from './billing.service.js';
+import { PaymentService } from './payment.service.js';
 
 export interface DashboardDateRangeInput {
   period: DashboardPeriod;
@@ -201,12 +206,26 @@ function buildDistribution(
   };
 }
 
+function computeCollectionPercentage(
+  billingSummary: BillingReportsSummaryData | null,
+  paymentSummary: PaymentReportsSummaryData | null,
+): string | null {
+  if (!billingSummary || !paymentSummary) return null;
+  const billedPaise = toPaise(billingSummary.totalRentBilled);
+  if (billedPaise <= 0) return '0.0';
+  const netPaise = toPaise(paymentSummary.totalNetCollected);
+  const pct = Math.min(100, Math.max(0, Math.round((netPaise / billedPaise) * 1000) / 10));
+  return pct.toFixed(1);
+}
+
 function buildKpiItems(
   scopedProperties: readonly Pick<Property, 'status'>[],
   occupancySummary: RoomAvailabilitySummary | null,
   financialPermitted: boolean,
   billingSummary: BillingReportsSummaryData | null = null,
+  paymentSummary: PaymentReportsSummaryData | null = null,
 ): readonly KpiCardItem[] {
+  const collectionPct = computeCollectionPercentage(billingSummary, paymentSummary);
   const total = scopedProperties.length;
   const active = scopedProperties.filter((p) => p.status === 'active').length;
   const inactive = scopedProperties.filter((p) => p.status !== 'active').length;
@@ -253,10 +272,9 @@ function buildKpiItems(
     },
     {
       key: 'rent_collected',
-      availability: financialPermitted ? 'pending_phase' : 'restricted',
-      value: null,
+      availability: financialPermitted ? 'available' : 'restricted',
+      value: financialPermitted ? (paymentSummary?.totalNetCollected ?? '0.00') : null,
       unit: 'INR',
-      availableAfterPhase: 9,
     },
     {
       key: 'pending_rent',
@@ -266,10 +284,9 @@ function buildKpiItems(
     },
     {
       key: 'collection_percentage',
-      availability: financialPermitted ? 'pending_phase' : 'restricted',
-      value: null,
+      availability: financialPermitted ? 'available' : 'restricted',
+      value: financialPermitted ? (collectionPct ?? '0.0') : null,
       unit: 'percent',
-      availableAfterPhase: 9,
     },
   ];
 }
@@ -343,6 +360,7 @@ export class DashboardService {
     organizationId: string,
     permissions: readonly PermissionKey[],
     billingSummary?: BillingReportsSummaryData | null,
+    paymentSummary?: PaymentReportsSummaryData | null,
   ): Promise<DashboardFinancialSummary> {
     if (!canViewFinancials(permissions)) {
       return {
@@ -371,6 +389,11 @@ export class DashboardService {
       where: { organizationId },
     });
 
+    const collectionPct = computeCollectionPercentage(
+      billingSummary ?? null,
+      paymentSummary ?? null,
+    );
+
     return {
       permitted: true,
       currency: 'INR',
@@ -383,11 +406,11 @@ export class DashboardService {
       rentModuleAvailable: true,
       expenseModuleAvailable: false,
       expectedMonthlyRent: billingSummary?.currentMonthBilled ?? '0.00',
-      totalCollectedRent: billingSummary?.paidAmount ?? '0.00',
+      totalCollectedRent: paymentSummary?.totalNetCollected ?? billingSummary?.paidAmount ?? '0.00',
       outstandingRent: billingSummary?.totalOutstanding ?? '0.00',
-      partialPayments: null,
+      partialPayments: paymentSummary?.partialPaymentsTotal ?? '0.00',
       overdueRent: billingSummary?.overdueAmount ?? '0.00',
-      collectionPercentage: null,
+      collectionPercentage: collectionPct ?? '0.0',
       monthlyExpenseTotal: null,
       netOperatingBalance: null,
     };
@@ -798,15 +821,32 @@ export class DashboardService {
           ctx.permissions.includes('rooms.view');
 
         const billingHelper = new BillingService(this.prisma, this.env);
-        const billingSummary = financialPermitted
-          ? await billingHelper.getBillingReportsSummaryInTx(tx, organizationId, {
-              ...(scoped.selectedPropertyId ? { propertyId: scoped.selectedPropertyId } : {}),
-            })
-          : null;
+        const paymentHelper = new PaymentService(
+          this.prisma,
+          this.env,
+          createRazorpayAdapter(this.env),
+          createLogoStorageAdapter(this.env),
+        );
+        const [billingSummary, paymentSummary] = financialPermitted
+          ? await Promise.all([
+              billingHelper.getBillingReportsSummaryInTx(tx, organizationId, {
+                ...(scoped.selectedPropertyId ? { propertyId: scoped.selectedPropertyId } : {}),
+              }),
+              paymentHelper.getPaymentSummaryReportInTx(tx, organizationId, {
+                ...(scoped.selectedPropertyId ? { propertyId: scoped.selectedPropertyId } : {}),
+              }),
+            ])
+          : [null, null];
 
         const [financialOverview, occupancySummary, tenantSummary, allocationSummary] =
           await Promise.all([
-            this.buildFinancialSummary(tx, organizationId, ctx.permissions, billingSummary),
+            this.buildFinancialSummary(
+              tx,
+              organizationId,
+              ctx.permissions,
+              billingSummary,
+              paymentSummary,
+            ),
             canViewOccupancy
               ? computeLiveOccupancySummary(tx, organizationId, {
                   ...(scoped.selectedPropertyId ? { propertyId: scoped.selectedPropertyId } : {}),
@@ -872,6 +912,7 @@ export class DashboardService {
             occupancySummary,
             financialPermitted,
             billingSummary,
+            paymentSummary,
           ),
           properties: propertiesOverview,
           allPropertiesSummary: allOrgProperties.map((p) => ({
@@ -889,6 +930,7 @@ export class DashboardService {
           tenantSummary,
           allocationSummary,
           billingSummary,
+          paymentSummary,
         };
       },
     );
@@ -933,14 +975,31 @@ export class DashboardService {
 
         const financialPermitted = canViewFinancials(ctx.permissions);
         const billingHelper = new BillingService(this.prisma, this.env);
-        const billingSummary = financialPermitted
-          ? await billingHelper.getBillingReportsSummaryInTx(tx, organizationId, {
-              ...(scoped.selectedPropertyId ? { propertyId: scoped.selectedPropertyId } : {}),
-            })
-          : null;
+        const paymentHelper = new PaymentService(
+          this.prisma,
+          this.env,
+          createRazorpayAdapter(this.env),
+          createLogoStorageAdapter(this.env),
+        );
+        const [billingSummary, paymentSummary] = financialPermitted
+          ? await Promise.all([
+              billingHelper.getBillingReportsSummaryInTx(tx, organizationId, {
+                ...(scoped.selectedPropertyId ? { propertyId: scoped.selectedPropertyId } : {}),
+              }),
+              paymentHelper.getPaymentSummaryReportInTx(tx, organizationId, {
+                ...(scoped.selectedPropertyId ? { propertyId: scoped.selectedPropertyId } : {}),
+              }),
+            ])
+          : [null, null];
 
         return {
-          kpis: buildKpiItems(props, occupancySummary, financialPermitted, billingSummary),
+          kpis: buildKpiItems(
+            props,
+            occupancySummary,
+            financialPermitted,
+            billingSummary,
+            paymentSummary,
+          ),
           propertyId: scoped.selectedPropertyId,
         };
       },
@@ -1188,12 +1247,22 @@ export class DashboardService {
           if (!prop) throw notFound('Requested property was not found in active organization');
         }
         const billingHelper = new BillingService(this.prisma, this.env);
-        const billingSummary = await billingHelper.getBillingReportsSummaryInTx(
-          tx,
-          organizationId,
-          {
+        const paymentHelper = new PaymentService(
+          this.prisma,
+          this.env,
+          createRazorpayAdapter(this.env),
+          createLogoStorageAdapter(this.env),
+        );
+        const [billingSummary, paymentSummary] = await Promise.all([
+          billingHelper.getBillingReportsSummaryInTx(tx, organizationId, {
             ...(query.propertyId ? { propertyId: query.propertyId } : {}),
-          },
+          }),
+          paymentHelper.getPaymentSummaryReportInTx(tx, organizationId, {
+            ...(query.propertyId ? { propertyId: query.propertyId } : {}),
+          }),
+        ]);
+        const collectedByMonth = new Map(
+          paymentSummary.monthlyTrend.map((pt) => [pt.monthKey, pt.netCollected]),
         );
         return {
           available: true,
@@ -1202,7 +1271,7 @@ export class DashboardService {
           expectedVsCollectedTrend: billingSummary.monthlyTrend.map((m) => ({
             periodKey: m.billingPeriodKey,
             expectedAmount: m.totalBilled,
-            collectedAmount: '0.00',
+            collectedAmount: collectedByMonth.get(m.billingPeriodKey) ?? '0.00',
             outstandingAmount: m.outstandingAmount,
           })),
         };
@@ -1295,11 +1364,26 @@ export class DashboardService {
           : null;
 
         const billingHelper = new BillingService(this.prisma, this.env);
-        const billingSummary = financialPermitted
-          ? await billingHelper.getBillingReportsSummaryInTx(tx, organizationId, {
-              ...(scoped.selectedPropertyId ? { propertyId: scoped.selectedPropertyId } : {}),
-            })
-          : null;
+        const paymentHelper = new PaymentService(
+          this.prisma,
+          this.env,
+          createRazorpayAdapter(this.env),
+          createLogoStorageAdapter(this.env),
+        );
+        const [billingSummary, paymentSummary] = financialPermitted
+          ? await Promise.all([
+              billingHelper.getBillingReportsSummaryInTx(tx, organizationId, {
+                ...(scoped.selectedPropertyId ? { propertyId: scoped.selectedPropertyId } : {}),
+              }),
+              paymentHelper.getPaymentSummaryReportInTx(tx, organizationId, {
+                ...(scoped.selectedPropertyId ? { propertyId: scoped.selectedPropertyId } : {}),
+              }),
+            ])
+          : [null, null];
+
+        const collectedByMonth = new Map(
+          (paymentSummary?.monthlyTrend ?? []).map((pt) => [pt.monthKey, pt.netCollected]),
+        );
 
         return {
           period: dateRange.period,
@@ -1315,7 +1399,7 @@ export class DashboardService {
               billingSummary?.monthlyTrend.map((m) => ({
                 periodKey: m.billingPeriodKey,
                 expectedAmount: m.totalBilled,
-                collectedAmount: '0.00',
+                collectedAmount: collectedByMonth.get(m.billingPeriodKey) ?? '0.00',
                 outstandingAmount: m.outstandingAmount,
               })) ?? [],
           },

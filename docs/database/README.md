@@ -185,3 +185,13 @@ Migrations `0038`–`0045` add 16 SQL-first tables (`54` total tables, `49` RLS-
 - `additional_charge_categories` & `additional_charges`: 9 seeded system charge categories (`electricity`, `water`, `food`, `laundry`, `wifi`, `maintenance`, `cleaning`, `parking`, `other`) plus organization custom categories.
 - `utility_meters`, `utility_readings`, `utility_charge_allocations`: Monotonic meter check constraint (`ur_readings_monotonic_check`) blocking lower readings unless flagged `is_correction`, plus equal/per-bed/custom shared utility distributions.
 - `billing_discounts`, `late_fee_policies`, `late_fee_records`, `tenant_billing_ledger`, `invoice_generation_logs`: Bounded discounts, duplicate-safe late fee evaluation `(organization_id, invoice_id, fee_type, applied_for_date)` + waivers, reconciled tenant ledger totals, and batch job retry tracking.
+
+### Phase 9 Tables & Payment Migrations (`0046`–`0053`)
+
+- `0046_payments_and_allocations.sql`: Creates `payments` (9 payment methods, confirmed/pending/failed/reversed/refund statuses, `idempotency_key` + `gateway_payment_id` + non-reversed method/ref partial unique indexes, private `proof_path`) and `payment_allocations` (item-level allocation tracking), enforcing `FORCE ROW LEVEL SECURITY`.
+- `0047_gateway_orders_and_events.sql`: Creates `payment_gateway_orders` (unique `gateway_order_id`, Razorpay test/live mode tracking) and `payment_gateway_events` (`(provider, provider_event_id)` webhook deduplication).
+- `0048_receipts_refunds_reversals.sql`: Creates `payment_receipts` (immutable receipt snapshots + `is_correction` / `superseded_by_receipt_id` reversal chain), `payment_refunds` (full/partial gateway & offline refunds), and `payment_reversals`.
+- `0049_payment_reconciliation_records.sql`: Creates `payment_reconciliation_records` (`razorpay_settlement`, `upi_utr`, `bank_statement`, `manual` matching & discrepancy amounts).
+- `0050_payment_reminders.sql`: Creates `payment_reminders` (configurable schedules, channels, tenant opt-outs) and `payment_reminder_logs` (`(organization_id, dedup_key)` deduplication).
+- `0051_extend_ledger_for_payments.sql`: Adds `total_refunded`, `credit_balance`, `net_collected` on `tenant_billing_ledger`, and `allow_overpayment_credit` on `rent_settings`.
+- `0052_phase9_rbac_permissions.sql` & `0053_phase9_indexes_and_constraints.sql`: Seeds 9 granular Phase 9 permissions (`83` total) and reporting/reconciliation indexes (`64` tables total, `59` RLS tables).

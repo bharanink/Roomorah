@@ -156,6 +156,15 @@ export const ALL_PERMISSION_KEYS = [
   'rent.manage',
   'payments.view',
   'payments.manage',
+  'payments.collect',
+  'payments.record_offline',
+  'payments.reverse',
+  'payments.refund',
+  'payments.reconcile',
+  'payments.receipts.view',
+  'payments.reports.view',
+  'payments.reports.export',
+  'payment_reminders.manage',
   'expenses.view',
   'expenses.manage',
   'staff.view',
@@ -691,6 +700,7 @@ export interface DashboardOverviewPayload {
   tenantSummary?: TenantSummaryData | null;
   allocationSummary?: AllocationDashboardSummaryData | null;
   billingSummary?: BillingReportsSummaryData | null;
+  paymentSummary?: PaymentReportsSummaryData | null;
 }
 
 export type PublicRouteId =
@@ -1165,6 +1175,7 @@ export interface TenantDetailData extends TenantData {
   statusHistory: readonly TenantStatusHistoryItem[];
   stayHistory: readonly TenantStayRecord[];
   billingSummary?: TenantBillingLedgerSummary | null;
+  recentPayments?: readonly PaymentData[];
 }
 
 export interface TenantSummaryData {
@@ -1739,6 +1750,7 @@ export interface RentSettingData {
   autoGenerateEnabled: boolean;
   billFutureReservations: boolean;
   autoIncludeRecurringCharges: boolean;
+  allowOverpaymentCredit?: boolean;
   effectiveFrom: string;
   notes: string | null;
   updatedAt: string;
@@ -2019,6 +2031,9 @@ export interface TenantBillingLedgerSummary {
   totalCredits: string;
   totalLateFees: string;
   totalPaid: string;
+  totalRefunded?: string;
+  creditBalance?: string;
+  netCollected?: string;
   outstandingAmount: string;
   lastInvoiceAt: string | null;
 }
@@ -2110,6 +2125,7 @@ export interface UpsertRentSettingInput {
   autoGenerateEnabled?: boolean;
   billFutureReservations?: boolean;
   autoIncludeRecurringCharges?: boolean;
+  allowOverpaymentCredit?: boolean;
   effectiveFrom?: string;
   notes?: string | null;
   reason?: string | null;
@@ -2227,4 +2243,339 @@ export interface ApplyLateFeeInput {
   invoiceId?: string | null;
   policyId?: string | null;
   appliedForDate?: string;
+}
+
+// =============================================================================
+// Phase 9: Payment Tracking, Collection, Razorpay, Receipts, Refunds & Reminders
+// =============================================================================
+
+export type PaymentMethod =
+  | 'cash'
+  | 'upi'
+  | 'bank_transfer'
+  | 'neft'
+  | 'rtgs'
+  | 'imps'
+  | 'cheque'
+  | 'payment_gateway'
+  | 'other';
+
+export type PaymentStatus =
+  | 'initiated'
+  | 'pending'
+  | 'successful'
+  | 'failed'
+  | 'reversed'
+  | 'partially_refunded'
+  | 'refunded';
+
+export type RefundType = 'full' | 'partial';
+export type RefundChannel = 'gateway_razorpay' | 'offline_cash' | 'offline_bank' | 'offline_upi';
+export type RefundStatus = 'pending' | 'completed' | 'failed';
+export type ReconciliationSource = 'razorpay_settlement' | 'upi_utr' | 'bank_statement' | 'manual';
+export type ReconciliationStatus =
+  'matched' | 'unmatched' | 'duplicate' | 'discrepancy' | 'manual_resolved';
+export type ReminderTriggerType = 'upcoming_due' | 'due_today' | 'overdue' | 'partial_balance';
+export type ReminderChannel = 'in_app' | 'email' | 'whatsapp';
+export type ReminderDeliveryStatus = 'sent' | 'skipped_opt_out' | 'failed' | 'not_configured';
+
+export interface PaymentAllocationData {
+  id: string;
+  paymentId: string;
+  invoiceId: string;
+  invoiceItemId: string | null;
+  allocatedAmount: string;
+  createdAt: string;
+}
+
+export interface PaymentReceiptData {
+  id: string;
+  organizationId: string;
+  paymentId: string;
+  invoiceId: string;
+  tenantId: string;
+  receiptNumber: string;
+  organizationNameSnapshot: string;
+  propertyDetailsSnapshot: string;
+  tenantNameSnapshot: string;
+  tenantCodeSnapshot: string;
+  invoiceNumberSnapshot: string;
+  paymentMethod: PaymentMethod;
+  transactionReference: string | null;
+  paymentDate: string;
+  amountReceived: string;
+  previousOutstanding: string;
+  remainingBalance: string;
+  receivedByName: string | null;
+  paymentStatusSnapshot: PaymentStatus;
+  isCorrection: boolean;
+  supersededByReceiptId: string | null;
+  createdAt: string;
+}
+
+export interface PaymentRefundData {
+  id: string;
+  organizationId: string;
+  paymentId: string;
+  paymentCode?: string;
+  invoiceId: string;
+  invoiceNumber?: string;
+  tenantId: string;
+  tenantName?: string;
+  refundNumber: string;
+  refundType: RefundType;
+  refundChannel: RefundChannel;
+  amount: string;
+  reason: string;
+  refundReference: string | null;
+  gatewayRefundId: string | null;
+  refundDate: string;
+  status: RefundStatus;
+  approvedByName: string | null;
+  createdAt: string;
+}
+
+export interface PaymentReversalData {
+  id: string;
+  organizationId: string;
+  paymentId: string;
+  invoiceId: string;
+  tenantId: string;
+  reversalReference: string;
+  reason: string;
+  reversedByName: string | null;
+  reversedAt: string;
+}
+
+export interface PaymentData {
+  id: string;
+  organizationId: string;
+  propertyId: string;
+  propertyName: string;
+  tenantId: string;
+  tenantCode: string;
+  tenantName: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  invoiceTotalAmount: string;
+  invoiceBalanceDue: string;
+  paymentCode: string;
+  paymentMethod: PaymentMethod;
+  customMethodLabel: string | null;
+  currency: string;
+  amount: string;
+  refundedAmount: string;
+  creditAppliedAmount: string;
+  transactionReference: string | null;
+  gatewayProvider: string | null;
+  gatewayOrderId: string | null;
+  gatewayPaymentId: string | null;
+  paymentDate: string;
+  status: PaymentStatus;
+  isOffline: boolean;
+  hasProof: boolean;
+  proofMimeType: string | null;
+  notes: string | null;
+  collectedByName: string | null;
+  receiptId: string | null;
+  receiptNumber: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaymentDetailData extends PaymentData {
+  allocations: readonly PaymentAllocationData[];
+  receipt: PaymentReceiptData | null;
+  refunds: readonly PaymentRefundData[];
+  reversal: PaymentReversalData | null;
+  reconciliations: readonly PaymentReconciliationData[];
+}
+
+export interface RazorpayOrderData {
+  id: string;
+  organizationId: string;
+  propertyId: string;
+  tenantId: string;
+  invoiceId: string;
+  paymentId: string | null;
+  provider: 'razorpay';
+  mode: 'test' | 'live';
+  gatewayOrderId: string;
+  keyId: string | null;
+  receiptRef: string;
+  currency: string;
+  amount: string;
+  status: 'created' | 'attempted' | 'paid' | 'failed';
+  createdAt: string;
+}
+
+export interface PaymentReconciliationData {
+  id: string;
+  organizationId: string;
+  paymentId: string | null;
+  paymentCode: string | null;
+  tenantName: string | null;
+  invoiceNumber: string | null;
+  matchSource: ReconciliationSource;
+  externalReference: string;
+  matchedAmount: string;
+  discrepancyAmount: string;
+  reconciliationStatus: ReconciliationStatus;
+  notes: string | null;
+  reconciledByName: string | null;
+  reconciledAt: string;
+}
+
+export interface PaymentReminderData {
+  id: string;
+  organizationId: string;
+  propertyId: string | null;
+  propertyName: string | null;
+  scheduleName: string;
+  upcomingDueDays: number;
+  remindDueToday: boolean;
+  overdueIntervalDays: number;
+  remindPartialBalance: boolean;
+  channelInApp: boolean;
+  channelEmail: boolean;
+  channelWhatsapp: boolean;
+  isEnabled: boolean;
+  optedOutTenantIds: readonly string[];
+  updatedAt: string;
+}
+
+export interface PaymentReminderLogData {
+  id: string;
+  organizationId: string;
+  reminderId: string | null;
+  invoiceId: string;
+  invoiceNumber: string;
+  tenantId: string;
+  tenantName: string;
+  triggerType: ReminderTriggerType;
+  channel: ReminderChannel;
+  recipient: string | null;
+  deliveryStatus: ReminderDeliveryStatus;
+  messagePreview: string | null;
+  errorMessage: string | null;
+  sentAt: string;
+}
+
+export interface TenantPaymentLedgerPayload {
+  summary: TenantBillingLedgerSummary;
+  invoices: readonly InvoiceData[];
+  payments: readonly PaymentData[];
+  refunds: readonly PaymentRefundData[];
+  receipts: readonly PaymentReceiptData[];
+}
+
+export interface PaymentDailyTrendPoint {
+  date: string;
+  grossCollected: string;
+  refundedAmount: string;
+  netCollected: string;
+  count: number;
+}
+
+export interface PaymentMonthlyTrendPoint {
+  monthKey: string;
+  grossCollected: string;
+  refundedAmount: string;
+  netCollected: string;
+  count: number;
+}
+
+export interface PaymentReportsSummaryData {
+  currency: string;
+  todaysCollections: string;
+  thisMonthGrossCollections: string;
+  thisMonthRefunds: string;
+  thisMonthNetCollections: string;
+  totalGrossCollected: string;
+  totalRefunds: string;
+  totalNetCollected: string;
+  totalOutstanding: string;
+  totalOverdue: string;
+  partialPaymentsTotal: string;
+  partialPaymentsCount: number;
+  successfulOnlineTotal: string;
+  successfulOnlineCount: number;
+  cashCollectionsTotal: string;
+  cashCollectionsCount: number;
+  pendingTransactionsCount: number;
+  failedTransactionsCount: number;
+  methodBreakdown: readonly { method: PaymentMethod; totalAmount: string; count: number }[];
+  byProperty: readonly {
+    propertyId: string;
+    propertyName: string;
+    grossCollected: string;
+    refundedAmount: string;
+    netCollected: string;
+    outstandingAmount: string;
+    count: number;
+  }[];
+  dailyTrend: readonly PaymentDailyTrendPoint[];
+  monthlyTrend: readonly PaymentMonthlyTrendPoint[];
+}
+
+export interface CreatePaymentInput {
+  invoiceId: string;
+  amount: string;
+  paymentMethod: PaymentMethod;
+  customMethodLabel?: string | null;
+  transactionReference?: string | null;
+  paymentDate?: string;
+  notes?: string | null;
+  idempotencyKey?: string;
+  invoiceItemAllocations?: readonly { invoiceItemId: string; amount: string }[];
+  allowOverpayment?: boolean;
+  isOffline?: boolean;
+}
+
+export interface CreateRazorpayOrderInput {
+  invoiceId: string;
+  amount?: string;
+  notes?: string | null;
+}
+
+export interface VerifyRazorpayPaymentInput {
+  razorpayOrderId: string;
+  razorpayPaymentId: string;
+  razorpaySignature: string;
+}
+
+export interface ReversePaymentInput {
+  reason: string;
+}
+
+export interface CreateRefundInput {
+  amount: string;
+  refundType: RefundType;
+  refundChannel: RefundChannel;
+  reason: string;
+  refundReference?: string | null;
+}
+
+export interface CreateReconciliationInput {
+  paymentId?: string | null;
+  matchSource: ReconciliationSource;
+  externalReference: string;
+  matchedAmount: string;
+  reconciliationStatus: ReconciliationStatus;
+  notes?: string | null;
+}
+
+export interface UpsertPaymentReminderInput {
+  id?: string | null;
+  propertyId?: string | null;
+  scheduleName: string;
+  upcomingDueDays?: number;
+  remindDueToday?: boolean;
+  overdueIntervalDays?: number;
+  remindPartialBalance?: boolean;
+  channelInApp?: boolean;
+  channelEmail?: boolean;
+  channelWhatsapp?: boolean;
+  isEnabled?: boolean;
+  optedOutTenantIds?: readonly string[];
 }

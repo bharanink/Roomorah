@@ -150,6 +150,25 @@ export function assertOrganizationLogoPath(organizationId: string, objectPath: s
   }
 }
 
+export function buildPaymentProofPath(
+  organizationId: string,
+  paymentId: string,
+  mimeType: AllowedDocumentMime,
+): string {
+  if (!/^[0-9a-f-]{36}$/i.test(organizationId) || !/^[0-9a-f-]{36}$/i.test(paymentId)) {
+    throw badRequest('Invalid organization or payment identifier for storage path');
+  }
+  const ext = MIME_TO_EXT[mimeType];
+  return `organizations/${organizationId}/payment-proofs/${paymentId}/${randomUUID()}.${ext}`;
+}
+
+export function assertPaymentProofPath(organizationId: string, objectPath: string): void {
+  const expectedPrefix = `organizations/${organizationId}/payment-proofs/`;
+  if (!objectPath.startsWith(expectedPrefix) || objectPath.includes('..')) {
+    throw badRequest('Cross-tenant or invalid payment proof path access denied');
+  }
+}
+
 export class InMemoryLogoStorageAdapter implements LogoStorageAdapter {
   private readonly store = new Map<string, { data: Buffer; mimeType: string }>();
 

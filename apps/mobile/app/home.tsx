@@ -283,8 +283,13 @@ export function HomeWorkspaceScreen({ client = mobileApiClient }: { client?: Roo
                             Number(overview.financialOverview.defaultSecurityDeposit ?? 0),
                           )}
                         </Text>
-                        <Text style={{ fontSize: 12, color: palette.textMuted }}>
-                          {t('dashboard.financial.rentLedgerPending')}
+                        <Text style={{ fontSize: 12, color: palette.textSecondary }}>
+                          {t('dashboard.financial.collectedRent')}:{' '}
+                          {formatCurrency(
+                            Number(overview.financialOverview.totalCollectedRent ?? 0),
+                          )}{' '}
+                          · {t('dashboard.financial.outstandingRent')}:{' '}
+                          {formatCurrency(Number(overview.financialOverview.outstandingRent ?? 0))}
                         </Text>
                       </>
                     )}
@@ -347,6 +352,14 @@ export function HomeWorkspaceScreen({ client = mobileApiClient }: { client?: Roo
                         label={t('workspace.nav.rent')}
                         variant="outline"
                         onPress={() => router.push('/billing')}
+                      />
+                    ) : null}
+                    {hasPermission('payments.view') ? (
+                      <MobileButton
+                        testID="mobile-nav-payments-btn"
+                        label={t('workspace.nav.payments')}
+                        variant="outline"
+                        onPress={() => router.push('/payments')}
                       />
                     ) : null}
                     {overview.availableQuickActions.includes('edit_business_profile') ? (

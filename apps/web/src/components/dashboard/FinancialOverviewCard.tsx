@@ -32,9 +32,6 @@ export function FinancialOverviewCard({ summary }: { summary: DashboardFinancial
   }
 
   const futureMetrics = [
-    { key: 'dashboard.financial.collectedRent', phase: 9 },
-    { key: 'dashboard.financial.partialPayments', phase: 9 },
-    { key: 'dashboard.financial.collectionPct', phase: 9 },
     { key: 'dashboard.financial.expenseTotal', phase: 10 },
     { key: 'dashboard.financial.netBalance', phase: 10 },
   ] as const;
@@ -46,6 +43,10 @@ export function FinancialOverviewCard({ summary }: { summary: DashboardFinancial
           value: formatCurrency(Number(summary.expectedMonthlyRent ?? 0)),
         },
         {
+          key: 'dashboard.financial.collectedRent',
+          value: formatCurrency(Number(summary.totalCollectedRent ?? 0)),
+        },
+        {
           key: 'dashboard.financial.outstandingRent',
           value: formatCurrency(Number(summary.outstandingRent ?? 0)),
         },
@@ -53,11 +54,22 @@ export function FinancialOverviewCard({ summary }: { summary: DashboardFinancial
           key: 'dashboard.financial.overdueRent',
           value: formatCurrency(Number(summary.overdueRent ?? 0)),
         },
+        {
+          key: 'dashboard.financial.partialPayments',
+          value: formatCurrency(Number(summary.partialPayments ?? 0)),
+        },
+        {
+          key: 'dashboard.financial.collectionPct',
+          value: `${summary.collectionPercentage ?? '0.0'}%`,
+        },
       ]
     : [
         { key: 'dashboard.financial.expectedRent', value: null },
+        { key: 'dashboard.financial.collectedRent', value: null },
         { key: 'dashboard.financial.outstandingRent', value: null },
         { key: 'dashboard.financial.overdueRent', value: null },
+        { key: 'dashboard.financial.partialPayments', value: null },
+        { key: 'dashboard.financial.collectionPct', value: null },
       ];
 
   return (
@@ -158,10 +170,16 @@ export function FinancialOverviewCard({ summary }: { summary: DashboardFinancial
         </div>
 
         <div className="grid gap-3 text-xs text-ink-secondary sm:grid-cols-2">
-          <div className="rounded-xl border border-line-subtle bg-surface-subtle/30 p-3">
-            {summary.rentModuleAvailable
-              ? t('dashboard.financial.paymentModulePending')
-              : t('dashboard.financial.rentLedgerPending')}
+          <div className="flex items-center justify-between rounded-xl border border-line-subtle bg-surface-subtle/30 p-3">
+            <span>{t('payments.title')}</span>
+            {hasPermission('payments.view') && (
+              <Link
+                to={localizedPath('/app/payments')}
+                className="font-semibold text-brand-600 hover:underline"
+              >
+                {t('payments.nav.dashboard')} →
+              </Link>
+            )}
           </div>
           <div className="rounded-xl border border-line-subtle bg-surface-subtle/30 p-3">
             {t('dashboard.financial.expenseLedgerPending')}

@@ -357,4 +357,49 @@ describe('@roomorah/api-client', () => {
       'http://localhost:4000/api/v1/billing/invoices/inv-1/pdf',
     );
   });
+
+  it('calls Phase 9 payments, Razorpay, receipts, refunds, reconciliation & reminders endpoints cleanly', async () => {
+    const fetchMock = vi.fn().mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {},
+            meta: { requestId: 'req-9', timestamp: '2026-12-12T00:00:00.000Z', version: '0.1.0' },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+    );
+    const client = createApiClient({
+      baseUrl: 'http://localhost:4000',
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+
+    await client.collectPayment({
+      invoiceId: 'inv-1',
+      amount: '3000.00',
+      paymentMethod: 'upi',
+      transactionReference: 'UTR999111',
+    });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'http://localhost:4000/api/v1/payments',
+      expect.objectContaining({ method: 'POST' }),
+    );
+
+    await client.createRazorpayOrder({ invoiceId: 'inv-1' });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'http://localhost:4000/api/v1/payments/razorpay/order',
+      expect.objectContaining({ method: 'POST' }),
+    );
+
+    await client.getTenantPaymentLedger('ten-1');
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'http://localhost:4000/api/v1/tenants/ten-1/payment-ledger',
+      expect.objectContaining({ headers: expect.objectContaining({ Accept: 'application/json' }) }),
+    );
+
+    expect(client.getPaymentReceiptPdfUrl('rcpt-1')).toBe(
+      'http://localhost:4000/api/v1/receipts/rcpt-1/pdf',
+    );
+  });
 });

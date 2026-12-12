@@ -12,6 +12,8 @@ import {
 import type {
   CreateTenantInput,
   DashboardActivityItem,
+  PaymentMethod,
+  PaymentStatus,
   PermissionKey,
   TenantData,
   TenantDetailData,
@@ -642,68 +644,75 @@ export class TenantService {
           throw notFound('Tenant was not found in active organization');
         }
 
-        const [contacts, guardians, docs, notes, statusHistory, allocRows, ledgerRow] =
-          await Promise.all([
-            tx.tenantEmergencyContact.findMany({
-              where: { organizationId, tenantId },
-              orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
-            }),
-            tx.tenantGuardian.findMany({
-              where: { organizationId, tenantId },
-              orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
-            }),
-            canViewDocs
-              ? tx.tenantDocument.findMany({
-                  where: { organizationId, tenantId },
-                  include: {
-                    verifiedByUser: { select: { fullName: true } },
-                    uploadedByUser: { select: { fullName: true } },
-                  },
-                  orderBy: [{ isArchived: 'asc' }, { uploadedAt: 'desc' }],
-                })
-              : [],
-            canViewNotes
-              ? tx.tenantNote.findMany({
-                  where: { organizationId, tenantId },
-                  include: {
-                    createdByUser: { select: { fullName: true } },
-                    updatedByUser: { select: { fullName: true } },
-                  },
-                  orderBy: { createdAt: 'desc' },
-                })
-              : [],
-            tx.tenantStatusHistory.findMany({
-              where: { organizationId, tenantId },
-              include: { changedByUser: { select: { fullName: true } } },
-              orderBy: { createdAt: 'desc' },
-            }),
-            tx.bedAllocation.findMany({
-              where: { organizationId, tenantId, status: { not: 'cancelled' } },
-              include: {
-                tenant: {
-                  select: { id: true, tenantCode: true, fullName: true, phoneNumber: true },
+        const [
+          contacts,
+          guardians,
+          docs,
+          notes,
+          statusHistory,
+          allocRows,
+          ledgerRow,
+          recentPaymentRows,
+        ] = await Promise.all([
+          tx.tenantEmergencyContact.findMany({
+            where: { organizationId, tenantId },
+            orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
+          }),
+          tx.tenantGuardian.findMany({
+            where: { organizationId, tenantId },
+            orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
+          }),
+          canViewDocs
+            ? tx.tenantDocument.findMany({
+                where: { organizationId, tenantId },
+                include: {
+                  verifiedByUser: { select: { fullName: true } },
+                  uploadedByUser: { select: { fullName: true } },
                 },
-                assignedStaffUser: { select: { id: true, fullName: true } },
-                bed: {
-                  select: {
-                    id: true,
-                    bedCode: true,
-                    bedLabel: true,
-                    room: {
-                      select: {
-                        id: true,
-                        roomNumber: true,
-                        roomType: true,
-                        floor: {
-                          select: {
-                            id: true,
-                            floorName: true,
-                            building: {
-                              select: {
-                                id: true,
-                                buildingName: true,
-                                property: { select: { id: true, propertyName: true } },
-                              },
+                orderBy: [{ isArchived: 'asc' }, { uploadedAt: 'desc' }],
+              })
+            : [],
+          canViewNotes
+            ? tx.tenantNote.findMany({
+                where: { organizationId, tenantId },
+                include: {
+                  createdByUser: { select: { fullName: true } },
+                  updatedByUser: { select: { fullName: true } },
+                },
+                orderBy: { createdAt: 'desc' },
+              })
+            : [],
+          tx.tenantStatusHistory.findMany({
+            where: { organizationId, tenantId },
+            include: { changedByUser: { select: { fullName: true } } },
+            orderBy: { createdAt: 'desc' },
+          }),
+          tx.bedAllocation.findMany({
+            where: { organizationId, tenantId, status: { not: 'cancelled' } },
+            include: {
+              tenant: {
+                select: { id: true, tenantCode: true, fullName: true, phoneNumber: true },
+              },
+              assignedStaffUser: { select: { id: true, fullName: true } },
+              bed: {
+                select: {
+                  id: true,
+                  bedCode: true,
+                  bedLabel: true,
+                  room: {
+                    select: {
+                      id: true,
+                      roomNumber: true,
+                      roomType: true,
+                      floor: {
+                        select: {
+                          id: true,
+                          floorName: true,
+                          building: {
+                            select: {
+                              id: true,
+                              buildingName: true,
+                              property: { select: { id: true, propertyName: true } },
                             },
                           },
                         },
@@ -712,12 +721,25 @@ export class TenantService {
                   },
                 },
               },
-              orderBy: [{ createdAt: 'desc' }],
-            }),
-            tx.tenantBillingLedger.findUnique({
-              where: { organizationId_tenantId: { organizationId, tenantId } },
-            }),
-          ]);
+            },
+            orderBy: [{ createdAt: 'desc' }],
+          }),
+          tx.tenantBillingLedger.findUnique({
+            where: { organizationId_tenantId: { organizationId, tenantId } },
+          }),
+          tx.payment.findMany({
+            where: { organizationId, tenantId },
+            orderBy: { paymentDate: 'desc' },
+            take: 10,
+            include: {
+              property: { select: { propertyName: true } },
+              tenant: { select: { tenantCode: true, fullName: true } },
+              invoice: { select: { invoiceNumber: true, totalAmount: true, balanceDue: true } },
+              collectedByUser: { select: { fullName: true } },
+              receipts: { orderBy: { createdAt: 'desc' } },
+            },
+          }),
+        ]);
 
         const verifiedCount = docs.filter(
           (d) => !d.isArchived && d.verificationStatus === 'verified',
@@ -749,12 +771,56 @@ export class TenantService {
                 totalCredits: ledgerRow.totalCredits.toFixed(2),
                 totalLateFees: ledgerRow.totalLateFees.toFixed(2),
                 totalPaid: ledgerRow.totalPaid.toFixed(2),
+                totalRefunded: ledgerRow.totalRefunded.toFixed(2),
+                creditBalance: ledgerRow.creditBalance.toFixed(2),
+                netCollected: ledgerRow.netCollected.toFixed(2),
                 outstandingAmount: ledgerRow.outstandingAmount.toFixed(2),
                 lastInvoiceAt: ledgerRow.lastInvoiceAt
                   ? ledgerRow.lastInvoiceAt.toISOString()
                   : null,
               }
             : null,
+          recentPayments: recentPaymentRows.map((p) => {
+            const activeReceipt =
+              p.receipts.find((r) => !r.isCorrection && !r.supersededByReceiptId) ??
+              p.receipts[0] ??
+              null;
+            return {
+              id: p.id,
+              organizationId: p.organizationId,
+              propertyId: p.propertyId,
+              propertyName: p.property.propertyName,
+              tenantId: p.tenantId,
+              tenantCode: p.tenant.tenantCode,
+              tenantName: p.tenant.fullName,
+              invoiceId: p.invoiceId,
+              invoiceNumber: p.invoice.invoiceNumber,
+              invoiceTotalAmount: p.invoice.totalAmount.toFixed(2),
+              invoiceBalanceDue: p.invoice.balanceDue.toFixed(2),
+              paymentCode: p.paymentCode,
+              paymentMethod: p.paymentMethod as PaymentMethod,
+              customMethodLabel: p.customMethodLabel,
+              currency: p.currency,
+              amount: p.amount.toFixed(2),
+              refundedAmount: p.refundedAmount.toFixed(2),
+              creditAppliedAmount: p.creditAppliedAmount.toFixed(2),
+              transactionReference: p.transactionReference,
+              gatewayProvider: p.gatewayProvider,
+              gatewayOrderId: p.gatewayOrderId,
+              gatewayPaymentId: p.gatewayPaymentId,
+              paymentDate: p.paymentDate.toISOString(),
+              status: p.status as PaymentStatus,
+              isOffline: p.isOffline,
+              hasProof: Boolean(p.proofPath),
+              proofMimeType: p.proofMimeType,
+              notes: p.notes,
+              collectedByName: p.collectedByUser?.fullName ?? null,
+              receiptId: activeReceipt?.id ?? null,
+              receiptNumber: activeReceipt?.receiptNumber ?? null,
+              createdAt: p.createdAt.toISOString(),
+              updatedAt: p.updatedAt.toISOString(),
+            };
+          }),
         };
       },
     );
