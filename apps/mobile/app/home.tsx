@@ -291,6 +291,18 @@ export function HomeWorkspaceScreen({ client = mobileApiClient }: { client?: Roo
                           · {t('dashboard.financial.outstandingRent')}:{' '}
                           {formatCurrency(Number(overview.financialOverview.outstandingRent ?? 0))}
                         </Text>
+                        {overview.financialOverview.expenseModuleAvailable ? (
+                          <Text style={{ fontSize: 12, color: palette.textSecondary }}>
+                            {t('dashboard.financial.expenseTotal')}:{' '}
+                            {formatCurrency(
+                              Number(overview.financialOverview.monthlyExpenseTotal ?? 0),
+                            )}{' '}
+                            · {t('dashboard.financial.netBalance')}:{' '}
+                            {formatCurrency(
+                              Number(overview.financialOverview.netOperatingBalance ?? 0),
+                            )}
+                          </Text>
+                        ) : null}
                       </>
                     )}
                   </MobileCard>
@@ -360,6 +372,14 @@ export function HomeWorkspaceScreen({ client = mobileApiClient }: { client?: Roo
                         label={t('workspace.nav.payments')}
                         variant="outline"
                         onPress={() => router.push('/payments')}
+                      />
+                    ) : null}
+                    {hasPermission('expenses.view') || hasPermission('maintenance.manage') ? (
+                      <MobileButton
+                        testID="mobile-nav-expenses-btn"
+                        label={t('workspace.nav.expenses')}
+                        variant="outline"
+                        onPress={() => router.push('/expenses')}
                       />
                     ) : null}
                     {overview.availableQuickActions.includes('edit_business_profile') ? (

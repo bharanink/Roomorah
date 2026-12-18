@@ -17,6 +17,7 @@ import { createRazorpayAdapter, type RazorpayAdapter } from './lib/razorpay.js';
 import { createWhatsappAdapter, type WhatsappAdapter } from './lib/whatsapp.js';
 import { createLogoStorageAdapter, type LogoStorageAdapter } from './lib/storage.js';
 import { createAuthMiddleware } from './plugins/auth.js';
+import { registerAccountingRoutes } from './routes/v1/accounting.routes.js';
 import { registerAllocationRoutes } from './routes/v1/allocations.routes.js';
 import { registerAuthRoutes } from './routes/v1/auth.routes.js';
 import { registerBillingRoutes } from './routes/v1/billing.routes.js';
@@ -33,6 +34,7 @@ import { createBillingScheduler } from './services/billing-scheduler.js';
 import { BillingService } from './services/billing.service.js';
 import { BusinessProfileService } from './services/business-profile.service.js';
 import { DashboardService } from './services/dashboard.service.js';
+import { ExpenseService } from './services/expense.service.js';
 import { OnboardingService } from './services/onboarding.service.js';
 import { OrganizationService } from './services/organization.service.js';
 import { PaymentService } from './services/payment.service.js';
@@ -229,6 +231,26 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
           name: 'Webhooks',
           description: 'Signed external payment gateway webhook endpoints',
         },
+        {
+          name: 'Expenses',
+          description: 'Expense CRUD, categories, approvals, attachments and recurring schedules',
+        },
+        {
+          name: 'Vendors',
+          description: 'Vendor directory, RBAC-protected payment details, and statements',
+        },
+        {
+          name: 'Maintenance',
+          description: 'Room and bed maintenance requests and linked asset/repair expenses',
+        },
+        {
+          name: 'Salaries',
+          description: 'Restricted staff salary expense recording and property allocation',
+        },
+        {
+          name: 'Accounting',
+          description: 'Non-rent income, cash flow statements, and accrual vs cash P&L reports',
+        },
       ],
     },
   });
@@ -262,7 +284,13 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     emailAdapter,
     whatsappAdapter,
   );
-  const billingScheduler = createBillingScheduler(billingService, app.log);
+  const expenseService = new ExpenseService(prisma, env, logoStorage);
+  const billingScheduler = createBillingScheduler(
+    billingService,
+    app.log,
+    60 * 60 * 1000,
+    expenseService,
+  );
   const authenticate = createAuthMiddleware(prisma, env);
 
   app.setNotFoundHandler((request, reply) => {
@@ -382,6 +410,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       await registerPaymentRoutes(v1, {
         env,
         paymentService,
+        authenticate,
+      });
+      await registerAccountingRoutes(v1, {
+        env,
+        expenseService,
         authenticate,
       });
     },

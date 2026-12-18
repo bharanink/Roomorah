@@ -81,6 +81,8 @@ import { BillingOverviewMobileScreen } from '../../app/billing/index';
 import { InvoiceDetailMobileScreen } from '../../app/billing/[invoiceId]';
 import { PaymentsMobileScreen } from '../../app/payments/index';
 import { PaymentDetailMobileScreen } from '../../app/payments/[paymentId]';
+import { ExpensesMobileScreen } from '../../app/expenses/index';
+import { ExpenseDetailMobileScreen } from '../../app/expenses/[expenseId]';
 import RegisterScreen from '../../app/register';
 
 const sampleAuthSession: AuthSessionData = {
@@ -2115,6 +2117,221 @@ describe('Roomorah Mobile Application (Expo)', () => {
     await waitFor(() => {
       expect(screen.getByText(/RCPT-202612-0001/)).toBeTruthy();
       expect(screen.getByTestId('mobile-pay-reverse-btn')).toBeTruthy();
+    });
+  });
+
+  it('Phase 10 mobile ExpensesMobileScreen and ExpenseDetailMobileScreen render KPIs, list, and approve workflow across locales/themes', async () => {
+    const expSession: AuthSessionData = {
+      user: {
+        id: 'u-m-10',
+        fullName: 'Karthik Owner',
+        email: 'karthik.m10@roomorah.in',
+        phoneNumber: '+919840012345',
+        status: 'active',
+        emailVerifiedAt: '2026-12-12T00:00:00.000Z',
+        preferredLanguage: 'en',
+        preferredTheme: 'light',
+        createdAt: '2026-12-12T00:00:00.000Z',
+        lastLoginAt: '2026-12-12T00:00:00.000Z',
+      },
+      organizations: [
+        {
+          id: 'org-m-10',
+          name: 'Velachery PG',
+          slug: 'velachery-pg',
+          businessType: 'pg',
+          ownerId: 'u-m-10',
+          status: 'active',
+          createdAt: '2026-12-12T00:00:00.000Z',
+          roleName: 'BUSINESS_OWNER',
+          roleDisplayName: 'Business Owner',
+          membershipId: 'mem-m-10',
+        },
+      ],
+      activeWorkspace: {
+        organization: {
+          id: 'org-m-10',
+          name: 'Velachery PG',
+          slug: 'velachery-pg',
+          businessType: 'pg',
+          ownerId: 'u-m-10',
+          status: 'active',
+          createdAt: '2026-12-12T00:00:00.000Z',
+          roleName: 'BUSINESS_OWNER',
+          roleDisplayName: 'Business Owner',
+          membershipId: 'mem-m-10',
+        },
+        role: {
+          id: 'role-m-10',
+          name: 'BUSINESS_OWNER',
+          displayName: 'Business Owner',
+          isSystemRole: true,
+        },
+        permissions: ALL_PERMISSION_KEYS,
+      },
+    };
+
+    const sampleExp = {
+      id: 'exp-m-1',
+      organizationId: 'org-m-10',
+      propertyId: 'prop-m-10',
+      propertyName: 'Velachery PG',
+      categoryId: 'cat-m-1',
+      categoryKey: 'electricity',
+      categoryName: 'Electricity',
+      subcategoryId: null,
+      subcategoryName: null,
+      vendorId: null,
+      vendorName: null,
+      expenseCode: 'EXP-202612-0001',
+      recurringExpenseId: null,
+      title: 'EB Commercial Meter Bill',
+      description: null,
+      expenseType: 'utility',
+      currency: 'INR',
+      amount: '4500.00',
+      paidAmount: '0.00',
+      balanceDue: '4500.00',
+      paymentMethod: null,
+      expenseDate: '2026-12-12',
+      dueDate: '2026-12-20',
+      status: 'pending_approval',
+      approvalStage: 'pending_l1',
+      referenceNumber: null,
+      billingPeriodKey: null,
+      utilityProvider: null,
+      utilityMeterId: null,
+      notes: null,
+      isArchived: false,
+      createdByUserId: 'u-m-other',
+      createdByName: 'Warden',
+      approvedByName: null,
+      approvedAt: null,
+      rejectedByName: null,
+      rejectedAt: null,
+      rejectionReason: null,
+      createdAt: '2026-12-12T00:00:00.000Z',
+      updatedAt: '2026-12-12T00:00:00.000Z',
+      approvals: [],
+      payments: [],
+      attachments: [],
+      auditHistory: [],
+    };
+
+    const ok = (data: unknown) =>
+      new Response(
+        JSON.stringify({
+          success: true,
+          data,
+          meta: { requestId: 'mob-10', timestamp: new Date().toISOString(), version: '0.1.0' },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+
+    await mockSecureStoreMap.set('roomorah_access_token', 'mobile-token-10');
+    const apiFetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/api/v1/auth/me')) return ok(expSession);
+      if (url.includes('/api/v1/accounting/reports/summary')) {
+        return ok({
+          currency: 'INR',
+          fromDate: '2026-12-01',
+          toDate: '2026-12-12',
+          totalExpensesApproved: '10000.00',
+          thisMonthExpenses: '10000.00',
+          totalExpensesPaid: '6000.00',
+          totalExpensesPayable: '4000.00',
+          pendingApprovalCount: 1,
+          overdueExpensesCount: 0,
+          operatingExpensesTotal: '4000.00',
+          utilityExpensesTotal: '4500.00',
+          maintenanceExpensesTotal: '1500.00',
+          salaryExpensesTotal: '0.00',
+          assetExpensesTotal: '0.00',
+          rentBilledTotal: '20000.00',
+          rentCollectedNetTotal: '18000.00',
+          lateFeesCollectedRef: '0.00',
+          utilityRecoveriesBilled: '0.00',
+          otherIncomeTotal: '0.00',
+          refundsTotal: '0.00',
+          netCashOperatingBalance: '12000.00',
+          byCategory: [],
+          monthlyTrend: [],
+        });
+      }
+      if (url.includes('/api/v1/expense-categories')) {
+        return ok({
+          categories: [
+            {
+              id: 'cat-m-1',
+              organizationId: null,
+              parentCategoryId: null,
+              parentCategoryName: null,
+              categoryKey: 'electricity',
+              displayName: 'Electricity',
+              description: null,
+              expenseDomain: 'utility',
+              isSystem: true,
+              isActive: true,
+              allowedRoleNames: [],
+              createdAt: '2026-12-12T00:00:00.000Z',
+              updatedAt: '2026-12-12T00:00:00.000Z',
+            },
+          ],
+        });
+      }
+      if (url.includes('/api/v1/vendors')) return ok({ vendors: [] });
+      if (url.includes('/api/v1/maintenance')) return ok({ requests: [] });
+      if (url.includes('/api/v1/expenses/exp-m-1/approve') && init?.method === 'POST') {
+        return ok({ expense: { ...sampleExp, status: 'approved', approvalStage: 'approved' } });
+      }
+      if (url.includes('/api/v1/expenses/exp-m-1')) return ok({ expense: sampleExp });
+      if (url.includes('/api/v1/expenses')) {
+        return ok({ items: [sampleExp], page: 1, limit: 25, total: 1, totalPages: 1 });
+      }
+      return ok({});
+    });
+
+    const client = createApiClient({
+      baseUrl: 'http://localhost:4000',
+      fetchImpl: apiFetch as unknown as typeof fetch,
+      getAccessToken: () => mockSecureStoreMap.get('roomorah_access_token') ?? null,
+    });
+
+    const expList = render(
+      <MobileThemeProvider initialTheme="light">
+        <MobileLocaleProvider initialLocale="en">
+          <MobileAuthProvider client={client}>
+            <ExpensesMobileScreen client={client} />
+          </MobileAuthProvider>
+        </MobileLocaleProvider>
+      </MobileThemeProvider>,
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId('mobile-expense-month')).toBeTruthy();
+      expect(screen.getByText(/EXP-202612-0001/)).toBeTruthy();
+    });
+    expList.unmount();
+
+    render(
+      <MobileThemeProvider initialTheme="dark">
+        <MobileLocaleProvider initialLocale="hi">
+          <MobileAuthProvider client={client}>
+            <ExpenseDetailMobileScreen client={client} overrideExpenseId="exp-m-1" />
+          </MobileAuthProvider>
+        </MobileLocaleProvider>
+      </MobileThemeProvider>,
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId('mobile-expense-detail-amount')).toBeTruthy();
+      expect(screen.getByTestId('mobile-approve-expense-btn')).toBeTruthy();
+    });
+    fireEvent.press(screen.getByTestId('mobile-approve-expense-btn'));
+    await waitFor(() => {
+      expect(apiFetch).toHaveBeenCalledWith(
+        expect.stringContaining('/api/v1/expenses/exp-m-1/approve'),
+        expect.objectContaining({ method: 'POST' }),
+      );
     });
   });
 });

@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient, Property, PropertySettings } from '@prisma/client';
 import type {
+  AccountingSummaryReportData,
   BillingReportsSummaryData,
   AccommodationGenderType,
   BusinessProfileData,
@@ -42,6 +43,7 @@ import { computeLiveOccupancySummary } from './room-inventory.service.js';
 import { computeLiveTenantSummary } from './tenant.service.js';
 import { computeLiveAllocationSummary } from './allocation.service.js';
 import { BillingService } from './billing.service.js';
+import { ExpenseService } from './expense.service.js';
 import { PaymentService } from './payment.service.js';
 
 export interface DashboardDateRangeInput {
@@ -138,7 +140,8 @@ function canViewFinancials(permissions: readonly PermissionKey[]): boolean {
     permissions.includes('organization_preferences.view') ||
     permissions.includes('reports.view') ||
     permissions.includes('rent.view') ||
-    permissions.includes('payments.view')
+    permissions.includes('payments.view') ||
+    permissions.includes('accounting.reports.view')
   );
 }
 
@@ -361,6 +364,7 @@ export class DashboardService {
     permissions: readonly PermissionKey[],
     billingSummary?: BillingReportsSummaryData | null,
     paymentSummary?: PaymentReportsSummaryData | null,
+    accountingSummary?: AccountingSummaryReportData | null,
   ): Promise<DashboardFinancialSummary> {
     if (!canViewFinancials(permissions)) {
       return {
@@ -404,15 +408,15 @@ export class DashboardService {
       lateFeeValue: prefs ? prefs.lateFeeValue.toFixed(2) : null,
       defaultSecurityDeposit: prefs ? prefs.defaultSecurityDeposit.toFixed(2) : null,
       rentModuleAvailable: true,
-      expenseModuleAvailable: false,
+      expenseModuleAvailable: true,
       expectedMonthlyRent: billingSummary?.currentMonthBilled ?? '0.00',
       totalCollectedRent: paymentSummary?.totalNetCollected ?? billingSummary?.paidAmount ?? '0.00',
       outstandingRent: billingSummary?.totalOutstanding ?? '0.00',
       partialPayments: paymentSummary?.partialPaymentsTotal ?? '0.00',
       overdueRent: billingSummary?.overdueAmount ?? '0.00',
       collectionPercentage: collectionPct ?? '0.0',
-      monthlyExpenseTotal: null,
-      netOperatingBalance: null,
+      monthlyExpenseTotal: accountingSummary?.thisMonthExpenses ?? '0.00',
+      netOperatingBalance: accountingSummary?.netCashOperatingBalance ?? '0.00',
     };
   }
 
@@ -827,7 +831,12 @@ export class DashboardService {
           createRazorpayAdapter(this.env),
           createLogoStorageAdapter(this.env),
         );
-        const [billingSummary, paymentSummary] = financialPermitted
+        const expenseHelper = new ExpenseService(
+          this.prisma,
+          this.env,
+          createLogoStorageAdapter(this.env),
+        );
+        const [billingSummary, paymentSummary, accountingSummary] = financialPermitted
           ? await Promise.all([
               billingHelper.getBillingReportsSummaryInTx(tx, organizationId, {
                 ...(scoped.selectedPropertyId ? { propertyId: scoped.selectedPropertyId } : {}),
@@ -835,8 +844,11 @@ export class DashboardService {
               paymentHelper.getPaymentSummaryReportInTx(tx, organizationId, {
                 ...(scoped.selectedPropertyId ? { propertyId: scoped.selectedPropertyId } : {}),
               }),
+              expenseHelper.getAccountingSummaryInTx(tx, organizationId, {
+                ...(scoped.selectedPropertyId ? { propertyId: scoped.selectedPropertyId } : {}),
+              }),
             ])
-          : [null, null];
+          : [null, null, null];
 
         const [financialOverview, occupancySummary, tenantSummary, allocationSummary] =
           await Promise.all([
@@ -846,6 +858,7 @@ export class DashboardService {
               ctx.permissions,
               billingSummary,
               paymentSummary,
+              accountingSummary,
             ),
             canViewOccupancy
               ? computeLiveOccupancySummary(tx, organizationId, {
@@ -931,6 +944,7 @@ export class DashboardService {
           allocationSummary,
           billingSummary,
           paymentSummary,
+          accountingSummary,
         };
       },
     );
@@ -1370,7 +1384,12 @@ export class DashboardService {
           createRazorpayAdapter(this.env),
           createLogoStorageAdapter(this.env),
         );
-        const [billingSummary, paymentSummary] = financialPermitted
+        const expenseHelper = new ExpenseService(
+          this.prisma,
+          this.env,
+          createLogoStorageAdapter(this.env),
+        );
+        const [billingSummary, paymentSummary, accountingSummary] = financialPermitted
           ? await Promise.all([
               billingHelper.getBillingReportsSummaryInTx(tx, organizationId, {
                 ...(scoped.selectedPropertyId ? { propertyId: scoped.selectedPropertyId } : {}),
@@ -1378,8 +1397,13 @@ export class DashboardService {
               paymentHelper.getPaymentSummaryReportInTx(tx, organizationId, {
                 ...(scoped.selectedPropertyId ? { propertyId: scoped.selectedPropertyId } : {}),
               }),
+              expenseHelper.getAccountingSummaryInTx(tx, organizationId, {
+                ...(scoped.selectedPropertyId ? { propertyId: scoped.selectedPropertyId } : {}),
+                fromDate: dateRange.from.toISOString().slice(0, 10),
+                toDate: dateRange.to.toISOString().slice(0, 10),
+              }),
             ])
-          : [null, null];
+          : [null, null, null];
 
         const collectedByMonth = new Map(
           (paymentSummary?.monthlyTrend ?? []).map((pt) => [pt.monthKey, pt.netCollected]),
@@ -1409,10 +1433,10 @@ export class DashboardService {
             occupancyTrend: occupancySummary ? [occupancySummary] : [],
           },
           expenseAnalytics: {
-            available: false,
+            available: Boolean(accountingSummary),
             permitted: financialPermitted,
             availableAfterPhase: 10,
-            expenseTrend: [],
+            expenseTrend: accountingSummary?.monthlyTrend ?? [],
           },
           propertyComparison: props.map((p) => ({
             id: p.id,

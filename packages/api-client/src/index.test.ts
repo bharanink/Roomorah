@@ -402,4 +402,44 @@ describe('@roomorah/api-client', () => {
       'http://localhost:4000/api/v1/receipts/rcpt-1/pdf',
     );
   });
+
+  it('calls Phase 10 expenses, categories, vendors, recurring, maintenance, salaries & reports endpoints cleanly', async () => {
+    const fetchMock = vi.fn().mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {},
+            meta: { requestId: 'req-10', timestamp: '2026-12-12T00:00:00.000Z', version: '0.1.0' },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+    );
+    const client = createApiClient({
+      baseUrl: 'http://localhost:4000',
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+
+    await client.listExpenses({ status: 'approved', page: 1, limit: 20 });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'http://localhost:4000/api/v1/expenses?status=approved&page=1&limit=20',
+      expect.objectContaining({ headers: expect.objectContaining({ Accept: 'application/json' }) }),
+    );
+
+    await client.createVendor({ vendorName: 'Kaveri Electricals', phoneNumber: '+919840011223' });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'http://localhost:4000/api/v1/vendors',
+      expect.objectContaining({ method: 'POST' }),
+    );
+
+    await client.getProfitLossReport({ fromDate: '2026-12-01', toDate: '2026-12-31' });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'http://localhost:4000/api/v1/accounting/reports/profit-loss?fromDate=2026-12-01&toDate=2026-12-31',
+      expect.objectContaining({ headers: expect.objectContaining({ Accept: 'application/json' }) }),
+    );
+
+    expect(client.getExpenseAttachmentUrl('exp-1', 'att-1')).toBe(
+      'http://localhost:4000/api/v1/expenses/exp-1/attachments/att-1',
+    );
+  });
 });

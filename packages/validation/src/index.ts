@@ -1680,3 +1680,314 @@ export const paymentReportQuerySchema = z.object({
   fromDate: optionalIsoDaySchema,
   toDate: optionalIsoDaySchema,
 });
+
+// =============================================================================
+// Phase 10: Expenses, Categories, Vendors, Recurring, Maintenance, Salaries, P&L & Cash Flow
+// =============================================================================
+
+export const expenseDomainSchema = z.enum([
+  'operating',
+  'utility',
+  'maintenance',
+  'salary',
+  'asset',
+  'overhead',
+]);
+
+export const expenseTypeSchema = z.enum(['operating', 'utility', 'maintenance', 'salary', 'asset']);
+
+export const expenseStatusSchema = z.enum([
+  'draft',
+  'pending_approval',
+  'approved',
+  'paid',
+  'partially_paid',
+  'overdue',
+  'cancelled',
+  'rejected',
+  'archived',
+]);
+
+export const expenseAttachmentTypeSchema = z.enum([
+  'bill_pdf',
+  'invoice_image',
+  'payment_receipt',
+  'maintenance_before_photo',
+  'maintenance_after_photo',
+  'supporting_doc',
+]);
+
+export const vendorStatusSchema = z.enum(['active', 'inactive', 'archived']);
+export const recurringFrequencySchema = z.enum([
+  'daily',
+  'weekly',
+  'monthly',
+  'quarterly',
+  'yearly',
+  'custom',
+]);
+export const maintenanceCategorySchema = z.enum([
+  'furniture',
+  'beds',
+  'mattresses',
+  'fans',
+  'ac',
+  'plumbing',
+  'electrical',
+  'appliances',
+  'structural',
+  'other',
+]);
+export const maintenancePrioritySchema = z.enum(['low', 'medium', 'high', 'urgent']);
+export const maintenanceStatusSchema = z.enum(['open', 'in_progress', 'completed', 'cancelled']);
+export const staffSalaryStatusSchema = z.enum([
+  'pending',
+  'approved',
+  'paid',
+  'partially_paid',
+  'cancelled',
+]);
+export const otherIncomeCategorySchema = z.enum([
+  'security_deposit_forfeit',
+  'laundry_extra',
+  'vending',
+  'parking',
+  'late_fee_manual',
+  'miscellaneous',
+]);
+
+export const createExpenseCategorySchema = z.object({
+  parentCategoryId: z.string().uuid().nullable().optional(),
+  categoryKey: z
+    .string()
+    .trim()
+    .min(2)
+    .max(64)
+    .regex(/^[a-z0-9_]+$/),
+  displayName: z.string().trim().min(2).max(120),
+  description: optionalTrimmedString(500),
+  expenseDomain: expenseDomainSchema.default('operating'),
+  allowedRoleNames: z.array(z.string().trim().min(2).max(64)).optional().default([]),
+});
+
+export const updateExpenseCategorySchema = z.object({
+  displayName: z.string().trim().min(2).max(120).optional(),
+  description: optionalTrimmedString(500),
+  expenseDomain: expenseDomainSchema.optional(),
+  isActive: z.boolean().optional(),
+  allowedRoleNames: z.array(z.string().trim().min(2).max(64)).optional(),
+});
+
+export const vendorPaymentDetailsSchema = z.object({
+  bankAccountName: optionalTrimmedString(120),
+  bankAccountNumber: optionalTrimmedString(40),
+  ifscCode: optionalTrimmedString(20),
+  upiId: optionalTrimmedString(120),
+  paymentPreference: optionalTrimmedString(60),
+});
+
+export const createVendorSchema = z.object({
+  vendorName: z.string().trim().min(2).max(160),
+  businessName: optionalTrimmedString(180),
+  contactPerson: optionalTrimmedString(120),
+  phoneNumber: z.string().trim().min(7, 'validation.vendorPhoneInvalid').max(32),
+  email: z.string().trim().email().max(255).nullable().optional().or(z.literal('')),
+  address: optionalTrimmedString(500),
+  gstin: optionalTrimmedString(32),
+  vendorCategory: z.string().trim().min(2).max(64).default('general'),
+  paymentDetails: vendorPaymentDetailsSchema.optional(),
+  notes: optionalTrimmedString(1000),
+});
+
+export const updateVendorSchema = createVendorSchema.partial().extend({
+  status: vendorStatusSchema.optional(),
+});
+
+export const createExpenseSchema = z.object({
+  propertyId: z.string().uuid('validation.propertyIdInvalid').nullable().optional(),
+  categoryId: z.string().uuid(),
+  subcategoryId: z.string().uuid().nullable().optional(),
+  vendorId: z.string().uuid().nullable().optional(),
+  title: z.string().trim().min(2, 'validation.expenseTitleInvalid').max(180),
+  description: optionalTrimmedString(1500),
+  expenseType: expenseTypeSchema.default('operating'),
+  amount: positiveMonetarySchema,
+  paymentMethod: paymentMethodSchema.nullable().optional(),
+  expenseDate: isoDaySchema,
+  dueDate: optionalIsoDaySchema,
+  submitForApproval: z.boolean().optional().default(true),
+  markPaidImmediately: z.boolean().optional().default(false),
+  paidAmount: positiveMonetarySchema.optional(),
+  referenceNumber: optionalTrimmedString(160),
+  billingPeriodKey: optionalTrimmedString(32),
+  utilityProvider: optionalTrimmedString(160),
+  utilityMeterId: z.string().uuid().nullable().optional(),
+  notes: optionalTrimmedString(1500),
+  idempotencyKey: optionalTrimmedString(160),
+});
+
+export const updateExpenseSchema = createExpenseSchema.partial();
+
+export const approveExpenseSchema = z.object({
+  comments: optionalTrimmedString(500),
+});
+
+export const rejectExpenseSchema = z.object({
+  reason: z.string().trim().min(3, 'validation.reasonRequired').max(500),
+});
+
+export const markExpensePaidSchema = z.object({
+  amount: positiveMonetarySchema,
+  paymentMethod: paymentMethodSchema,
+  paymentDate: z.string().datetime().optional().or(isoDaySchema.optional()),
+  referenceNumber: optionalTrimmedString(160),
+  notes: optionalTrimmedString(500),
+});
+
+export const upsertExpenseApprovalRuleSchema = z
+  .object({
+    propertyId: z.string().uuid('validation.propertyIdInvalid').nullable().optional(),
+    ruleName: z.string().trim().min(2).max(120),
+    singleLevelMaxAmount: nonNegativeMonetarySchema,
+    multiLevelThresholdAmount: nonNegativeMonetarySchema,
+    enforceSegregationOfDuties: z.boolean().default(true),
+    managerApprovalEnabled: z.boolean().default(true),
+    isActive: z.boolean().default(true),
+  })
+  .superRefine((data, ctx) => {
+    if (Number(data.multiLevelThresholdAmount) < Number(data.singleLevelMaxAmount)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['multiLevelThresholdAmount'],
+        message: 'validation.amountInvalid',
+      });
+    }
+  });
+
+export const createRecurringExpenseSchema = z
+  .object({
+    propertyId: z.string().uuid('validation.propertyIdInvalid').nullable().optional(),
+    categoryId: z.string().uuid(),
+    vendorId: z.string().uuid().nullable().optional(),
+    title: z.string().trim().min(2, 'validation.expenseTitleInvalid').max(180),
+    description: optionalTrimmedString(1000),
+    expenseType: expenseTypeSchema.default('operating'),
+    frequency: recurringFrequencySchema,
+    customIntervalDays: z.coerce.number().int().min(1).max(365).nullable().optional(),
+    expectedAmount: positiveMonetarySchema,
+    startDate: isoDaySchema,
+    endDate: optionalIsoDaySchema,
+    autoApprove: z.boolean().optional().default(false),
+  })
+  .superRefine((data, ctx) => {
+    if (data.frequency === 'custom' && !data.customIntervalDays) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['customIntervalDays'],
+        message: 'validation.reasonRequired',
+      });
+    }
+  });
+
+export const updateRecurringExpenseSchema = z.object({
+  title: z.string().trim().min(2).max(180).optional(),
+  description: optionalTrimmedString(1000),
+  expectedAmount: positiveMonetarySchema.optional(),
+  frequency: recurringFrequencySchema.optional(),
+  customIntervalDays: z.coerce.number().int().min(1).max(365).nullable().optional(),
+  endDate: optionalIsoDaySchema,
+  nextExecutionDate: isoDaySchema.optional(),
+  autoApprove: z.boolean().optional(),
+  isActive: z.boolean().optional(),
+});
+
+export const createMaintenanceRequestSchema = z.object({
+  propertyId: z.string().uuid('validation.propertyIdInvalid'),
+  roomId: z.string().uuid().nullable().optional(),
+  bedId: z.string().uuid().nullable().optional(),
+  vendorId: z.string().uuid().nullable().optional(),
+  title: z.string().trim().min(2, 'validation.expenseTitleInvalid').max(180),
+  description: optionalTrimmedString(1500),
+  maintenanceCategory: maintenanceCategorySchema,
+  priority: maintenancePrioritySchema.default('medium'),
+  estimatedCost: nonNegativeMonetarySchema.default('0.00'),
+  actualCost: nonNegativeMonetarySchema.nullable().optional(),
+  requestedDate: isoDaySchema.optional(),
+  completionDate: optionalIsoDaySchema,
+  recordExpense: z.boolean().optional().default(false),
+  expenseCategoryId: z.string().uuid().optional(),
+  assetType: optionalTrimmedString(64),
+});
+
+export const updateMaintenanceRequestSchema = z.object({
+  vendorId: z.string().uuid().nullable().optional(),
+  title: z.string().trim().min(2).max(180).optional(),
+  description: optionalTrimmedString(1500),
+  priority: maintenancePrioritySchema.optional(),
+  estimatedCost: nonNegativeMonetarySchema.optional(),
+  actualCost: nonNegativeMonetarySchema.nullable().optional(),
+  status: maintenanceStatusSchema.optional(),
+  completionDate: optionalIsoDaySchema,
+  recordExpense: z.boolean().optional(),
+  expenseCategoryId: z.string().uuid().optional(),
+  assetType: optionalTrimmedString(64),
+});
+
+export const createStaffSalaryExpenseSchema = z.object({
+  propertyId: z.string().uuid('validation.propertyIdInvalid').nullable().optional(),
+  employeeReference: z.string().trim().min(2).max(64),
+  employeeName: z.string().trim().min(2).max(160),
+  roleLabel: z.string().trim().min(2).max(80),
+  salaryPeriodKey: z.string().trim().min(4).max(32),
+  baseSalary: positiveMonetarySchema,
+  allowances: nonNegativeMonetarySchema.default('0.00'),
+  deductions: nonNegativeMonetarySchema.default('0.00'),
+  paymentStatus: staffSalaryStatusSchema.default('pending'),
+  paymentDate: optionalIsoDaySchema,
+  referenceNumber: optionalTrimmedString(160),
+  notes: optionalTrimmedString(1000),
+  createLinkedExpense: z.boolean().optional().default(true),
+});
+
+export const createOtherIncomeSchema = z.object({
+  propertyId: z.string().uuid('validation.propertyIdInvalid').nullable().optional(),
+  incomeCategory: otherIncomeCategorySchema,
+  title: z.string().trim().min(2, 'validation.expenseTitleInvalid').max(180),
+  description: optionalTrimmedString(1000),
+  amount: positiveMonetarySchema,
+  receivedDate: isoDaySchema,
+  paymentMethod: paymentMethodSchema,
+  referenceNumber: optionalTrimmedString(160),
+  notes: optionalTrimmedString(1000),
+});
+
+export const upsertCashFlowAccountSchema = z.object({
+  propertyId: z.string().uuid('validation.propertyIdInvalid').nullable().optional(),
+  accountName: z.string().trim().min(2).max(120),
+  openingBalance: nonNegativeMonetarySchema,
+  openingBalanceDate: isoDaySchema,
+  notes: optionalTrimmedString(500),
+});
+
+export const expenseListQuerySchema = z.object({
+  propertyId: z.string().uuid('validation.propertyIdInvalid').optional(),
+  categoryId: z.string().uuid().optional(),
+  vendorId: z.string().uuid().optional(),
+  expenseType: expenseTypeSchema.optional(),
+  status: expenseStatusSchema.optional(),
+  fromDate: optionalIsoDaySchema,
+  toDate: optionalIsoDaySchema,
+  includeArchived: z.coerce.boolean().optional().default(false),
+  search: z.string().trim().max(120).optional(),
+  sortBy: z.enum(['expenseDate', 'amount', 'createdAt']).default('expenseDate'),
+  sortOrder: z.enum(['asc', 'desc']).default('desc'),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export const accountingReportQuerySchema = z.object({
+  propertyId: z.string().uuid('validation.propertyIdInvalid').optional(),
+  fromDate: optionalIsoDaySchema,
+  toDate: optionalIsoDaySchema,
+  granularity: z.enum(['daily', 'weekly', 'monthly', 'quarterly', 'yearly']).default('monthly'),
+});

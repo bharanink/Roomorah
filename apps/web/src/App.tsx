@@ -33,6 +33,8 @@ import { BillingHubPage } from './pages/workspace/BillingHubPage';
 import { BusinessProfilePage } from './pages/workspace/BusinessProfilePage';
 import { ChargesUtilitiesPage } from './pages/workspace/ChargesUtilitiesPage';
 import { DashboardPage } from './pages/workspace/DashboardPage';
+import { ExpenseDetailPage } from './pages/workspace/ExpenseDetailPage';
+import { ExpensesHubPage } from './pages/workspace/ExpensesHubPage';
 import { InvoiceDetailPage } from './pages/workspace/InvoiceDetailPage';
 import { OnboardingWizardPage } from './pages/workspace/OnboardingWizardPage';
 import { OrganizationsPage } from './pages/workspace/OrganizationsPage';
@@ -361,6 +363,54 @@ function renderLocalizedRoutes(prefix = '') {
         element={
           <ProtectedRoute requiredPermission="payments.view">
             <PaymentDetailPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/expenses')}
+        element={
+          <ProtectedRoute requiredPermission="expenses.view">
+            <ExpensesHubPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/expenses/add')}
+        element={
+          <ProtectedRoute requiredPermission="expenses.create">
+            <ExpensesHubPage initialTab="add" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/expenses/vendors')}
+        element={
+          <ProtectedRoute requiredPermission="expenses.view">
+            <ExpensesHubPage initialTab="vendors" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/expenses/maintenance')}
+        element={
+          <ProtectedRoute requiredPermission="maintenance.manage">
+            <ExpensesHubPage initialTab="maintenance" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/expenses/reports')}
+        element={
+          <ProtectedRoute requiredPermission="accounting.reports.view">
+            <ExpensesHubPage initialTab="reports" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/expenses/:expenseId')}
+        element={
+          <ProtectedRoute requiredPermission="expenses.view">
+            <ExpenseDetailPage />
           </ProtectedRoute>
         }
       />

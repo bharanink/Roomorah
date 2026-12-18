@@ -150,6 +150,44 @@ import type {
   TenantPaymentLedgerPayload,
   UpsertPaymentReminderInput,
   VerifyRazorpayPaymentInput,
+  AccountingJobLogData,
+  AccountingSummaryReportData,
+  ApproveExpenseInput,
+  CashFlowAccountData,
+  CashFlowReportData,
+  CreateExpenseCategoryInput,
+  CreateExpenseInput,
+  CreateMaintenanceRequestInput,
+  CreateOtherIncomeInput,
+  CreateRecurringExpenseInput,
+  CreateStaffSalaryExpenseInput,
+  CreateVendorInput,
+  ExpenseApprovalRuleData,
+  ExpenseAttachmentData,
+  ExpenseAttachmentType,
+  ExpenseCategoryData,
+  ExpenseData,
+  ExpenseDetailData,
+  ExpenseStatus,
+  ExpenseType,
+  MaintenanceRequestData,
+  MaintenanceStatus,
+  MarkExpensePaidInput,
+  OtherIncomeData,
+  ProfitLossReportData,
+  PropertyFinancialReportItem,
+  RecurringExpenseData,
+  RejectExpenseInput,
+  StaffSalaryExpenseData,
+  UpdateExpenseCategoryInput,
+  UpdateExpenseInput,
+  UpdateMaintenanceRequestInput,
+  UpdateRecurringExpenseInput,
+  UpdateVendorInput,
+  UpsertCashFlowAccountInput,
+  UpsertExpenseApprovalRuleInput,
+  VendorData,
+  VendorStatus,
 } from '@roomorah/shared-types';
 
 export type ApiClientErrorKind = 'network' | 'timeout' | 'http' | 'parse';
@@ -1840,6 +1878,366 @@ export class RoomorahApiClient {
     ApiSuccessResponse<{ logs: readonly PaymentReminderLogData[] }>
   > {
     return this.request('/api/v1/payment-reminders/history');
+  }
+
+  // ===========================================================================
+  // Phase 10: Expenses, Categories, Vendors, Recurring, Maintenance, Salaries,
+  //           Income, Profit & Loss, Cash Flow & Scheduled Accounting Jobs
+  // ===========================================================================
+
+  listExpenseCategories(params?: {
+    includeInactive?: boolean;
+  }): Promise<ApiSuccessResponse<{ categories: readonly ExpenseCategoryData[] }>> {
+    return this.request(`/api/v1/expense-categories${this.buildQueryString(params)}`);
+  }
+
+  createExpenseCategory(
+    input: CreateExpenseCategoryInput,
+  ): Promise<ApiSuccessResponse<{ category: ExpenseCategoryData }>> {
+    return this.request('/api/v1/expense-categories', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  updateExpenseCategory(
+    categoryId: string,
+    input: UpdateExpenseCategoryInput,
+  ): Promise<ApiSuccessResponse<{ category: ExpenseCategoryData }>> {
+    return this.request(`/api/v1/expense-categories/${encodeURIComponent(categoryId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  }
+
+  listVendors(params?: {
+    status?: VendorStatus;
+    search?: string;
+  }): Promise<ApiSuccessResponse<{ vendors: readonly VendorData[] }>> {
+    return this.request(`/api/v1/vendors${this.buildQueryString(params)}`);
+  }
+
+  createVendor(input: CreateVendorInput): Promise<ApiSuccessResponse<{ vendor: VendorData }>> {
+    return this.request('/api/v1/vendors', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  getVendor(vendorId: string): Promise<ApiSuccessResponse<{ vendor: VendorData }>> {
+    return this.request(`/api/v1/vendors/${encodeURIComponent(vendorId)}`);
+  }
+
+  updateVendor(
+    vendorId: string,
+    input: UpdateVendorInput,
+  ): Promise<ApiSuccessResponse<{ vendor: VendorData }>> {
+    return this.request(`/api/v1/vendors/${encodeURIComponent(vendorId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  }
+
+  getVendorExpenses(vendorId: string): Promise<
+    ApiSuccessResponse<{
+      vendor: VendorData;
+      expenses: readonly ExpenseData[];
+    }>
+  > {
+    return this.request(`/api/v1/vendors/${encodeURIComponent(vendorId)}/expenses`);
+  }
+
+  getVendorExportUrl(format: 'csv' | 'pdf' = 'csv'): string {
+    return `${this.baseUrl}/api/v1/vendors/export?format=${encodeURIComponent(format)}`;
+  }
+
+  getExpenseApprovalRule(params?: {
+    propertyId?: string;
+  }): Promise<ApiSuccessResponse<{ rule: ExpenseApprovalRuleData }>> {
+    return this.request(`/api/v1/expenses/approval-rules${this.buildQueryString(params)}`);
+  }
+
+  upsertExpenseApprovalRule(
+    input: UpsertExpenseApprovalRuleInput,
+  ): Promise<ApiSuccessResponse<{ rule: ExpenseApprovalRuleData }>> {
+    return this.request('/api/v1/expenses/approval-rules', {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
+  }
+
+  listExpenses(params?: {
+    propertyId?: string;
+    categoryId?: string;
+    vendorId?: string;
+    expenseType?: ExpenseType;
+    status?: ExpenseStatus;
+    fromDate?: string;
+    toDate?: string;
+    includeArchived?: boolean;
+    search?: string;
+    sortBy?: 'expenseDate' | 'amount' | 'createdAt';
+    sortOrder?: 'asc' | 'desc';
+    page?: number;
+    limit?: number;
+  }): Promise<
+    ApiSuccessResponse<{
+      items: readonly ExpenseData[];
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
+    }>
+  > {
+    return this.request(`/api/v1/expenses${this.buildQueryString(params)}`);
+  }
+
+  getExpenseExportUrl(params?: {
+    propertyId?: string;
+    status?: ExpenseStatus;
+    fromDate?: string;
+    toDate?: string;
+    format?: 'csv' | 'pdf';
+  }): string {
+    return `${this.baseUrl}/api/v1/expenses/export${this.buildQueryString(params)}`;
+  }
+
+  createExpense(
+    input: CreateExpenseInput,
+  ): Promise<ApiSuccessResponse<{ expense: ExpenseDetailData }>> {
+    return this.request('/api/v1/expenses', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  getExpense(expenseId: string): Promise<ApiSuccessResponse<{ expense: ExpenseDetailData }>> {
+    return this.request(`/api/v1/expenses/${encodeURIComponent(expenseId)}`);
+  }
+
+  updateExpense(
+    expenseId: string,
+    input: UpdateExpenseInput,
+  ): Promise<ApiSuccessResponse<{ expense: ExpenseDetailData }>> {
+    return this.request(`/api/v1/expenses/${encodeURIComponent(expenseId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  }
+
+  deleteDraftExpense(expenseId: string): Promise<ApiSuccessResponse<{ deleted: boolean }>> {
+    return this.request(`/api/v1/expenses/${encodeURIComponent(expenseId)}`, {
+      method: 'DELETE',
+    });
+  }
+
+  approveExpense(
+    expenseId: string,
+    input?: ApproveExpenseInput,
+  ): Promise<ApiSuccessResponse<{ expense: ExpenseDetailData }>> {
+    return this.request(`/api/v1/expenses/${encodeURIComponent(expenseId)}/approve`, {
+      method: 'POST',
+      body: JSON.stringify(input ?? {}),
+    });
+  }
+
+  rejectExpense(
+    expenseId: string,
+    input: RejectExpenseInput,
+  ): Promise<ApiSuccessResponse<{ expense: ExpenseDetailData }>> {
+    return this.request(`/api/v1/expenses/${encodeURIComponent(expenseId)}/reject`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  markExpensePaid(
+    expenseId: string,
+    input: MarkExpensePaidInput,
+  ): Promise<ApiSuccessResponse<{ expense: ExpenseDetailData }>> {
+    return this.request(`/api/v1/expenses/${encodeURIComponent(expenseId)}/mark-paid`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  archiveExpense(expenseId: string): Promise<ApiSuccessResponse<{ expense: ExpenseDetailData }>> {
+    return this.request(`/api/v1/expenses/${encodeURIComponent(expenseId)}/archive`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  }
+
+  uploadExpenseAttachment(
+    expenseId: string,
+    formData: FormData,
+    attachmentType: ExpenseAttachmentType = 'supporting_doc',
+  ): Promise<ApiSuccessResponse<{ attachment: ExpenseAttachmentData }>> {
+    return this.request(
+      `/api/v1/expenses/${encodeURIComponent(expenseId)}/attachments?attachmentType=${encodeURIComponent(attachmentType)}`,
+      {
+        method: 'POST',
+        body: formData,
+      },
+    );
+  }
+
+  getExpenseAttachmentUrl(expenseId: string, attachmentId: string): string {
+    return `${this.baseUrl}/api/v1/expenses/${encodeURIComponent(expenseId)}/attachments/${encodeURIComponent(attachmentId)}`;
+  }
+
+  listRecurringExpenses(): Promise<
+    ApiSuccessResponse<{ recurringExpenses: readonly RecurringExpenseData[] }>
+  > {
+    return this.request('/api/v1/recurring-expenses');
+  }
+
+  createRecurringExpense(
+    input: CreateRecurringExpenseInput,
+  ): Promise<ApiSuccessResponse<{ recurringExpense: RecurringExpenseData }>> {
+    return this.request('/api/v1/recurring-expenses', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  updateRecurringExpense(
+    recurringId: string,
+    input: UpdateRecurringExpenseInput,
+  ): Promise<ApiSuccessResponse<{ recurringExpense: RecurringExpenseData }>> {
+    return this.request(`/api/v1/recurring-expenses/${encodeURIComponent(recurringId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  }
+
+  runRecurringExpensesNow(): Promise<
+    ApiSuccessResponse<{ processed: number; created: number; skipped: number }>
+  > {
+    return this.request('/api/v1/recurring-expenses/run', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  }
+
+  listMaintenanceRequests(params?: {
+    propertyId?: string;
+    roomId?: string;
+    status?: MaintenanceStatus;
+  }): Promise<ApiSuccessResponse<{ requests: readonly MaintenanceRequestData[] }>> {
+    return this.request(`/api/v1/maintenance${this.buildQueryString(params)}`);
+  }
+
+  createMaintenanceRequest(
+    input: CreateMaintenanceRequestInput,
+  ): Promise<ApiSuccessResponse<{ request: MaintenanceRequestData }>> {
+    return this.request('/api/v1/maintenance', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  updateMaintenanceRequest(
+    requestId: string,
+    input: UpdateMaintenanceRequestInput,
+  ): Promise<ApiSuccessResponse<{ request: MaintenanceRequestData }>> {
+    return this.request(`/api/v1/maintenance/${encodeURIComponent(requestId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  }
+
+  listStaffSalaryExpenses(params?: {
+    propertyId?: string;
+    salaryPeriodKey?: string;
+  }): Promise<ApiSuccessResponse<{ salaries: readonly StaffSalaryExpenseData[] }>> {
+    return this.request(`/api/v1/salary-expenses${this.buildQueryString(params)}`);
+  }
+
+  createStaffSalaryExpense(
+    input: CreateStaffSalaryExpenseInput,
+  ): Promise<ApiSuccessResponse<{ salary: StaffSalaryExpenseData }>> {
+    return this.request('/api/v1/salary-expenses', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  listOtherIncome(params?: {
+    propertyId?: string;
+    fromDate?: string;
+    toDate?: string;
+  }): Promise<ApiSuccessResponse<{ records: readonly OtherIncomeData[] }>> {
+    return this.request(`/api/v1/accounting/other-income${this.buildQueryString(params)}`);
+  }
+
+  createOtherIncome(
+    input: CreateOtherIncomeInput,
+  ): Promise<ApiSuccessResponse<{ record: OtherIncomeData }>> {
+    return this.request('/api/v1/accounting/other-income', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  getCashFlowAccount(params?: {
+    propertyId?: string;
+  }): Promise<ApiSuccessResponse<{ account: CashFlowAccountData | null }>> {
+    return this.request(`/api/v1/accounting/cash-flow/account${this.buildQueryString(params)}`);
+  }
+
+  upsertCashFlowAccount(
+    input: UpsertCashFlowAccountInput,
+  ): Promise<ApiSuccessResponse<{ account: CashFlowAccountData }>> {
+    return this.request('/api/v1/accounting/cash-flow/account', {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
+  }
+
+  getAccountingSummaryReport(params?: {
+    propertyId?: string;
+    fromDate?: string;
+    toDate?: string;
+  }): Promise<ApiSuccessResponse<AccountingSummaryReportData>> {
+    return this.request(`/api/v1/accounting/reports/summary${this.buildQueryString(params)}`);
+  }
+
+  getProfitLossReport(params?: {
+    propertyId?: string;
+    fromDate?: string;
+    toDate?: string;
+  }): Promise<ApiSuccessResponse<ProfitLossReportData>> {
+    return this.request(`/api/v1/accounting/reports/profit-loss${this.buildQueryString(params)}`);
+  }
+
+  getCashFlowReport(params?: {
+    propertyId?: string;
+    fromDate?: string;
+    toDate?: string;
+    granularity?: 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'yearly';
+  }): Promise<ApiSuccessResponse<CashFlowReportData>> {
+    return this.request(`/api/v1/accounting/reports/cash-flow${this.buildQueryString(params)}`);
+  }
+
+  getPropertyFinancialReport(params?: {
+    propertyId?: string;
+    fromDate?: string;
+    toDate?: string;
+  }): Promise<ApiSuccessResponse<{ properties: readonly PropertyFinancialReportItem[] }>> {
+    return this.request(`/api/v1/accounting/reports/property${this.buildQueryString(params)}`);
+  }
+
+  getExpensesAnalyticsReport(params?: {
+    propertyId?: string;
+    fromDate?: string;
+    toDate?: string;
+  }): Promise<ApiSuccessResponse<AccountingSummaryReportData>> {
+    return this.request(`/api/v1/accounting/reports/expenses${this.buildQueryString(params)}`);
+  }
+
+  listAccountingJobLogs(): Promise<ApiSuccessResponse<{ logs: readonly AccountingJobLogData[] }>> {
+    return this.request('/api/v1/accounting/jobs/logs');
   }
 
   // Helper type references used in public API signatures

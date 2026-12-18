@@ -278,3 +278,17 @@ Invalid environment configurations throw `EnvValidationError` and terminate star
 - `GET /api/v1/payments/reconciliation`, `POST /api/v1/payments/reconciliation`, `GET /api/v1/payments/unmatched`
 - `GET /api/v1/tenants/:id/payment-ledger`, `GET /api/v1/payments/reports/summary`, `GET /api/v1/payments/reports/collections`
 - `GET /api/v1/payment-reminders`, `POST /api/v1/payment-reminders`, `POST /api/v1/payment-reminders/dispatch`, `GET /api/v1/payment-reminders/history`
+
+## Phase 10 Expenses, Vendors, Recurring Jobs, Maintenance, Salaries & Accounting Endpoints (`/api/v1`)
+
+- `GET|POST /api/v1/expense-categories`, `PATCH /api/v1/expense-categories/:id`
+- `GET|POST /api/v1/vendors`, `GET /api/v1/vendors/export`, `GET|PATCH /api/v1/vendors/:id`, `GET /api/v1/vendors/:id/expenses`
+- `GET|PUT /api/v1/expenses/approval-rules`
+- `GET /api/v1/expenses/export` (`csv` / `pdf`), `GET|POST /api/v1/expenses`, `GET|PATCH|DELETE /api/v1/expenses/:id`
+- `POST /api/v1/expenses/:id/approve`, `POST /api/v1/expenses/:id/reject`, `POST /api/v1/expenses/:id/mark-paid`, `POST /api/v1/expenses/:id/archive`
+- `POST /api/v1/expenses/:id/attachments`, `POST /api/v1/expenses/:id/attachments/:attachmentId/signed-url`, `GET /api/v1/expenses/:id/attachments/:attachmentId/download`
+- `GET|POST /api/v1/recurring-expenses`, `PATCH /api/v1/recurring-expenses/:id`, `POST /api/v1/recurring-expenses/run`
+- `GET|POST /api/v1/maintenance`, `PATCH /api/v1/maintenance/:id`
+- `GET|POST /api/v1/salary-expenses` (restricted to `BUSINESS_OWNER`, `SUPER_ADMIN`, `ACCOUNTANT`)
+- `GET|POST /api/v1/accounting/other-income`, `GET|PUT /api/v1/accounting/cash-flow/account`
+- `GET /api/v1/accounting/reports/summary`, `/profit-loss`, `/cash-flow`, `/property`, `/expenses`, `/export/pdf`, `GET /api/v1/accounting/jobs/logs`

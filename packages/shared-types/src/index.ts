@@ -167,6 +167,21 @@ export const ALL_PERMISSION_KEYS = [
   'payment_reminders.manage',
   'expenses.view',
   'expenses.manage',
+  'expenses.create',
+  'expenses.update',
+  'expenses.archive',
+  'expenses.approve',
+  'expenses.reject',
+  'expenses.mark_paid',
+  'expenses.categories.manage',
+  'vendors.manage',
+  'vendors.payment_details.view',
+  'recurring_expenses.manage',
+  'maintenance.manage',
+  'salary_expenses.view',
+  'salary_expenses.manage',
+  'accounting.reports.view',
+  'accounting.reports.export',
   'staff.view',
   'staff.manage',
   'complaints.view',
@@ -642,6 +657,7 @@ export type NotificationCategory =
   | 'security'
   | 'rent'
   | 'payment'
+  | 'expense'
   | 'booking'
   | 'complaint'
   | 'maintenance'
@@ -701,6 +717,7 @@ export interface DashboardOverviewPayload {
   allocationSummary?: AllocationDashboardSummaryData | null;
   billingSummary?: BillingReportsSummaryData | null;
   paymentSummary?: PaymentReportsSummaryData | null;
+  accountingSummary?: AccountingSummaryReportData | null;
 }
 
 export type PublicRouteId =
@@ -2578,4 +2595,677 @@ export interface UpsertPaymentReminderInput {
   channelWhatsapp?: boolean;
   isEnabled?: boolean;
   optedOutTenantIds?: readonly string[];
+}
+
+// =============================================================================
+// Phase 10: Expenses, Vendors, Maintenance, Salaries, Income, P&L & Cash Flow
+// =============================================================================
+
+export type ExpenseDomain =
+  'operating' | 'utility' | 'maintenance' | 'salary' | 'asset' | 'overhead';
+
+export type ExpenseType = 'operating' | 'utility' | 'maintenance' | 'salary' | 'asset';
+
+export type ExpenseStatus =
+  | 'draft'
+  | 'pending_approval'
+  | 'approved'
+  | 'paid'
+  | 'partially_paid'
+  | 'overdue'
+  | 'cancelled'
+  | 'rejected'
+  | 'archived';
+
+export type ExpenseApprovalStage = 'none' | 'pending_l1' | 'pending_l2' | 'approved' | 'rejected';
+
+export type ExpenseAttachmentType =
+  | 'bill_pdf'
+  | 'invoice_image'
+  | 'payment_receipt'
+  | 'maintenance_before_photo'
+  | 'maintenance_after_photo'
+  | 'supporting_doc';
+
+export type VendorStatus = 'active' | 'inactive' | 'archived';
+
+export type RecurringExpenseFrequency =
+  'daily' | 'weekly' | 'monthly' | 'quarterly' | 'yearly' | 'custom';
+
+export type MaintenanceCategory =
+  | 'furniture'
+  | 'beds'
+  | 'mattresses'
+  | 'fans'
+  | 'ac'
+  | 'plumbing'
+  | 'electrical'
+  | 'appliances'
+  | 'structural'
+  | 'other';
+
+export type MaintenancePriority = 'low' | 'medium' | 'high' | 'urgent';
+export type MaintenanceStatus = 'open' | 'in_progress' | 'completed' | 'cancelled';
+
+export type StaffSalaryStatus = 'pending' | 'approved' | 'paid' | 'partially_paid' | 'cancelled';
+
+export type OtherIncomeCategory =
+  | 'security_deposit_forfeit'
+  | 'laundry_extra'
+  | 'vending'
+  | 'parking'
+  | 'late_fee_manual'
+  | 'miscellaneous';
+
+export type AccountingJobType =
+  | 'recurring_expenses'
+  | 'upcoming_expense_reminders'
+  | 'overdue_expense_reminders'
+  | 'approval_notifications'
+  | 'scheduled_report';
+
+export interface ExpenseCategoryData {
+  id: string;
+  organizationId: string | null;
+  parentCategoryId: string | null;
+  parentCategoryName?: string | null;
+  categoryKey: string;
+  displayName: string;
+  description: string | null;
+  expenseDomain: ExpenseDomain;
+  isSystem: boolean;
+  isActive: boolean;
+  allowedRoleNames: readonly string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface VendorPaymentDetails {
+  bankAccountName?: string | null;
+  bankAccountNumber?: string | null;
+  ifscCode?: string | null;
+  upiId?: string | null;
+  paymentPreference?: string | null;
+}
+
+export interface VendorData {
+  id: string;
+  organizationId: string;
+  vendorCode: string;
+  vendorName: string;
+  businessName: string | null;
+  contactPerson: string | null;
+  phoneNumber: string;
+  email: string | null;
+  address: string | null;
+  gstin: string | null;
+  vendorCategory: string;
+  paymentDetails: VendorPaymentDetails | null;
+  paymentDetailsMasked: boolean;
+  notes: string | null;
+  status: VendorStatus;
+  totalBilled?: string;
+  totalPaid?: string;
+  outstandingPayable?: string;
+  expenseCount?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ExpenseApprovalRuleData {
+  id: string;
+  organizationId: string;
+  propertyId: string | null;
+  ruleName: string;
+  singleLevelMaxAmount: string;
+  multiLevelThresholdAmount: string;
+  enforceSegregationOfDuties: boolean;
+  managerApprovalEnabled: boolean;
+  isActive: boolean;
+  updatedAt: string;
+}
+
+export interface ExpenseApprovalData {
+  id: string;
+  organizationId: string;
+  expenseId: string;
+  approvalLevel: number;
+  decision: 'pending' | 'approved' | 'rejected';
+  comments: string | null;
+  actorName: string | null;
+  decidedAt: string;
+}
+
+export interface ExpensePaymentData {
+  id: string;
+  organizationId: string;
+  expenseId: string;
+  propertyId: string | null;
+  vendorId: string | null;
+  paymentCode: string;
+  paymentMethod: PaymentMethod;
+  currency: string;
+  amount: string;
+  paymentDate: string;
+  referenceNumber: string | null;
+  status: 'completed' | 'reversed';
+  reversalReason: string | null;
+  notes: string | null;
+  paidByName: string | null;
+  createdAt: string;
+}
+
+export interface ExpenseAttachmentData {
+  id: string;
+  organizationId: string;
+  expenseId: string;
+  attachmentType: ExpenseAttachmentType;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  isArchived: boolean;
+  uploadedByName: string | null;
+  createdAt: string;
+}
+
+export interface ExpenseAuditItem {
+  id: string;
+  organizationId: string;
+  expenseId: string | null;
+  entityType: string;
+  entityId: string;
+  action: string;
+  previousState: Record<string, unknown>;
+  newState: Record<string, unknown>;
+  actorName: string | null;
+  createdAt: string;
+}
+
+export interface ExpenseData {
+  id: string;
+  organizationId: string;
+  propertyId: string | null;
+  propertyName: string | null;
+  categoryId: string;
+  categoryKey: string;
+  categoryName: string;
+  subcategoryId: string | null;
+  subcategoryName: string | null;
+  vendorId: string | null;
+  vendorName: string | null;
+  expenseCode: string;
+  recurringExpenseId: string | null;
+  title: string;
+  description: string | null;
+  expenseType: ExpenseType;
+  currency: string;
+  amount: string;
+  paidAmount: string;
+  balanceDue: string;
+  paymentMethod: PaymentMethod | null;
+  expenseDate: string;
+  dueDate: string | null;
+  status: ExpenseStatus;
+  approvalStage: ExpenseApprovalStage;
+  referenceNumber: string | null;
+  billingPeriodKey: string | null;
+  utilityProvider: string | null;
+  utilityMeterId: string | null;
+  notes: string | null;
+  isArchived: boolean;
+  createdByUserId: string | null;
+  createdByName: string | null;
+  approvedByName: string | null;
+  approvedAt: string | null;
+  rejectedByName: string | null;
+  rejectedAt: string | null;
+  rejectionReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ExpenseDetailData extends ExpenseData {
+  approvals: readonly ExpenseApprovalData[];
+  payments: readonly ExpensePaymentData[];
+  attachments: readonly ExpenseAttachmentData[];
+  auditHistory: readonly ExpenseAuditItem[];
+}
+
+export interface RecurringExpenseData {
+  id: string;
+  organizationId: string;
+  propertyId: string | null;
+  propertyName: string | null;
+  categoryId: string;
+  categoryName: string;
+  vendorId: string | null;
+  vendorName: string | null;
+  scheduleCode: string;
+  title: string;
+  description: string | null;
+  expenseType: ExpenseType;
+  frequency: RecurringExpenseFrequency;
+  customIntervalDays: number | null;
+  expectedAmount: string;
+  currency: string;
+  startDate: string;
+  endDate: string | null;
+  nextExecutionDate: string;
+  autoApprove: boolean;
+  isActive: boolean;
+  lastExecutedAt: string | null;
+  updatedAt: string;
+}
+
+export interface MaintenanceRequestData {
+  id: string;
+  organizationId: string;
+  propertyId: string;
+  propertyName: string;
+  roomId: string | null;
+  roomNumber: string | null;
+  bedId: string | null;
+  bedLabel: string | null;
+  vendorId: string | null;
+  vendorName: string | null;
+  requestCode: string;
+  title: string;
+  description: string | null;
+  maintenanceCategory: MaintenanceCategory;
+  priority: MaintenancePriority;
+  estimatedCost: string;
+  actualCost: string | null;
+  status: MaintenanceStatus;
+  requestedDate: string;
+  completionDate: string | null;
+  reportedByName: string | null;
+  linkedExpenses: readonly {
+    id: string;
+    expenseId: string;
+    expenseCode: string;
+    assetType: string;
+    actualCost: string;
+    status: ExpenseStatus;
+  }[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StaffSalaryExpenseData {
+  id: string;
+  organizationId: string;
+  propertyId: string | null;
+  propertyName: string | null;
+  expenseId: string | null;
+  expenseCode: string | null;
+  salaryCode: string;
+  employeeReference: string;
+  employeeName: string;
+  roleLabel: string;
+  salaryPeriodKey: string;
+  currency: string;
+  baseSalary: string;
+  allowances: string;
+  deductions: string;
+  netPayable: string;
+  paymentStatus: StaffSalaryStatus;
+  paymentDate: string | null;
+  referenceNumber: string | null;
+  notes: string | null;
+  createdByName: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OtherIncomeData {
+  id: string;
+  organizationId: string;
+  propertyId: string | null;
+  propertyName: string | null;
+  incomeCode: string;
+  incomeCategory: OtherIncomeCategory;
+  title: string;
+  description: string | null;
+  currency: string;
+  amount: string;
+  receivedDate: string;
+  paymentMethod: PaymentMethod;
+  referenceNumber: string | null;
+  status: 'confirmed' | 'reversed';
+  reversalReason: string | null;
+  notes: string | null;
+  recordedByName: string | null;
+  createdAt: string;
+}
+
+export interface CashFlowAccountData {
+  id: string;
+  organizationId: string;
+  propertyId: string | null;
+  accountName: string;
+  currency: string;
+  openingBalance: string;
+  openingBalanceDate: string;
+  notes: string | null;
+  updatedAt: string;
+}
+
+export interface AccountingJobLogData {
+  id: string;
+  organizationId: string;
+  jobType: AccountingJobType;
+  runKey: string;
+  status: 'running' | 'completed' | 'failed';
+  itemsProcessed: number;
+  itemsCreated: number;
+  itemsSkipped: number;
+  errorSummary: string | null;
+  startedAt: string;
+  completedAt: string | null;
+}
+
+export interface ExpenseCategoryBreakdownItem {
+  categoryId: string;
+  categoryKey: string;
+  categoryName: string;
+  totalAmount: string;
+  paidAmount: string;
+  count: number;
+}
+
+export interface PropertyFinancialReportItem {
+  propertyId: string;
+  propertyName: string;
+  rentBilled: string;
+  rentCollectedNet: string;
+  otherIncomeCollected: string;
+  totalCashInflows: string;
+  approvedExpenses: string;
+  expensesPaid: string;
+  operatingExpenses: string;
+  utilityExpenses: string;
+  maintenanceExpenses: string;
+  salaryExpenses: string;
+  netCashFlow: string;
+  accrualOperatingMargin: string;
+}
+
+export interface AccountingSummaryReportData {
+  currency: string;
+  fromDate: string;
+  toDate: string;
+  totalExpensesApproved: string;
+  thisMonthExpenses: string;
+  totalExpensesPaid: string;
+  totalExpensesPayable: string;
+  pendingApprovalCount: number;
+  overdueExpensesCount: number;
+  operatingExpensesTotal: string;
+  utilityExpensesTotal: string;
+  maintenanceExpensesTotal: string;
+  salaryExpensesTotal: string;
+  assetExpensesTotal: string;
+  rentBilledTotal: string;
+  rentCollectedNetTotal: string;
+  lateFeesCollectedRef: string;
+  utilityRecoveriesBilled: string;
+  otherIncomeTotal: string;
+  refundsTotal: string;
+  netCashOperatingBalance: string;
+  byCategory: readonly ExpenseCategoryBreakdownItem[];
+  monthlyTrend: readonly {
+    monthKey: string;
+    cashInflows: string;
+    expenseOutflows: string;
+    approvedExpenses: string;
+    netCashMovement: string;
+  }[];
+}
+
+export interface ProfitLossReportData {
+  currency: string;
+  fromDate: string;
+  toDate: string;
+  methodologyNote: string;
+  accrualBasis: {
+    rentRevenueBilled: string;
+    otherIncomeConfirmed: string;
+    totalAccrualRevenue: string;
+    operatingExpensesApproved: string;
+    utilityExpensesApproved: string;
+    maintenanceExpensesApproved: string;
+    salaryExpensesApproved: string;
+    assetExpensesApproved: string;
+    totalApprovedExpenses: string;
+    accrualOperatingSurplusDeficit: string;
+  };
+  cashBasis: {
+    rentCollectionsGross: string;
+    refundsDeducted: string;
+    rentCollectionsNet: string;
+    otherIncomeReceived: string;
+    totalCashInflows: string;
+    expensePaymentsMade: string;
+    netCashFlow: string;
+  };
+  byProperty: readonly PropertyFinancialReportItem[];
+}
+
+export interface CashFlowReportData {
+  currency: string;
+  fromDate: string;
+  toDate: string;
+  openingBalanceConfigured: boolean;
+  openingCashBalance: string;
+  openingBalanceDate: string | null;
+  moneyReceivedRentNet: string;
+  moneyReceivedOtherIncome: string;
+  totalMoneyReceived: string;
+  refundsOutflow: string;
+  moneySpentExpenses: string;
+  netCashMovement: string;
+  closingCashBalance: string;
+  dailyBuckets: readonly {
+    date: string;
+    cashInflows: string;
+    cashOutflows: string;
+    netMovement: string;
+  }[];
+}
+
+export interface CreateExpenseCategoryInput {
+  parentCategoryId?: string | null;
+  categoryKey: string;
+  displayName: string;
+  description?: string | null;
+  expenseDomain?: ExpenseDomain;
+  allowedRoleNames?: readonly string[];
+}
+
+export interface UpdateExpenseCategoryInput {
+  displayName?: string;
+  description?: string | null;
+  expenseDomain?: ExpenseDomain;
+  isActive?: boolean;
+  allowedRoleNames?: readonly string[];
+}
+
+export interface CreateVendorInput {
+  vendorName: string;
+  businessName?: string | null;
+  contactPerson?: string | null;
+  phoneNumber: string;
+  email?: string | null;
+  address?: string | null;
+  gstin?: string | null;
+  vendorCategory?: string;
+  paymentDetails?: VendorPaymentDetails;
+  notes?: string | null;
+}
+
+export interface UpdateVendorInput extends Partial<CreateVendorInput> {
+  status?: VendorStatus;
+}
+
+export interface CreateExpenseInput {
+  propertyId?: string | null;
+  categoryId: string;
+  subcategoryId?: string | null;
+  vendorId?: string | null;
+  title: string;
+  description?: string | null;
+  expenseType?: ExpenseType;
+  amount: string;
+  paymentMethod?: PaymentMethod | null;
+  expenseDate: string;
+  dueDate?: string | null;
+  submitForApproval?: boolean;
+  markPaidImmediately?: boolean;
+  paidAmount?: string;
+  referenceNumber?: string | null;
+  billingPeriodKey?: string | null;
+  utilityProvider?: string | null;
+  utilityMeterId?: string | null;
+  notes?: string | null;
+  idempotencyKey?: string;
+}
+
+export interface UpdateExpenseInput {
+  propertyId?: string | null;
+  categoryId?: string;
+  subcategoryId?: string | null;
+  vendorId?: string | null;
+  title?: string;
+  description?: string | null;
+  expenseType?: ExpenseType;
+  amount?: string;
+  expenseDate?: string;
+  dueDate?: string | null;
+  submitForApproval?: boolean;
+  referenceNumber?: string | null;
+  billingPeriodKey?: string | null;
+  utilityProvider?: string | null;
+  utilityMeterId?: string | null;
+  notes?: string | null;
+}
+
+export interface ApproveExpenseInput {
+  comments?: string | null;
+}
+
+export interface RejectExpenseInput {
+  reason: string;
+}
+
+export interface MarkExpensePaidInput {
+  amount: string;
+  paymentMethod: PaymentMethod;
+  paymentDate?: string;
+  referenceNumber?: string | null;
+  notes?: string | null;
+}
+
+export interface UpsertExpenseApprovalRuleInput {
+  propertyId?: string | null;
+  ruleName: string;
+  singleLevelMaxAmount: string;
+  multiLevelThresholdAmount: string;
+  enforceSegregationOfDuties?: boolean;
+  managerApprovalEnabled?: boolean;
+  isActive?: boolean;
+}
+
+export interface CreateRecurringExpenseInput {
+  propertyId?: string | null;
+  categoryId: string;
+  vendorId?: string | null;
+  title: string;
+  description?: string | null;
+  expenseType?: ExpenseType;
+  frequency: RecurringExpenseFrequency;
+  customIntervalDays?: number | null;
+  expectedAmount: string;
+  startDate: string;
+  endDate?: string | null;
+  autoApprove?: boolean;
+}
+
+export interface UpdateRecurringExpenseInput {
+  title?: string;
+  description?: string | null;
+  expectedAmount?: string;
+  frequency?: RecurringExpenseFrequency;
+  customIntervalDays?: number | null;
+  endDate?: string | null;
+  nextExecutionDate?: string;
+  autoApprove?: boolean;
+  isActive?: boolean;
+}
+
+export interface CreateMaintenanceRequestInput {
+  propertyId: string;
+  roomId?: string | null;
+  bedId?: string | null;
+  vendorId?: string | null;
+  title: string;
+  description?: string | null;
+  maintenanceCategory: MaintenanceCategory;
+  priority?: MaintenancePriority;
+  estimatedCost?: string;
+  actualCost?: string | null;
+  requestedDate?: string;
+  completionDate?: string | null;
+  recordExpense?: boolean;
+  expenseCategoryId?: string;
+  assetType?: string;
+}
+
+export interface UpdateMaintenanceRequestInput {
+  vendorId?: string | null;
+  title?: string;
+  description?: string | null;
+  priority?: MaintenancePriority;
+  estimatedCost?: string;
+  actualCost?: string | null;
+  status?: MaintenanceStatus;
+  completionDate?: string | null;
+  recordExpense?: boolean;
+  expenseCategoryId?: string;
+  assetType?: string;
+}
+
+export interface CreateStaffSalaryExpenseInput {
+  propertyId?: string | null;
+  employeeReference: string;
+  employeeName: string;
+  roleLabel: string;
+  salaryPeriodKey: string;
+  baseSalary: string;
+  allowances?: string;
+  deductions?: string;
+  paymentStatus?: StaffSalaryStatus;
+  paymentDate?: string | null;
+  referenceNumber?: string | null;
+  notes?: string | null;
+  createLinkedExpense?: boolean;
+}
+
+export interface CreateOtherIncomeInput {
+  propertyId?: string | null;
+  incomeCategory: OtherIncomeCategory;
+  title: string;
+  description?: string | null;
+  amount: string;
+  receivedDate: string;
+  paymentMethod: PaymentMethod;
+  referenceNumber?: string | null;
+  notes?: string | null;
+}
+
+export interface UpsertCashFlowAccountInput {
+  propertyId?: string | null;
+  accountName: string;
+  openingBalance: string;
+  openingBalanceDate: string;
+  notes?: string | null;
 }

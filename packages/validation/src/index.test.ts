@@ -60,6 +60,17 @@ import {
   reversePaymentSchema,
   upsertPaymentReminderSchema,
   verifyRazorpayPaymentSchema,
+  createExpenseCategorySchema,
+  createExpenseSchema,
+  createMaintenanceRequestSchema,
+  createOtherIncomeSchema,
+  createRecurringExpenseSchema,
+  createStaffSalaryExpenseSchema,
+  createVendorSchema,
+  markExpensePaidSchema,
+  rejectExpenseSchema,
+  upsertCashFlowAccountSchema,
+  upsertExpenseApprovalRuleSchema,
 } from './index.js';
 
 describe('@roomorah/validation', () => {
@@ -698,6 +709,108 @@ describe('@roomorah/validation', () => {
         scheduleName: 'Standard Monthly Reminder',
         upcomingDueDays: 3,
         channelEmail: true,
+      }).success,
+    ).toBe(true);
+  });
+
+  it('validates Phase 10 expenses, categories, vendors, recurring, maintenance, salaries & accounting schemas', () => {
+    const id = '550e8400-e29b-41d4-a716-446655440000';
+    expect(
+      createExpenseCategorySchema.safeParse({
+        categoryKey: 'diesel_generator',
+        displayName: 'Diesel Generator Fuel',
+        expenseDomain: 'utility',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      createVendorSchema.safeParse({
+        vendorName: 'Sri Murugan Traders',
+        phoneNumber: '+919840011223',
+        gstin: '33AAACS1234F1Z5',
+        paymentDetails: { upiId: 'murugan@upi' },
+      }).success,
+    ).toBe(true);
+
+    expect(
+      createExpenseSchema.safeParse({
+        categoryId: id,
+        vendorId: id,
+        title: 'EB Electricity Bill Dec',
+        expenseType: 'utility',
+        amount: '4500.00',
+        expenseDate: '2026-12-10',
+        dueDate: '2026-12-20',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      markExpensePaidSchema.safeParse({
+        amount: '2500.00',
+        paymentMethod: 'upi',
+        referenceNumber: 'UTR887766',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      rejectExpenseSchema.safeParse({ reason: 'Missing GST invoice attachment' }).success,
+    ).toBe(true);
+
+    expect(
+      upsertExpenseApprovalRuleSchema.safeParse({
+        ruleName: 'PG Policy',
+        singleLevelMaxAmount: '5000.00',
+        multiLevelThresholdAmount: '15000.00',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      createRecurringExpenseSchema.safeParse({
+        categoryId: id,
+        title: 'Fiber Broadband Bill',
+        frequency: 'monthly',
+        expectedAmount: '2499.00',
+        startDate: '2026-12-01',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      createMaintenanceRequestSchema.safeParse({
+        propertyId: id,
+        title: 'AC Gas Refill Room 101',
+        maintenanceCategory: 'ac',
+        priority: 'high',
+        estimatedCost: '1800.00',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      createStaffSalaryExpenseSchema.safeParse({
+        employeeReference: 'EMP-001',
+        employeeName: 'Ramesh Warden',
+        roleLabel: 'Warden',
+        salaryPeriodKey: '2026-12',
+        baseSalary: '18000.00',
+        allowances: '1000.00',
+        deductions: '500.00',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      createOtherIncomeSchema.safeParse({
+        incomeCategory: 'parking',
+        title: 'Two-Wheeler Visitor Parking',
+        amount: '1500.00',
+        receivedDate: '2026-12-10',
+        paymentMethod: 'cash',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      upsertCashFlowAccountSchema.safeParse({
+        accountName: 'HDFC Operating PG Account',
+        openingBalance: '50000.00',
+        openingBalanceDate: '2026-12-01',
       }).success,
     ).toBe(true);
   });

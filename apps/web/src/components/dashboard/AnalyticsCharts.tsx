@@ -1,4 +1,5 @@
 import type {
+  AccountingSummaryReportData,
   DashboardPeriod,
   DashboardPropertyDistributionData,
   DashboardPropertyOverviewItem,
@@ -71,6 +72,7 @@ export function AnalyticsCharts({
   onDateChange,
   dateError,
   financialPermitted,
+  accountingSummary,
 }: {
   distribution: DashboardPropertyDistributionData;
   properties: readonly DashboardPropertyOverviewItem[];
@@ -82,6 +84,7 @@ export function AnalyticsCharts({
   onDateChange: (nextFrom: string, nextTo: string) => void;
   dateError?: string | null;
   financialPermitted: boolean;
+  accountingSummary?: AccountingSummaryReportData | null;
 }) {
   const { t, formatCurrency } = useLocale();
   const occupiedKpi = kpis.find((k) => k.key === 'occupied_beds' && k.availability === 'available');
@@ -309,27 +312,63 @@ export function AnalyticsCharts({
               )}
             </div>
 
-            <div className="rounded-xl border border-dashed border-line-strong bg-surface-subtle/30 p-4">
-              <div className="flex items-center gap-2 text-sm font-semibold text-ink-primary">
-                {financialPermitted ? (
-                  <BarChart3 className="h-4 w-4 text-amber-600" aria-hidden="true" />
-                ) : (
-                  <Lock className="h-4 w-4 text-ink-muted" aria-hidden="true" />
+            <div
+              className={
+                financialPermitted && accountingSummary
+                  ? 'rounded-xl border border-line-subtle bg-surface-subtle/40 p-4'
+                  : 'rounded-xl border border-dashed border-line-strong bg-surface-subtle/30 p-4'
+              }
+            >
+              <div className="flex items-center justify-between gap-2 text-sm font-semibold text-ink-primary">
+                <span className="flex items-center gap-2">
+                  {financialPermitted ? (
+                    <BarChart3 className="h-4 w-4 text-amber-600" aria-hidden="true" />
+                  ) : (
+                    <Lock className="h-4 w-4 text-ink-muted" aria-hidden="true" />
+                  )}
+                  <span>{t('dashboard.analytics.expenseTrendTitle')}</span>
+                </span>
+                {financialPermitted && accountingSummary && (
+                  <Badge variant="brand">
+                    {formatCurrency(Number(accountingSummary.thisMonthExpenses))}
+                  </Badge>
                 )}
-                <span>{t('dashboard.analytics.expenseTrendTitle')}</span>
               </div>
-              <p className="mt-2 text-xs text-ink-secondary">
-                {financialPermitted
-                  ? t('dashboard.financial.expenseLedgerPending')
-                  : t('dashboard.financial.restrictedDesc')}
-              </p>
-              <div className="mt-3">
-                <Badge variant="neutral">
-                  {financialPermitted
-                    ? t('dashboard.kpi.pendingPhase', { phase: 10 })
-                    : t('dashboard.kpi.restricted')}
-                </Badge>
-              </div>
+              {financialPermitted && accountingSummary ? (
+                <div className="mt-3 space-y-2 text-xs text-ink-secondary">
+                  <div className="flex justify-between">
+                    <span>{t('expenses.kpis.paid')}</span>
+                    <span className="font-semibold text-rose-600">
+                      {formatCurrency(Number(accountingSummary.totalExpensesPaid))}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>{t('expenses.kpis.payable')}</span>
+                    <span className="font-semibold text-amber-600">
+                      {formatCurrency(Number(accountingSummary.totalExpensesPayable))}
+                    </span>
+                  </div>
+                  <div className="flex justify-between border-t border-line-subtle pt-1.5 font-semibold text-ink-primary">
+                    <span>{t('expenses.kpis.netCashBalance')}</span>
+                    <span>{formatCurrency(Number(accountingSummary.netCashOperatingBalance))}</span>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <p className="mt-2 text-xs text-ink-secondary">
+                    {financialPermitted
+                      ? t('dashboard.financial.expenseLedgerPending')
+                      : t('dashboard.financial.restrictedDesc')}
+                  </p>
+                  <div className="mt-3">
+                    <Badge variant="neutral">
+                      {financialPermitted
+                        ? t('dashboard.kpi.pendingPhase', { phase: 10 })
+                        : t('dashboard.kpi.restricted')}
+                    </Badge>
+                  </div>
+                </>
+              )}
             </div>
           </div>
 

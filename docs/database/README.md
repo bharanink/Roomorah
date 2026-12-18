@@ -195,3 +195,15 @@ Migrations `0038`–`0045` add 16 SQL-first tables (`54` total tables, `49` RLS-
 - `0050_payment_reminders.sql`: Creates `payment_reminders` (configurable schedules, channels, tenant opt-outs) and `payment_reminder_logs` (`(organization_id, dedup_key)` deduplication).
 - `0051_extend_ledger_for_payments.sql`: Adds `total_refunded`, `credit_balance`, `net_collected` on `tenant_billing_ledger`, and `allow_overpayment_credit` on `rent_settings`.
 - `0052_phase9_rbac_permissions.sql` & `0053_phase9_indexes_and_constraints.sql`: Seeds 9 granular Phase 9 permissions (`83` total) and reporting/reconciliation indexes (`64` tables total, `59` RLS tables).
+
+### Phase 10 Tables & Expenses / Accounting Migrations (`0054`–`0064`)
+
+- `0054_expense_categories.sql`: Creates `expense_categories` (17 seeded PG operational categories with hierarchy & `allowed_role_names` RBAC scoping + forced RLS).
+- `0055_vendors.sql`: Creates `vendors` (`vendor_code`, GSTIN, JSONB `payment_details` protected by `vendors.payment_details.view` + forced RLS).
+- `0056_expenses_and_approvals.sql`: Creates `expense_approval_rules`, `expenses` (`idx_exp_org_idemp_unique` & `idx_exp_org_recurring_date_unique`), and `expense_approvals` (Level 1 / Level 2 escalation & SoD support).
+- `0057_expense_payments_and_attachments.sql`: Creates `expense_payments` (multi-settlement tracking) and `expense_attachments` (private storage paths).
+- `0058_recurring_expenses_and_jobs.sql`: Creates `recurring_expenses` and `accounting_job_logs` (`ajl_org_run_key` schedule deduplication).
+- `0059_maintenance_and_salary_expenses.sql`: Creates `maintenance_requests`, `maintenance_expenses`, and strictly RBAC-restricted `staff_salary_expenses` with composite tenant-scoped FKs.
+- `0060_income_cashflow_and_audit.sql`: Creates `other_income_records`, `cash_flow_accounts`, and immutable `expense_audit_history`.
+- `0061_phase10_rbac_permissions.sql`: Adds 15 granular Phase 10 permissions (`98` total RBAC permissions).
+- `0062_phase10_indexes_and_constraints.sql`, `0063_update_notifications_for_expenses.sql`, `0064_draft_expense_audit_unlink.sql`: Adds reporting indexes, `'expense'` notification category, and draft audit unlink privilege (`79` total tables, `74` RLS-enforced tables).

@@ -31,10 +31,25 @@ export function FinancialOverviewCard({ summary }: { summary: DashboardFinancial
     );
   }
 
-  const futureMetrics = [
-    { key: 'dashboard.financial.expenseTotal', phase: 10 },
-    { key: 'dashboard.financial.netBalance', phase: 10 },
-  ] as const;
+  const liveExpenseMetrics = summary.expenseModuleAvailable
+    ? [
+        {
+          key: 'dashboard.financial.expenseTotal',
+          value: formatCurrency(Number(summary.monthlyExpenseTotal ?? 0)),
+        },
+        {
+          key: 'dashboard.financial.netBalance',
+          value: formatCurrency(Number(summary.netOperatingBalance ?? 0)),
+        },
+      ]
+    : [];
+
+  const futureMetrics = summary.expenseModuleAvailable
+    ? []
+    : ([
+        { key: 'dashboard.financial.expenseTotal', phase: 10 },
+        { key: 'dashboard.financial.netBalance', phase: 10 },
+      ] as const);
 
   const liveRentMetrics = summary.rentModuleAvailable
     ? [
@@ -152,6 +167,19 @@ export function FinancialOverviewCard({ summary }: { summary: DashboardFinancial
               </div>
             </div>
           ))}
+          {liveExpenseMetrics.map((metric) => (
+            <div
+              key={metric.key}
+              className="rounded-xl border border-line-subtle bg-surface-card p-3.5"
+            >
+              <p className="text-xs font-medium text-ink-muted">
+                {t(metric.key as Parameters<typeof t>[0])}
+              </p>
+              <div className="mt-2">
+                <p className="text-lg font-bold text-ink-primary">{metric.value}</p>
+              </div>
+            </div>
+          ))}
           {futureMetrics.map((metric) => (
             <div
               key={metric.key}
@@ -181,8 +209,16 @@ export function FinancialOverviewCard({ summary }: { summary: DashboardFinancial
               </Link>
             )}
           </div>
-          <div className="rounded-xl border border-line-subtle bg-surface-subtle/30 p-3">
-            {t('dashboard.financial.expenseLedgerPending')}
+          <div className="flex items-center justify-between rounded-xl border border-line-subtle bg-surface-subtle/30 p-3">
+            <span>{t('expenses.title')}</span>
+            {hasPermission('expenses.view') && (
+              <Link
+                to={localizedPath('/app/expenses')}
+                className="font-semibold text-brand-600 hover:underline"
+              >
+                {t('expenses.nav.dashboard')} →
+              </Link>
+            )}
           </div>
         </div>
       </CardContent>

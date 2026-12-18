@@ -223,6 +223,21 @@ async function cmdVerify() {
     'payment_reconciliation_records',
     'payment_reminders',
     'payment_reminder_logs',
+    'expense_categories',
+    'vendors',
+    'expense_approval_rules',
+    'expenses',
+    'expense_approvals',
+    'expense_payments',
+    'expense_attachments',
+    'recurring_expenses',
+    'accounting_job_logs',
+    'maintenance_requests',
+    'maintenance_expenses',
+    'staff_salary_expenses',
+    'other_income_records',
+    'cash_flow_accounts',
+    'expense_audit_history',
   ];
 
   await withPgClient(async (client) => {
@@ -296,6 +311,21 @@ async function cmdVerify() {
       'payment_reconciliation_records',
       'payment_reminders',
       'payment_reminder_logs',
+      'expense_categories',
+      'vendors',
+      'expense_approval_rules',
+      'expenses',
+      'expense_approvals',
+      'expense_payments',
+      'expense_attachments',
+      'recurring_expenses',
+      'accounting_job_logs',
+      'maintenance_requests',
+      'maintenance_expenses',
+      'staff_salary_expenses',
+      'other_income_records',
+      'cash_flow_accounts',
+      'expense_audit_history',
     ];
     for (const table of rlsRequired) {
       if (!tableMap.get(table)) {

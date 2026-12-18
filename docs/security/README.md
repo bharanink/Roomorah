@@ -48,3 +48,8 @@ Roomorah enforces multi-tenant isolation at **both** the Fastify repository laye
     - Razorpay secrets (`RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`) remain strictly backend-only; frontend callbacks never confirm payments without server-side HMAC-SHA256 verification.
     - `POST /api/v1/webhooks/razorpay` computes HMAC verification directly on the unmodified raw request body `Buffer` inside an isolated content-type parser scope and deduplicates replays on `(provider, provider_event_id)`.
     - Row locks (`FOR UPDATE`) on `invoices`, `payments`, and `payment_gateway_orders` prevent concurrent double-payments, overpayments, and over-refunds while preserving original financial transactions (`payment_reversals` + correction receipts).
+  - **Phase 10 Expenses, Approvals & Accounting Controls**:
+    - All 15 Phase 10 tables enforce `FORCE ROW LEVEL SECURITY` (`74` total RLS tables, `98` RBAC permissions).
+    - Multi-level approval thresholds and Segregation of Duties (`enforceSegregationOfDuties`) prevent expense creators from approving their own submissions and escalate above policy thresholds to Level 2 `BUSINESS_OWNER`/`ACCOUNTANT`.
+    - Vendor bank/UPI `paymentDetails` are redacted unless the caller holds `vendors.payment_details.view` or `expenses.manage`; staff salaries are strictly gated by `salary_expenses.view`/`.manage`.
+    - Private expense attachments validate file magic bytes (`PDF`/`PNG`/`JPEG`/`WebP`), store under `organizations/{orgId}/expenses/{expenseId}/...`, and stream only via authenticated session or HMAC-signed short-lived download URLs with `Cache-Control: private, no-store`.

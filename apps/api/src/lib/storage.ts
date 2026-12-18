@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { AppEnv } from '../config/env.js';
@@ -166,6 +166,71 @@ export function assertPaymentProofPath(organizationId: string, objectPath: strin
   const expectedPrefix = `organizations/${organizationId}/payment-proofs/`;
   if (!objectPath.startsWith(expectedPrefix) || objectPath.includes('..')) {
     throw badRequest('Cross-tenant or invalid payment proof path access denied');
+  }
+}
+
+export function buildExpenseAttachmentPath(
+  organizationId: string,
+  expenseId: string,
+  mimeType: AllowedDocumentMime,
+): string {
+  if (!/^[0-9a-f-]{36}$/i.test(organizationId) || !/^[0-9a-f-]{36}$/i.test(expenseId)) {
+    throw badRequest('Invalid organization or expense identifier for storage path');
+  }
+  const ext = MIME_TO_EXT[mimeType];
+  return `organizations/${organizationId}/expenses/${expenseId}/${randomUUID()}.${ext}`;
+}
+
+export function assertExpenseAttachmentPath(organizationId: string, objectPath: string): void {
+  const expectedPrefix = `organizations/${organizationId}/expenses/`;
+  if (!objectPath.startsWith(expectedPrefix) || objectPath.includes('..')) {
+    throw badRequest('Cross-tenant or invalid expense attachment path access denied');
+  }
+}
+
+export function signAttachmentDownloadToken(
+  payload: { orgId: string; expenseId: string; attachmentId: string; exp: number },
+  secret: string,
+): string {
+  const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const sig = createHmac('sha256', secret).update(encoded).digest('base64url');
+  return `${encoded}.${sig}`;
+}
+
+export function verifyAttachmentDownloadToken(
+  token: string,
+  secret: string,
+): { orgId: string; expenseId: string; attachmentId: string; exp: number } | null {
+  const parts = token.split('.');
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
+  const expectedSig = createHmac('sha256', secret).update(parts[0]).digest('base64url');
+  const a = Buffer.from(parts[1], 'utf8');
+  const b = Buffer.from(expectedSig, 'utf8');
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8')) as {
+      orgId?: string;
+      expenseId?: string;
+      attachmentId?: string;
+      exp?: number;
+    };
+    if (
+      !parsed.orgId ||
+      !parsed.expenseId ||
+      !parsed.attachmentId ||
+      typeof parsed.exp !== 'number' ||
+      parsed.exp <= Math.floor(Date.now() / 1000)
+    ) {
+      return null;
+    }
+    return {
+      orgId: parsed.orgId,
+      expenseId: parsed.expenseId,
+      attachmentId: parsed.attachmentId,
+      exp: parsed.exp,
+    };
+  } catch {
+    return null;
   }
 }
 

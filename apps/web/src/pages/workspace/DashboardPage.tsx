@@ -524,6 +524,7 @@ export function DashboardPage() {
                 }}
                 dateError={dateError}
                 financialPermitted={overview.financialOverview.permitted}
+                accountingSummary={overview.accountingSummary}
               />
 
               <FinancialOverviewCard summary={overview.financialOverview} />
