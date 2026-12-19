@@ -71,6 +71,18 @@ import {
   rejectExpenseSchema,
   upsertCashFlowAccountSchema,
   upsertExpenseApprovalRuleSchema,
+  assignStaffShiftSchema,
+  createStaffLeaveRequestSchema,
+  createStaffPerformanceNoteSchema,
+  createStaffRoleSchema,
+  createStaffSchema,
+  createStaffShiftSchema,
+  generateStaffPayrollSchema,
+  markStaffAttendanceSchema,
+  recordStaffSalaryPaymentSchema,
+  reviewStaffLeaveRequestSchema,
+  updateStaffStatusSchema,
+  upsertStaffSalaryStructureSchema,
 } from './index.js';
 
 describe('@roomorah/validation', () => {
@@ -811,6 +823,111 @@ describe('@roomorah/validation', () => {
         accountName: 'HDFC Operating PG Account',
         openingBalance: '50000.00',
         openingBalanceDate: '2026-12-01',
+      }).success,
+    ).toBe(true);
+  });
+
+  it('validates Phase 11 staff, attendance, shift, leave, salary structure, payroll, and salary payment schemas', () => {
+    const id = '550e8400-e29b-41d4-a716-446655440099';
+    expect(
+      createStaffRoleSchema.safeParse({
+        roleKey: 'night_warden',
+        displayName: 'Night Warden',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      createStaffSchema.safeParse({
+        fullName: 'Senthil Murugan',
+        phoneNumber: '+919840011223',
+        email: 'senthil@roomorah.in',
+        joiningDate: '2026-12-01',
+        designation: 'Warden',
+        propertyIds: [id],
+        initialSalary: {
+          basicSalary: '18000.00',
+          allowances: '2000.00',
+        },
+      }).success,
+    ).toBe(true);
+
+    expect(
+      updateStaffStatusSchema.safeParse({ employmentStatus: 'inactive', reason: 'Seasonal break' })
+        .success,
+    ).toBe(true);
+
+    expect(
+      markStaffAttendanceSchema.safeParse({
+        staffId: id,
+        attendanceDate: '2026-12-19',
+        status: 'present',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      createStaffShiftSchema.safeParse({
+        shiftName: 'Morning Shift',
+        shiftType: 'morning',
+        startTime: '06:00',
+        endTime: '14:00',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      assignStaffShiftSchema.safeParse({
+        staffId: id,
+        shiftId: id,
+        effectiveFrom: '2026-12-01',
+        effectiveTo: '2026-11-01',
+      }).success,
+    ).toBe(false);
+
+    expect(
+      createStaffLeaveRequestSchema.safeParse({
+        staffId: id,
+        leaveType: 'casual',
+        startDate: '2026-12-20',
+        endDate: '2026-12-22',
+        reason: 'Family function out of town',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      reviewStaffLeaveRequestSchema.safeParse({
+        decision: 'approved',
+        comments: 'Backup warden assigned',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      upsertStaffSalaryStructureSchema.safeParse({
+        staffId: id,
+        basicSalary: '18000.00',
+        allowances: '2500.00',
+        bonuses: '500.00',
+        deductions: '200.00',
+        effectiveFrom: '2026-12-01',
+        revisionReason: 'Annual appraisal',
+      }).success,
+    ).toBe(true);
+
+    expect(generateStaffPayrollSchema.safeParse({ payrollPeriodKey: '2026-12' }).success).toBe(
+      true,
+    );
+    expect(
+      recordStaffSalaryPaymentSchema.safeParse({
+        amount: '18000.00',
+        paymentMethod: 'bank_transfer',
+        paymentDate: '2026-12-19',
+        transactionReference: 'NEFT-SAL-001',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      createStaffPerformanceNoteSchema.safeParse({
+        noteType: 'commendation',
+        rating: 5,
+        noteContent: 'Excellent floor discipline and resident coordination',
       }).success,
     ).toBe(true);
   });

@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   Sparkles,
   UserCheck,
+  Users,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -134,7 +135,7 @@ function FallbackDashboard() {
 
 export function DashboardPage() {
   const { user, activeWorkspace, hasPermission } = useAuth();
-  const { t, localizedPath, formatDate } = useLocale();
+  const { t, localizedPath, formatDate, formatCurrency } = useLocale();
   const {
     selectedPropertyId,
     setSelectedPropertyId,
@@ -504,6 +505,73 @@ export function DashboardPage() {
                       </p>
                       <p className="mt-1 text-xl font-bold text-ink-primary">
                         {overview.allocationSummary.recentTransfersCount}
+                      </p>
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+
+              {overview.staffSummary && hasPermission('staff.view') && (
+                <Card>
+                  <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <CardTitle className="flex items-center gap-2 text-base">
+                        <Users className="h-5 w-5 text-brand-600" aria-hidden="true" />
+                        <span>{t('staff.title')}</span>
+                      </CardTitle>
+                      <CardDescription>{t('staff.subtitle')}</CardDescription>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Link
+                        to={localizedPath('/app/staff/attendance')}
+                        className={buttonClassName({ variant: 'ghost', size: 'sm' })}
+                      >
+                        <span>{t('staff.actions.markAttendance')}</span>
+                      </Link>
+                      <Link
+                        to={localizedPath('/app/staff')}
+                        className={buttonClassName({ variant: 'outline', size: 'sm' })}
+                      >
+                        <span>{t('workspace.nav.staff')}</span>
+                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                      </Link>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                    <div className="rounded-xl bg-surface-subtle/60 p-3">
+                      <p className="text-xs text-ink-muted">{t('staff.kpis.total')}</p>
+                      <p className="mt-1 text-xl font-bold text-ink-primary">
+                        {overview.staffSummary.totalEmployees}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-surface-subtle/60 p-3">
+                      <p className="text-xs text-emerald-600 dark:text-emerald-400">
+                        {t('staff.kpis.todayPresent')}
+                      </p>
+                      <p className="mt-1 text-xl font-bold text-ink-primary">
+                        {overview.staffSummary.presentTodayCount}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-surface-subtle/60 p-3">
+                      <p className="text-xs text-amber-600 dark:text-amber-400">
+                        {t('staff.kpis.pendingLeaves')}
+                      </p>
+                      <p className="mt-1 text-xl font-bold text-ink-primary">
+                        {overview.staffSummary.pendingLeaveRequestsCount}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-surface-subtle/60 p-3">
+                      <p className="text-xs text-ink-muted">{t('staff.kpis.upcomingShifts')}</p>
+                      <p className="mt-1 text-xl font-bold text-ink-primary">
+                        {overview.staffSummary.upcomingShiftsCount}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-surface-subtle/60 p-3">
+                      <p className="text-xs text-ink-muted">{t('staff.kpis.pendingSalaries')}</p>
+                      <p className="mt-1 text-lg font-bold text-ink-primary">
+                        {hasPermission('staff.payroll.view')
+                          ? formatCurrency(Number(overview.staffSummary.pendingSalaryPaymentsTotal))
+                          : '••••'}
                       </p>
                     </div>
                   </CardContent>

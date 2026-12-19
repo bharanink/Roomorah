@@ -83,6 +83,8 @@ import { PaymentsMobileScreen } from '../../app/payments/index';
 import { PaymentDetailMobileScreen } from '../../app/payments/[paymentId]';
 import { ExpensesMobileScreen } from '../../app/expenses/index';
 import { ExpenseDetailMobileScreen } from '../../app/expenses/[expenseId]';
+import { StaffMobileScreen } from '../../app/staff/index';
+import { StaffProfileMobileScreen } from '../../app/staff/[staffId]';
 import RegisterScreen from '../../app/register';
 
 const sampleAuthSession: AuthSessionData = {
@@ -2332,6 +2334,235 @@ describe('Roomorah Mobile Application (Expo)', () => {
         expect.stringContaining('/api/v1/expenses/exp-m-1/approve'),
         expect.objectContaining({ method: 'POST' }),
       );
+    });
+  });
+
+  it('supports Phase 11 Staff Management dashboard, quick add staff, attendance marking, leave approval & staff profile on mobile', async () => {
+    mockSecureStoreMap.clear();
+    const staffSession: AuthSessionData = {
+      ...sampleAuthSession,
+      activeWorkspace: {
+        ...sampleAuthSession.activeWorkspace!,
+        permissions: [...ALL_PERMISSION_KEYS],
+      },
+    };
+    const staffId = '00000000-0000-0000-0000-000000009501';
+    const leaveId = '00000000-0000-0000-0000-000000009601';
+    const propId = '00000000-0000-0000-0000-000000000601';
+
+    const sampleMember = {
+      id: staffId,
+      organizationId: 'org-m-1',
+      userId: null,
+      staffCode: 'STF-2026-0011',
+      fullName: 'Kannan Cook',
+      hasPhoto: false,
+      photoMimeType: null,
+      phoneNumber: '+919840100111',
+      email: null,
+      address: null,
+      emergencyContactName: null,
+      emergencyContactPhone: null,
+      emergencyContactRelation: null,
+      joiningDate: '2026-02-01',
+      relievingDate: null,
+      employmentType: 'full_time',
+      staffRoleId: null,
+      designation: 'Cook',
+      employmentStatus: 'active',
+      bankDetails: null,
+      bankDetailsMasked: false,
+      notes: null,
+      assignedProperties: [
+        {
+          id: 'spa-1',
+          propertyId: propId,
+          propertyName: 'Arjun Mens Block',
+          propertyCode: 'ARJ-01',
+          isPrimary: true,
+          assignedFrom: '2026-02-01',
+          assignedTo: null,
+          isActive: true,
+        },
+      ],
+      activeShiftName: null,
+      activeSalaryNetMonthly: '16000.00',
+      createdAt: '2026-12-19T00:00:00.000Z',
+      updatedAt: '2026-12-19T00:00:00.000Z',
+    };
+
+    const ok = (data: unknown) =>
+      new Response(
+        JSON.stringify({
+          success: true,
+          data,
+          meta: { requestId: 'mob-11', timestamp: new Date().toISOString(), version: '0.1.0' },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+
+    await mockSecureStoreMap.set('roomorah_access_token', 'mobile-token-11');
+    const apiFetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/api/v1/auth/me')) return ok(staffSession);
+      if (url.includes('/api/v1/properties')) {
+        return ok({
+          properties: [
+            {
+              id: propId,
+              organizationId: 'org-m-1',
+              propertyName: 'Arjun Mens Block',
+              propertyCode: 'ARJ-01',
+              propertyType: 'pg_accommodation',
+              description: null,
+              contactPerson: 'Arjun',
+              contactPhone: '+919840012345',
+              email: null,
+              addressLine1: '10 Anna Nagar',
+              addressLine2: null,
+              city: 'Chennai',
+              district: 'Chennai',
+              state: 'Tamil Nadu',
+              postalCode: '600040',
+              country: 'India',
+              accommodationType: 'male',
+              status: 'active',
+              createdAt: '2026-12-19T00:00:00.000Z',
+              updatedAt: '2026-12-19T00:00:00.000Z',
+            },
+          ],
+        });
+      }
+      if (url.includes('/api/v1/staff/dashboard')) {
+        return ok({
+          summary: {
+            todayDate: '2026-12-19',
+            currency: 'INR',
+            totalEmployees: 3,
+            activeEmployees: 3,
+            employeesOnLeave: 0,
+            todaysAttendanceCount: 2,
+            presentTodayCount: 2,
+            absentTodayCount: 0,
+            upcomingShiftsCount: 2,
+            pendingLeaveRequestsCount: 1,
+            currentMonthPayrollTotal: '45000.00',
+            currentMonthPayrollPaid: '25000.00',
+            pendingSalaryPaymentsTotal: '20000.00',
+            byDesignation: [],
+            attendanceBreakdownToday: [],
+          },
+        });
+      }
+      if (url.includes('/api/v1/staff/roles')) return ok({ roles: [] });
+      if (url.includes(`/api/v1/staff/leaves/${leaveId}/review`) && init?.method === 'POST') {
+        return ok({ request: { id: leaveId, status: 'approved' } });
+      }
+      if (url.includes('/api/v1/staff/leaves')) {
+        return ok({
+          requests: [
+            {
+              id: leaveId,
+              organizationId: 'org-m-1',
+              staffId,
+              staffCode: 'STF-2026-0011',
+              staffName: 'Kannan Cook',
+              designation: 'Cook',
+              propertyId: propId,
+              propertyName: 'Arjun Mens Block',
+              requestCode: 'LVR-202612-0001',
+              leaveType: 'casual',
+              startDate: '2026-12-22',
+              endDate: '2026-12-22',
+              totalDays: '1.0',
+              reason: 'Home visit',
+              status: 'pending',
+              reviewedByName: null,
+              reviewedAt: null,
+              approvalComments: null,
+              createdAt: '2026-12-19T00:00:00.000Z',
+            },
+          ],
+          balances: [],
+        });
+      }
+      if (url.includes('/api/v1/staff/payroll')) {
+        return ok({ items: [], page: 1, limit: 10, total: 0, totalPages: 1 });
+      }
+      if (url.includes(`/api/v1/staff/${staffId}`)) {
+        return ok({
+          staff: {
+            ...sampleMember,
+            salaryStructure: null,
+            salaryRevisions: [],
+            leaveBalances: [
+              {
+                id: 'lb-m-1',
+                organizationId: 'org-m-1',
+                staffId,
+                leaveYear: 2026,
+                leaveType: 'casual',
+                allocatedDays: '12.0',
+                usedDays: '1.0',
+                remainingDays: '11.0',
+              },
+            ],
+            leaveRequests: [],
+            shiftAssignments: [],
+            recentAttendance: [],
+            payrolls: [],
+            documents: [],
+            performanceNotes: [],
+            activityLogs: [],
+          },
+        });
+      }
+      if (url.includes('/api/v1/staff')) {
+        return ok({ items: [sampleMember], page: 1, limit: 30, total: 1, totalPages: 1 });
+      }
+      return ok({});
+    });
+
+    const client = createApiClient({
+      baseUrl: 'http://localhost:4000',
+      fetchImpl: apiFetch as unknown as typeof fetch,
+      getAccessToken: () => mockSecureStoreMap.get('roomorah_access_token') ?? null,
+    });
+
+    const staffHome = render(
+      <MobileThemeProvider initialTheme="light">
+        <MobileLocaleProvider initialLocale="en">
+          <MobileAuthProvider client={client}>
+            <StaffMobileScreen client={client} />
+          </MobileAuthProvider>
+        </MobileLocaleProvider>
+      </MobileThemeProvider>,
+    );
+    await waitFor(() => {
+      expect(screen.getByText(/Kannan Cook \(STF-2026-0011\)/)).toBeTruthy();
+      expect(screen.getByText('Approve Leave')).toBeTruthy();
+    });
+    fireEvent.press(screen.getByText('Approve Leave'));
+    await waitFor(() => {
+      expect(apiFetch).toHaveBeenCalledWith(
+        expect.stringContaining(`/api/v1/staff/leaves/${leaveId}/review`),
+        expect.objectContaining({ method: 'POST' }),
+      );
+    });
+    staffHome.unmount();
+
+    render(
+      <MobileThemeProvider initialTheme="dark">
+        <MobileLocaleProvider initialLocale="hi">
+          <MobileAuthProvider client={client}>
+            <StaffProfileMobileScreen client={client} staffIdOverride={staffId} />
+          </MobileAuthProvider>
+        </MobileLocaleProvider>
+      </MobileThemeProvider>,
+    );
+    await waitFor(() => {
+      expect(screen.getByText('Kannan Cook')).toBeTruthy();
+      expect(screen.getByText(/11\.0d \/ 12\.0d/)).toBeTruthy();
     });
   });
 });

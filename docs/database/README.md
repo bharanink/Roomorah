@@ -207,3 +207,12 @@ Migrations `0038`–`0045` add 16 SQL-first tables (`54` total tables, `49` RLS-
 - `0060_income_cashflow_and_audit.sql`: Creates `other_income_records`, `cash_flow_accounts`, and immutable `expense_audit_history`.
 - `0061_phase10_rbac_permissions.sql`: Adds 15 granular Phase 10 permissions (`98` total RBAC permissions).
 - `0062_phase10_indexes_and_constraints.sql`, `0063_update_notifications_for_expenses.sql`, `0064_draft_expense_audit_unlink.sql`: Adds reporting indexes, `'expense'` notification category, and draft audit unlink privilege (`79` total tables, `74` RLS-enforced tables).
+
+### Phase 11 Tables & Staff / Payroll Migrations (`0065`–`0071`)
+
+- `0065_staff_and_roles.sql`: Creates `staff_roles` (with 5 seeded system roles: `warden`, `cook`, `cleaner`, `security`, `manager`), `staff` (`staff_code`, private `photo_path`, bank/UPI JSONB, employment lifecycle), and `staff_property_assignments` with composite tenant FKs and forced RLS.
+- `0066_staff_attendance_and_shifts.sql`: Creates `staff_attendance` (`satt_org_staff_date_unique`), `staff_shifts`, and `staff_shift_assignments` with PostgreSQL trigger `app.enforce_staff_shift_no_overlap()` preventing overlapping active shift windows, plus forced RLS.
+- `0067_staff_leave_management.sql`: Creates `staff_leave_balances` (annual balance tracking by leave type) and `staff_leave_requests` (`casual`, `sick`, `emergency`, `unpaid`) with atomic approval balance updates and forced RLS.
+- `0068_staff_salary_structures_and_payroll.sql`: Creates `staff_salary_structures`, immutable `staff_salary_revisions`, `staff_payroll` (`idx_spay_unique_active_period` deduplicating non-cancelled runs per employee & month), `staff_payroll_items`, and `staff_salary_payments` (supporting partial payments and optional linking to Phase 10 `expenses`) with forced RLS.
+- `0069_staff_documents_notes_logs.sql`: Creates `staff_documents` (private storage paths), `staff_performance_notes`, and immutable `staff_activity_logs` with forced RLS.
+- `0070_phase11_rbac_permissions.sql` & `0071_phase11_indexes_and_constraints.sql`: Seeds 14 granular Phase 11 `staff.*` permissions (`112` total RBAC permissions), reporting indexes, and adds `'staff'` notification category (`95` total tables, `90` RLS-enforced tables).

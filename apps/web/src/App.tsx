@@ -49,6 +49,8 @@ import { PropertySettingsPage } from './pages/workspace/PropertySettingsPage';
 import { RoomDetailsPage } from './pages/workspace/RoomDetailsPage';
 import { RoomFormPage } from './pages/workspace/RoomFormPage';
 import { RoomsOverviewPage } from './pages/workspace/RoomsOverviewPage';
+import { StaffHubPage } from './pages/workspace/StaffHubPage';
+import { StaffProfilePage } from './pages/workspace/StaffProfilePage';
 import { StructuresManagementPage } from './pages/workspace/StructuresManagementPage';
 import { TeamPage } from './pages/workspace/TeamPage';
 import { TenantFormPage } from './pages/workspace/TenantFormPage';
@@ -411,6 +413,94 @@ function renderLocalizedRoutes(prefix = '') {
         element={
           <ProtectedRoute requiredPermission="expenses.view">
             <ExpenseDetailPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/staff')}
+        element={
+          <ProtectedRoute requiredPermission="staff.view">
+            <StaffHubPage initialTab="dashboard" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/staff/directory')}
+        element={
+          <ProtectedRoute requiredPermission="staff.view">
+            <StaffHubPage initialTab="directory" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/staff/attendance')}
+        element={
+          <ProtectedRoute requiredPermission="staff.attendance.view">
+            <StaffHubPage initialTab="attendance" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/staff/shifts')}
+        element={
+          <ProtectedRoute requiredPermission="staff.shifts.view">
+            <StaffHubPage initialTab="shifts" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/staff/leaves')}
+        element={
+          <ProtectedRoute requiredPermission="staff.leave.view">
+            <StaffHubPage initialTab="leaves" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/staff/salary-structures')}
+        element={
+          <ProtectedRoute requiredPermission="staff.payroll.view">
+            <StaffHubPage initialTab="salaryStructures" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/staff/payroll')}
+        element={
+          <ProtectedRoute requiredPermission="staff.payroll.view">
+            <StaffHubPage initialTab="payroll" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/staff/payments')}
+        element={
+          <ProtectedRoute requiredPermission="staff.payroll.view">
+            <StaffHubPage initialTab="payments" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/staff/documents')}
+        element={
+          <ProtectedRoute requiredPermission="staff.view">
+            <StaffHubPage initialTab="documents" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/staff/roles')}
+        element={
+          <ProtectedRoute requiredPermission="staff.view">
+            <StaffHubPage initialTab="roles" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/staff/:staffId')}
+        element={
+          <ProtectedRoute requiredPermission="staff.view">
+            <StaffProfilePage />
           </ProtectedRoute>
         }
       />

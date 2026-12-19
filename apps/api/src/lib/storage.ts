@@ -234,6 +234,90 @@ export function verifyAttachmentDownloadToken(
   }
 }
 
+export function buildStaffPhotoPath(
+  organizationId: string,
+  staffId: string,
+  mimeType: AllowedDocumentMime,
+): string {
+  if (!/^[0-9a-f-]{36}$/i.test(organizationId) || !/^[0-9a-f-]{36}$/i.test(staffId)) {
+    throw badRequest('Invalid organization or staff identifier for storage path');
+  }
+  const ext = MIME_TO_EXT[mimeType];
+  return `organizations/${organizationId}/staff/${staffId}/photo-${randomUUID()}.${ext}`;
+}
+
+export function assertStaffPhotoPath(organizationId: string, objectPath: string): void {
+  const expectedPrefix = `organizations/${organizationId}/staff/`;
+  if (!objectPath.startsWith(expectedPrefix) || objectPath.includes('..')) {
+    throw badRequest('Cross-tenant or invalid staff photo path access denied');
+  }
+}
+
+export function buildStaffDocumentPath(
+  organizationId: string,
+  staffId: string,
+  mimeType: AllowedDocumentMime,
+): string {
+  if (!/^[0-9a-f-]{36}$/i.test(organizationId) || !/^[0-9a-f-]{36}$/i.test(staffId)) {
+    throw badRequest('Invalid organization or staff identifier for storage path');
+  }
+  const ext = MIME_TO_EXT[mimeType];
+  return `organizations/${organizationId}/staff/${staffId}/docs/${randomUUID()}.${ext}`;
+}
+
+export function assertStaffDocumentPath(organizationId: string, objectPath: string): void {
+  const expectedPrefix = `organizations/${organizationId}/staff/`;
+  if (!objectPath.startsWith(expectedPrefix) || objectPath.includes('..')) {
+    throw badRequest('Cross-tenant or invalid staff document path access denied');
+  }
+}
+
+export function signStaffDocumentToken(
+  payload: { orgId: string; staffId: string; documentId: string; exp: number },
+  secret: string,
+): string {
+  const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const sig = createHmac('sha256', secret).update(encoded).digest('base64url');
+  return `${encoded}.${sig}`;
+}
+
+export function verifyStaffDocumentToken(
+  token: string,
+  secret: string,
+): { orgId: string; staffId: string; documentId: string; exp: number } | null {
+  const parts = token.split('.');
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
+  const expectedSig = createHmac('sha256', secret).update(parts[0]).digest('base64url');
+  const a = Buffer.from(parts[1], 'utf8');
+  const b = Buffer.from(expectedSig, 'utf8');
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8')) as {
+      orgId?: string;
+      staffId?: string;
+      documentId?: string;
+      exp?: number;
+    };
+    if (
+      !parsed.orgId ||
+      !parsed.staffId ||
+      !parsed.documentId ||
+      typeof parsed.exp !== 'number' ||
+      parsed.exp <= Math.floor(Date.now() / 1000)
+    ) {
+      return null;
+    }
+    return {
+      orgId: parsed.orgId,
+      staffId: parsed.staffId,
+      documentId: parsed.documentId,
+      exp: parsed.exp,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export class InMemoryLogoStorageAdapter implements LogoStorageAdapter {
   private readonly store = new Map<string, { data: Buffer; mimeType: string }>();
 

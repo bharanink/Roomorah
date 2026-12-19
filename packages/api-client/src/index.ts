@@ -188,6 +188,42 @@ import type {
   UpsertExpenseApprovalRuleInput,
   VendorData,
   VendorStatus,
+  AssignStaffShiftInput,
+  CreateStaffInput,
+  CreateStaffLeaveRequestInput,
+  CreateStaffPerformanceNoteInput,
+  CreateStaffRoleInput,
+  CreateStaffShiftInput,
+  GenerateStaffPayrollInput,
+  MarkStaffAttendanceInput,
+  RecordStaffSalaryPaymentInput,
+  ReviewStaffLeaveRequestInput,
+  StaffAttendanceData,
+  StaffAttendanceReportData,
+  StaffAttendanceStatus,
+  StaffDashboardSummaryData,
+  StaffDetailData,
+  StaffDocumentData,
+  StaffDocumentType,
+  StaffEmploymentStatus,
+  StaffEmploymentType,
+  StaffLeaveBalanceData,
+  StaffLeaveRequestData,
+  StaffLeaveStatus,
+  StaffMemberData,
+  StaffPayrollData,
+  StaffPayrollStatus,
+  StaffPerformanceNoteData,
+  StaffRoleData,
+  StaffSalaryPaymentData,
+  StaffSalaryStructureData,
+  StaffShiftAssignmentData,
+  StaffShiftData,
+  UpdateStaffInput,
+  UpdateStaffRoleInput,
+  UpdateStaffShiftInput,
+  UpdateStaffStatusInput,
+  UpsertStaffSalaryStructureInput,
 } from '@roomorah/shared-types';
 
 export type ApiClientErrorKind = 'network' | 'timeout' | 'http' | 'parse';
@@ -2238,6 +2274,325 @@ export class RoomorahApiClient {
 
   listAccountingJobLogs(): Promise<ApiSuccessResponse<{ logs: readonly AccountingJobLogData[] }>> {
     return this.request('/api/v1/accounting/jobs/logs');
+  }
+
+  // ===========================================================================
+  // Phase 11: Staff & Employee Management, Attendance, Shifts, Leave, Payroll
+  // ===========================================================================
+
+  getStaffDashboard(params?: {
+    propertyId?: string;
+  }): Promise<ApiSuccessResponse<{ summary: StaffDashboardSummaryData }>> {
+    return this.request(`/api/v1/staff/dashboard${this.buildQueryString(params)}`);
+  }
+
+  listStaffRoles(params?: {
+    includeInactive?: boolean;
+  }): Promise<ApiSuccessResponse<{ roles: readonly StaffRoleData[] }>> {
+    return this.request(`/api/v1/staff/roles${this.buildQueryString(params)}`);
+  }
+
+  createStaffRole(
+    input: CreateStaffRoleInput,
+  ): Promise<ApiSuccessResponse<{ role: StaffRoleData }>> {
+    return this.request('/api/v1/staff/roles', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  updateStaffRole(
+    roleId: string,
+    input: UpdateStaffRoleInput,
+  ): Promise<ApiSuccessResponse<{ role: StaffRoleData }>> {
+    return this.request(`/api/v1/staff/roles/${encodeURIComponent(roleId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  }
+
+  listStaff(params?: {
+    propertyId?: string;
+    employmentStatus?: StaffEmploymentStatus;
+    employmentType?: StaffEmploymentType;
+    designation?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<
+    ApiSuccessResponse<{
+      items: readonly StaffMemberData[];
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
+    }>
+  > {
+    return this.request(`/api/v1/staff${this.buildQueryString(params)}`);
+  }
+
+  createStaff(input: CreateStaffInput): Promise<ApiSuccessResponse<{ staff: StaffDetailData }>> {
+    return this.request('/api/v1/staff', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  getStaff(staffId: string): Promise<ApiSuccessResponse<{ staff: StaffDetailData }>> {
+    return this.request(`/api/v1/staff/${encodeURIComponent(staffId)}`);
+  }
+
+  updateStaff(
+    staffId: string,
+    input: UpdateStaffInput,
+  ): Promise<ApiSuccessResponse<{ staff: StaffDetailData }>> {
+    return this.request(`/api/v1/staff/${encodeURIComponent(staffId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  }
+
+  updateStaffStatus(
+    staffId: string,
+    input: UpdateStaffStatusInput,
+  ): Promise<ApiSuccessResponse<{ staff: StaffDetailData }>> {
+    return this.request(`/api/v1/staff/${encodeURIComponent(staffId)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  }
+
+  uploadStaffPhoto(
+    staffId: string,
+    formData: FormData,
+  ): Promise<ApiSuccessResponse<{ staff: StaffDetailData }>> {
+    return this.request(`/api/v1/staff/${encodeURIComponent(staffId)}/photo`, {
+      method: 'POST',
+      body: formData,
+    });
+  }
+
+  getStaffPhotoUrl(staffId: string): string {
+    return `${this.baseUrl}/api/v1/staff/${encodeURIComponent(staffId)}/photo`;
+  }
+
+  listStaffAttendance(params?: {
+    propertyId?: string;
+    staffId?: string;
+    fromDate?: string;
+    toDate?: string;
+    status?: StaffAttendanceStatus;
+  }): Promise<ApiSuccessResponse<StaffAttendanceReportData>> {
+    return this.request(`/api/v1/staff/attendance${this.buildQueryString(params)}`);
+  }
+
+  markStaffAttendance(
+    input: MarkStaffAttendanceInput,
+  ): Promise<ApiSuccessResponse<{ attendance: StaffAttendanceData }>> {
+    return this.request('/api/v1/staff/attendance', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  listStaffShifts(params?: { propertyId?: string }): Promise<
+    ApiSuccessResponse<{
+      shifts: readonly StaffShiftData[];
+      assignments: readonly StaffShiftAssignmentData[];
+    }>
+  > {
+    return this.request(`/api/v1/staff/shifts${this.buildQueryString(params)}`);
+  }
+
+  createStaffShift(
+    input: CreateStaffShiftInput,
+  ): Promise<ApiSuccessResponse<{ shift: StaffShiftData }>> {
+    return this.request('/api/v1/staff/shifts', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  updateStaffShift(
+    shiftId: string,
+    input: UpdateStaffShiftInput,
+  ): Promise<ApiSuccessResponse<{ shift: StaffShiftData }>> {
+    return this.request(`/api/v1/staff/shifts/${encodeURIComponent(shiftId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  }
+
+  assignStaffShift(
+    input: AssignStaffShiftInput,
+  ): Promise<ApiSuccessResponse<{ assignment: StaffShiftAssignmentData }>> {
+    return this.request('/api/v1/staff/shifts/assignments', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  listStaffLeaveRequests(params?: {
+    propertyId?: string;
+    staffId?: string;
+    status?: StaffLeaveStatus;
+  }): Promise<
+    ApiSuccessResponse<{
+      requests: readonly StaffLeaveRequestData[];
+      balances: readonly StaffLeaveBalanceData[];
+    }>
+  > {
+    return this.request(`/api/v1/staff/leaves${this.buildQueryString(params)}`);
+  }
+
+  createStaffLeaveRequest(
+    input: CreateStaffLeaveRequestInput,
+  ): Promise<ApiSuccessResponse<{ request: StaffLeaveRequestData }>> {
+    return this.request('/api/v1/staff/leaves', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  reviewStaffLeaveRequest(
+    requestId: string,
+    input: ReviewStaffLeaveRequestInput,
+  ): Promise<ApiSuccessResponse<{ request: StaffLeaveRequestData }>> {
+    return this.request(`/api/v1/staff/leaves/${encodeURIComponent(requestId)}/review`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  listStaffSalaryStructures(params?: {
+    staffId?: string;
+  }): Promise<ApiSuccessResponse<{ structures: readonly StaffSalaryStructureData[] }>> {
+    return this.request(`/api/v1/staff/salary-structures${this.buildQueryString(params)}`);
+  }
+
+  upsertStaffSalaryStructure(
+    input: UpsertStaffSalaryStructureInput,
+  ): Promise<ApiSuccessResponse<{ structure: StaffSalaryStructureData }>> {
+    return this.request('/api/v1/staff/salary-structures', {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
+  }
+
+  listStaffPayrolls(params?: {
+    propertyId?: string;
+    staffId?: string;
+    payrollPeriodKey?: string;
+    status?: StaffPayrollStatus;
+    page?: number;
+    limit?: number;
+  }): Promise<
+    ApiSuccessResponse<{
+      items: readonly StaffPayrollData[];
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
+    }>
+  > {
+    return this.request(`/api/v1/staff/payroll${this.buildQueryString(params)}`);
+  }
+
+  generateStaffPayroll(input: GenerateStaffPayrollInput): Promise<
+    ApiSuccessResponse<{
+      generatedCount: number;
+      skippedCount: number;
+      payrolls: readonly StaffPayrollData[];
+    }>
+  > {
+    return this.request('/api/v1/staff/payroll/generate', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  approveStaffPayroll(
+    payrollId: string,
+  ): Promise<ApiSuccessResponse<{ payroll: StaffPayrollData }>> {
+    return this.request(`/api/v1/staff/payroll/${encodeURIComponent(payrollId)}/approve`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  }
+
+  getStaffPayrollSlipPdfUrl(payrollId: string): string {
+    return `${this.baseUrl}/api/v1/staff/payroll/${encodeURIComponent(payrollId)}/slip`;
+  }
+
+  listStaffSalaryPayments(params?: {
+    propertyId?: string;
+    staffId?: string;
+  }): Promise<ApiSuccessResponse<{ payments: readonly StaffSalaryPaymentData[] }>> {
+    return this.request(`/api/v1/staff/salary-payments${this.buildQueryString(params)}`);
+  }
+
+  recordStaffSalaryPayment(
+    payrollId: string,
+    input: RecordStaffSalaryPaymentInput,
+  ): Promise<ApiSuccessResponse<{ payment: StaffSalaryPaymentData; payroll: StaffPayrollData }>> {
+    return this.request(`/api/v1/staff/payroll/${encodeURIComponent(payrollId)}/payments`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  uploadStaffDocument(
+    staffId: string,
+    formData: FormData,
+    documentType: StaffDocumentType = 'other',
+  ): Promise<ApiSuccessResponse<{ document: StaffDocumentData }>> {
+    return this.request(
+      `/api/v1/staff/${encodeURIComponent(staffId)}/documents?documentType=${encodeURIComponent(documentType)}`,
+      {
+        method: 'POST',
+        body: formData,
+      },
+    );
+  }
+
+  createSignedStaffDocumentUrl(
+    staffId: string,
+    documentId: string,
+  ): Promise<ApiSuccessResponse<{ signedUrl: string; expiresInSeconds: number }>> {
+    return this.request(
+      `/api/v1/staff/${encodeURIComponent(staffId)}/documents/${encodeURIComponent(documentId)}/signed-url`,
+      {
+        method: 'POST',
+        body: JSON.stringify({}),
+      },
+    );
+  }
+
+  getStaffDocumentUrl(staffId: string, documentId: string): string {
+    return `${this.baseUrl}/api/v1/staff/${encodeURIComponent(staffId)}/documents/${encodeURIComponent(documentId)}`;
+  }
+
+  archiveStaffDocument(
+    staffId: string,
+    documentId: string,
+  ): Promise<ApiSuccessResponse<{ document: StaffDocumentData }>> {
+    return this.request(
+      `/api/v1/staff/${encodeURIComponent(staffId)}/documents/${encodeURIComponent(documentId)}/archive`,
+      {
+        method: 'POST',
+        body: JSON.stringify({}),
+      },
+    );
+  }
+
+  addStaffPerformanceNote(
+    staffId: string,
+    input: CreateStaffPerformanceNoteInput,
+  ): Promise<ApiSuccessResponse<{ note: StaffPerformanceNoteData }>> {
+    return this.request(`/api/v1/staff/${encodeURIComponent(staffId)}/notes`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
   }
 
   // Helper type references used in public API signatures

@@ -184,6 +184,20 @@ export const ALL_PERMISSION_KEYS = [
   'accounting.reports.export',
   'staff.view',
   'staff.manage',
+  'staff.create',
+  'staff.update',
+  'staff.status.update',
+  'staff.roles.manage',
+  'staff.attendance.view',
+  'staff.attendance.manage',
+  'staff.shifts.view',
+  'staff.shifts.manage',
+  'staff.leave.view',
+  'staff.leave.request',
+  'staff.leave.approve',
+  'staff.payroll.view',
+  'staff.payroll.manage',
+  'staff.documents.manage',
   'complaints.view',
   'complaints.manage',
   'reports.view',
@@ -658,6 +672,7 @@ export type NotificationCategory =
   | 'rent'
   | 'payment'
   | 'expense'
+  | 'staff'
   | 'booking'
   | 'complaint'
   | 'maintenance'
@@ -718,6 +733,7 @@ export interface DashboardOverviewPayload {
   billingSummary?: BillingReportsSummaryData | null;
   paymentSummary?: PaymentReportsSummaryData | null;
   accountingSummary?: AccountingSummaryReportData | null;
+  staffSummary?: StaffDashboardSummaryData | null;
 }
 
 export type PublicRouteId =
@@ -3268,4 +3284,520 @@ export interface UpsertCashFlowAccountInput {
   openingBalance: string;
   openingBalanceDate: string;
   notes?: string | null;
+}
+
+// ============================================================================
+// Phase 11: Staff & Employee Management, Attendance, Shifts, Leave, Payroll
+// ============================================================================
+
+export type StaffEmploymentType = 'full_time' | 'part_time' | 'contract' | 'intern';
+export type StaffEmploymentStatus = 'active' | 'on_leave' | 'inactive' | 'terminated' | 'archived';
+export type StaffAttendanceStatus =
+  'present' | 'absent' | 'half_day' | 'late' | 'on_leave' | 'holiday';
+export type StaffShiftType = 'morning' | 'evening' | 'night' | 'custom';
+export type StaffLeaveType = 'casual' | 'sick' | 'emergency' | 'unpaid';
+export type StaffLeaveStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
+export type StaffPayrollStatus = 'draft' | 'approved' | 'partially_paid' | 'paid' | 'cancelled';
+export type StaffDocumentType = 'identity' | 'contract' | 'certificate' | 'other';
+export type StaffPerformanceNoteType = 'performance' | 'commendation' | 'warning' | 'general';
+
+export interface StaffBankDetails {
+  bankAccountName?: string | null;
+  bankAccountNumber?: string | null;
+  ifscCode?: string | null;
+  upiId?: string | null;
+}
+
+export interface StaffRoleData {
+  id: string;
+  organizationId: string | null;
+  roleKey: string;
+  displayName: string;
+  description: string | null;
+  rbacRoleName: string | null;
+  defaultPermissions: readonly string[];
+  isSystem: boolean;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StaffPropertyAssignmentData {
+  id: string;
+  propertyId: string;
+  propertyName: string;
+  propertyCode: string;
+  isPrimary: boolean;
+  assignedFrom: string;
+  assignedTo: string | null;
+  isActive: boolean;
+}
+
+export interface StaffMemberData {
+  id: string;
+  organizationId: string;
+  userId: string | null;
+  staffCode: string;
+  fullName: string;
+  hasPhoto: boolean;
+  photoMimeType: string | null;
+  phoneNumber: string;
+  email: string | null;
+  address: string | null;
+  emergencyContactName: string | null;
+  emergencyContactPhone: string | null;
+  emergencyContactRelation: string | null;
+  joiningDate: string;
+  relievingDate: string | null;
+  employmentType: StaffEmploymentType;
+  staffRoleId: string | null;
+  designation: string;
+  employmentStatus: StaffEmploymentStatus;
+  bankDetails: StaffBankDetails | null;
+  bankDetailsMasked: boolean;
+  notes: string | null;
+  assignedProperties: readonly StaffPropertyAssignmentData[];
+  activeShiftName: string | null;
+  activeSalaryNetMonthly: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StaffAttendanceData {
+  id: string;
+  organizationId: string;
+  staffId: string;
+  staffCode: string;
+  staffName: string;
+  designation: string;
+  propertyId: string | null;
+  propertyName: string | null;
+  attendanceDate: string;
+  status: StaffAttendanceStatus;
+  checkInAt: string | null;
+  checkOutAt: string | null;
+  workMinutes: number;
+  notes: string | null;
+  markedByName: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StaffAttendanceReportData {
+  fromDate: string;
+  toDate: string;
+  totalRecords: number;
+  presentCount: number;
+  absentCount: number;
+  halfDayCount: number;
+  lateCount: number;
+  onLeaveCount: number;
+  items: readonly StaffAttendanceData[];
+  byStaff: readonly {
+    staffId: string;
+    staffCode: string;
+    staffName: string;
+    designation: string;
+    presentDays: number;
+    halfDays: number;
+    absentDays: number;
+    lateDays: number;
+    onLeaveDays: number;
+  }[];
+}
+
+export interface StaffShiftData {
+  id: string;
+  organizationId: string;
+  propertyId: string | null;
+  propertyName: string | null;
+  shiftCode: string;
+  shiftName: string;
+  shiftType: StaffShiftType;
+  startTime: string;
+  endTime: string;
+  crossesMidnight: boolean;
+  description: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StaffShiftAssignmentData {
+  id: string;
+  organizationId: string;
+  staffId: string;
+  staffCode: string;
+  staffName: string;
+  shiftId: string;
+  shiftCode: string;
+  shiftName: string;
+  shiftType: StaffShiftType;
+  startTime: string;
+  endTime: string;
+  propertyId: string | null;
+  propertyName: string | null;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  isActive: boolean;
+  notes: string | null;
+  assignedByName: string | null;
+  createdAt: string;
+}
+
+export interface StaffLeaveBalanceData {
+  id: string;
+  organizationId: string;
+  staffId: string;
+  leaveYear: number;
+  leaveType: StaffLeaveType;
+  allocatedDays: string;
+  usedDays: string;
+  remainingDays: string;
+}
+
+export interface StaffLeaveRequestData {
+  id: string;
+  organizationId: string;
+  staffId: string;
+  staffCode: string;
+  staffName: string;
+  designation: string;
+  propertyId: string | null;
+  propertyName: string | null;
+  requestCode: string;
+  leaveType: StaffLeaveType;
+  startDate: string;
+  endDate: string;
+  totalDays: string;
+  reason: string;
+  status: StaffLeaveStatus;
+  reviewedByName: string | null;
+  reviewedAt: string | null;
+  approvalComments: string | null;
+  createdAt: string;
+}
+
+export interface StaffSalaryStructureData {
+  id: string;
+  organizationId: string;
+  staffId: string;
+  staffCode: string;
+  staffName: string;
+  designation: string;
+  currency: string;
+  basicSalary: string;
+  allowances: string;
+  bonuses: string;
+  deductions: string;
+  netMonthlySalary: string;
+  effectiveFrom: string;
+  isActive: boolean;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StaffSalaryRevisionData {
+  id: string;
+  organizationId: string;
+  staffId: string;
+  salaryStructureId: string;
+  previousBasic: string;
+  newBasic: string;
+  previousAllowances: string;
+  newAllowances: string;
+  previousBonuses: string;
+  newBonuses: string;
+  previousDeductions: string;
+  newDeductions: string;
+  previousNet: string;
+  newNet: string;
+  revisionReason: string;
+  effectiveFrom: string;
+  changedByName: string | null;
+  createdAt: string;
+}
+
+export interface StaffPayrollItemData {
+  id: string;
+  itemType: 'earning' | 'deduction' | 'attendance_adjustment';
+  label: string;
+  amount: string;
+}
+
+export interface StaffSalaryPaymentData {
+  id: string;
+  organizationId: string;
+  payrollId: string;
+  payrollCode: string;
+  staffId: string;
+  staffCode: string;
+  staffName: string;
+  propertyId: string | null;
+  propertyName: string | null;
+  expenseId: string | null;
+  paymentCode: string;
+  currency: string;
+  amount: string;
+  paymentMethod: PaymentMethod;
+  paymentDate: string;
+  transactionReference: string | null;
+  notes: string | null;
+  paidByName: string | null;
+  createdAt: string;
+}
+
+export interface StaffPayrollData {
+  id: string;
+  organizationId: string;
+  staffId: string;
+  staffCode: string;
+  staffName: string;
+  designation: string;
+  propertyId: string | null;
+  propertyName: string | null;
+  payrollCode: string;
+  payrollPeriodKey: string;
+  periodStart: string;
+  periodEnd: string;
+  currency: string;
+  workingDays: number;
+  presentDays: string;
+  halfDays: string;
+  absentDays: string;
+  unpaidLeaveDays: string;
+  paidLeaveDays: string;
+  basicAmount: string;
+  allowancesAmount: string;
+  bonusesAmount: string;
+  grossEarnings: string;
+  attendanceDeduction: string;
+  otherDeductions: string;
+  netPayable: string;
+  paidAmount: string;
+  balanceDue: string;
+  status: StaffPayrollStatus;
+  notes: string | null;
+  approvedByName: string | null;
+  approvedAt: string | null;
+  items: readonly StaffPayrollItemData[];
+  payments: readonly StaffSalaryPaymentData[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StaffDocumentData {
+  id: string;
+  organizationId: string;
+  staffId: string;
+  documentType: StaffDocumentType;
+  title: string;
+  documentNumberMasked: string | null;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  expiryDate: string | null;
+  isArchived: boolean;
+  uploadedByName: string | null;
+  createdAt: string;
+}
+
+export interface StaffPerformanceNoteData {
+  id: string;
+  organizationId: string;
+  staffId: string;
+  noteType: StaffPerformanceNoteType;
+  rating: number | null;
+  noteContent: string;
+  createdByName: string | null;
+  createdAt: string;
+}
+
+export interface StaffActivityLogData {
+  id: string;
+  organizationId: string;
+  staffId: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  previousState: Record<string, unknown>;
+  newState: Record<string, unknown>;
+  actorName: string | null;
+  createdAt: string;
+}
+
+export interface StaffDetailData extends StaffMemberData {
+  salaryStructure: StaffSalaryStructureData | null;
+  salaryRevisions: readonly StaffSalaryRevisionData[];
+  leaveBalances: readonly StaffLeaveBalanceData[];
+  leaveRequests: readonly StaffLeaveRequestData[];
+  shiftAssignments: readonly StaffShiftAssignmentData[];
+  recentAttendance: readonly StaffAttendanceData[];
+  payrolls: readonly StaffPayrollData[];
+  documents: readonly StaffDocumentData[];
+  performanceNotes: readonly StaffPerformanceNoteData[];
+  activityLogs: readonly StaffActivityLogData[];
+}
+
+export interface StaffDashboardSummaryData {
+  currency: string;
+  todayDate: string;
+  totalEmployees: number;
+  activeEmployees: number;
+  employeesOnLeave: number;
+  todaysAttendanceCount: number;
+  presentTodayCount: number;
+  absentTodayCount: number;
+  upcomingShiftsCount: number;
+  pendingLeaveRequestsCount: number;
+  currentMonthPayrollTotal: string;
+  currentMonthPayrollPaid: string;
+  pendingSalaryPaymentsTotal: string;
+  byDesignation: readonly { designation: string; count: number }[];
+  attendanceBreakdownToday: readonly { status: StaffAttendanceStatus; count: number }[];
+}
+
+export interface CreateStaffRoleInput {
+  roleKey: string;
+  displayName: string;
+  description?: string | null;
+  rbacRoleName?: string | null;
+  defaultPermissions?: readonly string[];
+}
+
+export interface UpdateStaffRoleInput {
+  displayName?: string;
+  description?: string | null;
+  isActive?: boolean;
+  defaultPermissions?: readonly string[];
+}
+
+export interface CreateStaffInput {
+  userId?: string | null;
+  fullName: string;
+  phoneNumber: string;
+  email?: string | null;
+  address?: string | null;
+  emergencyContactName?: string | null;
+  emergencyContactPhone?: string | null;
+  emergencyContactRelation?: string | null;
+  joiningDate: string;
+  employmentType?: StaffEmploymentType;
+  staffRoleId?: string | null;
+  designation: string;
+  propertyIds: readonly string[];
+  primaryPropertyId?: string | null;
+  bankDetails?: StaffBankDetails;
+  notes?: string | null;
+  initialSalary?: {
+    basicSalary: string;
+    allowances?: string;
+    bonuses?: string;
+    deductions?: string;
+  };
+}
+
+export interface UpdateStaffInput {
+  fullName?: string;
+  phoneNumber?: string;
+  email?: string | null;
+  address?: string | null;
+  emergencyContactName?: string | null;
+  emergencyContactPhone?: string | null;
+  emergencyContactRelation?: string | null;
+  relievingDate?: string | null;
+  employmentType?: StaffEmploymentType;
+  staffRoleId?: string | null;
+  designation?: string;
+  propertyIds?: readonly string[];
+  primaryPropertyId?: string | null;
+  bankDetails?: StaffBankDetails;
+  notes?: string | null;
+}
+
+export interface UpdateStaffStatusInput {
+  employmentStatus: StaffEmploymentStatus;
+  relievingDate?: string | null;
+  reason?: string | null;
+}
+
+export interface MarkStaffAttendanceInput {
+  staffId: string;
+  propertyId?: string | null;
+  attendanceDate: string;
+  status: StaffAttendanceStatus;
+  checkInAt?: string | null;
+  checkOutAt?: string | null;
+  notes?: string | null;
+}
+
+export interface CreateStaffShiftInput {
+  propertyId?: string | null;
+  shiftName: string;
+  shiftType: StaffShiftType;
+  startTime: string;
+  endTime: string;
+  crossesMidnight?: boolean;
+  description?: string | null;
+}
+
+export interface UpdateStaffShiftInput extends Partial<CreateStaffShiftInput> {
+  isActive?: boolean;
+}
+
+export interface AssignStaffShiftInput {
+  staffId: string;
+  shiftId: string;
+  propertyId?: string | null;
+  effectiveFrom: string;
+  effectiveTo?: string | null;
+  notes?: string | null;
+}
+
+export interface CreateStaffLeaveRequestInput {
+  staffId: string;
+  propertyId?: string | null;
+  leaveType: StaffLeaveType;
+  startDate: string;
+  endDate: string;
+  reason: string;
+}
+
+export interface ReviewStaffLeaveRequestInput {
+  decision: 'approved' | 'rejected' | 'cancelled';
+  comments?: string | null;
+}
+
+export interface UpsertStaffSalaryStructureInput {
+  staffId: string;
+  basicSalary: string;
+  allowances?: string;
+  bonuses?: string;
+  deductions?: string;
+  effectiveFrom: string;
+  revisionReason: string;
+  notes?: string | null;
+}
+
+export interface GenerateStaffPayrollInput {
+  payrollPeriodKey: string;
+  staffId?: string | null;
+  propertyId?: string | null;
+  notes?: string | null;
+}
+
+export interface RecordStaffSalaryPaymentInput {
+  amount: string;
+  paymentMethod: PaymentMethod;
+  paymentDate: string;
+  transactionReference?: string | null;
+  notes?: string | null;
+  linkToExpenseLedger?: boolean;
+}
+
+export interface CreateStaffPerformanceNoteInput {
+  noteType?: StaffPerformanceNoteType;
+  rating?: number | null;
+  noteContent: string;
 }

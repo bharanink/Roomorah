@@ -26,6 +26,7 @@ import { registerDashboardRoutes } from './routes/v1/dashboard.routes.js';
 import { registerOrganizationRoutes } from './routes/v1/organization.routes.js';
 import { registerPaymentRoutes } from './routes/v1/payment.routes.js';
 import { registerRoomRoutes } from './routes/v1/rooms.routes.js';
+import { registerStaffRoutes } from './routes/v1/staff.routes.js';
 import { registerSystemRoutes } from './routes/v1/system.routes.js';
 import { registerTenantRoutes } from './routes/v1/tenants.routes.js';
 import { AllocationService } from './services/allocation.service.js';
@@ -42,6 +43,7 @@ import { PreferencesService } from './services/preferences.service.js';
 import { PropertyService } from './services/property.service.js';
 import { RbacService } from './services/rbac.service.js';
 import { RoomInventoryService } from './services/room-inventory.service.js';
+import { StaffService } from './services/staff.service.js';
 import { TenantService } from './services/tenant.service.js';
 import { SystemService } from './services/system.service.js';
 
@@ -251,6 +253,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
           name: 'Accounting',
           description: 'Non-rent income, cash flow statements, and accrual vs cash P&L reports',
         },
+        {
+          name: 'Staff',
+          description:
+            'Staff directory, designations, attendance, shifts, leave, salary structures, payroll and documents',
+        },
       ],
     },
   });
@@ -285,6 +292,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     whatsappAdapter,
   );
   const expenseService = new ExpenseService(prisma, env, logoStorage);
+  const staffService = new StaffService(prisma, env, logoStorage);
   const billingScheduler = createBillingScheduler(
     billingService,
     app.log,
@@ -415,6 +423,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       await registerAccountingRoutes(v1, {
         env,
         expenseService,
+        authenticate,
+      });
+      await registerStaffRoutes(v1, {
+        env,
+        staffService,
         authenticate,
       });
     },

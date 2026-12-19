@@ -442,4 +442,38 @@ describe('@roomorah/api-client', () => {
       'http://localhost:4000/api/v1/expenses/exp-1/attachments/att-1',
     );
   });
+
+  it('supports Phase 11 staff, attendance, shifts, leave, payroll, and document routes', async () => {
+    const fetchMock = vi.fn().mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ success: true, data: {}, meta: { requestId: 'r-p11' } }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    );
+
+    const client = createApiClient({
+      baseUrl: 'http://localhost:4000',
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+
+    await client.listStaff({ employmentStatus: 'active', page: 1, limit: 15 });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'http://localhost:4000/api/v1/staff?employmentStatus=active&page=1&limit=15',
+      expect.objectContaining({ headers: expect.objectContaining({ Accept: 'application/json' }) }),
+    );
+
+    await client.generateStaffPayroll({ payrollPeriodKey: '2026-12' });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'http://localhost:4000/api/v1/staff/payroll/generate',
+      expect.objectContaining({ method: 'POST' }),
+    );
+
+    expect(client.getStaffPayrollSlipPdfUrl('pay-11')).toBe(
+      'http://localhost:4000/api/v1/staff/payroll/pay-11/slip',
+    );
+    expect(client.getStaffDocumentUrl('stf-1', 'doc-1')).toBe(
+      'http://localhost:4000/api/v1/staff/stf-1/documents/doc-1',
+    );
+  });
 });

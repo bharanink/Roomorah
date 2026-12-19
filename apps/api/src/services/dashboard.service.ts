@@ -45,6 +45,7 @@ import { computeLiveAllocationSummary } from './allocation.service.js';
 import { BillingService } from './billing.service.js';
 import { ExpenseService } from './expense.service.js';
 import { PaymentService } from './payment.service.js';
+import { StaffService } from './staff.service.js';
 
 export interface DashboardDateRangeInput {
   period: DashboardPeriod;
@@ -823,6 +824,11 @@ export class DashboardService {
           ctx.permissions.includes('allocations.view') ||
           ctx.permissions.includes('occupancy.view') ||
           ctx.permissions.includes('rooms.view');
+        const canViewStaff =
+          ctx.permissions.includes('staff.view') || ctx.permissions.includes('staff.manage');
+        const canViewStaffPayroll =
+          ctx.permissions.includes('staff.payroll.view') ||
+          ctx.permissions.includes('staff.payroll.manage');
 
         const billingHelper = new BillingService(this.prisma, this.env);
         const paymentHelper = new PaymentService(
@@ -832,6 +838,11 @@ export class DashboardService {
           createLogoStorageAdapter(this.env),
         );
         const expenseHelper = new ExpenseService(
+          this.prisma,
+          this.env,
+          createLogoStorageAdapter(this.env),
+        );
+        const staffHelper = new StaffService(
           this.prisma,
           this.env,
           createLogoStorageAdapter(this.env),
@@ -850,32 +861,43 @@ export class DashboardService {
             ])
           : [null, null, null];
 
-        const [financialOverview, occupancySummary, tenantSummary, allocationSummary] =
-          await Promise.all([
-            this.buildFinancialSummary(
-              tx,
-              organizationId,
-              ctx.permissions,
-              billingSummary,
-              paymentSummary,
-              accountingSummary,
-            ),
-            canViewOccupancy
-              ? computeLiveOccupancySummary(tx, organizationId, {
-                  ...(scoped.selectedPropertyId ? { propertyId: scoped.selectedPropertyId } : {}),
-                })
-              : null,
-            canViewTenants
-              ? computeLiveTenantSummary(tx, organizationId, scoped.selectedPropertyId ?? undefined)
-              : null,
-            canViewAllocations
-              ? computeLiveAllocationSummary(
-                  tx,
-                  organizationId,
-                  scoped.selectedPropertyId ?? undefined,
-                )
-              : null,
-          ]);
+        const [
+          financialOverview,
+          occupancySummary,
+          tenantSummary,
+          allocationSummary,
+          staffSummary,
+        ] = await Promise.all([
+          this.buildFinancialSummary(
+            tx,
+            organizationId,
+            ctx.permissions,
+            billingSummary,
+            paymentSummary,
+            accountingSummary,
+          ),
+          canViewOccupancy
+            ? computeLiveOccupancySummary(tx, organizationId, {
+                ...(scoped.selectedPropertyId ? { propertyId: scoped.selectedPropertyId } : {}),
+              })
+            : null,
+          canViewTenants
+            ? computeLiveTenantSummary(tx, organizationId, scoped.selectedPropertyId ?? undefined)
+            : null,
+          canViewAllocations
+            ? computeLiveAllocationSummary(
+                tx,
+                organizationId,
+                scoped.selectedPropertyId ?? undefined,
+              )
+            : null,
+          canViewStaff
+            ? staffHelper.getStaffDashboardSummaryInTx(tx, organizationId, {
+                propertyId: scoped.selectedPropertyId ?? undefined,
+                includePayrollAmounts: canViewStaffPayroll,
+              })
+            : null,
+        ]);
 
         const notifications = await this.syncAndFetchNotifications(
           tx,
@@ -945,6 +967,7 @@ export class DashboardService {
           billingSummary,
           paymentSummary,
           accountingSummary,
+          staffSummary,
         };
       },
     );

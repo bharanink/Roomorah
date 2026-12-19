@@ -1991,3 +1991,283 @@ export const accountingReportQuerySchema = z.object({
   toDate: optionalIsoDaySchema,
   granularity: z.enum(['daily', 'weekly', 'monthly', 'quarterly', 'yearly']).default('monthly'),
 });
+
+// ============================================================================
+// Phase 11 Validation: Staff, Attendance, Shifts, Leave, Payroll & Documents
+// ============================================================================
+
+export const staffEmploymentTypeSchema = z.enum(['full_time', 'part_time', 'contract', 'intern']);
+export const staffEmploymentStatusSchema = z.enum([
+  'active',
+  'on_leave',
+  'inactive',
+  'terminated',
+  'archived',
+]);
+export const staffAttendanceStatusSchema = z.enum([
+  'present',
+  'absent',
+  'half_day',
+  'late',
+  'on_leave',
+  'holiday',
+]);
+export const staffShiftTypeSchema = z.enum(['morning', 'evening', 'night', 'custom']);
+export const staffLeaveTypeSchema = z.enum(['casual', 'sick', 'emergency', 'unpaid']);
+export const staffLeaveStatusSchema = z.enum(['pending', 'approved', 'rejected', 'cancelled']);
+export const staffPayrollStatusSchema = z.enum([
+  'draft',
+  'approved',
+  'partially_paid',
+  'paid',
+  'cancelled',
+]);
+export const staffDocumentTypeSchema = z.enum(['identity', 'contract', 'certificate', 'other']);
+export const staffPerformanceNoteTypeSchema = z.enum([
+  'performance',
+  'commendation',
+  'warning',
+  'general',
+]);
+
+export const staffBankDetailsSchema = z.object({
+  bankAccountName: optionalTrimmedString(120),
+  bankAccountNumber: optionalTrimmedString(40),
+  ifscCode: optionalTrimmedString(20),
+  upiId: optionalTrimmedString(120),
+});
+
+export const createStaffRoleSchema = z.object({
+  roleKey: z
+    .string()
+    .trim()
+    .min(2)
+    .max(64)
+    .regex(/^[a-z0-9_]+$/),
+  displayName: z.string().trim().min(2).max(120),
+  description: optionalTrimmedString(500),
+  rbacRoleName: optionalTrimmedString(64),
+  defaultPermissions: z.array(z.string().trim().min(2).max(80)).optional().default([]),
+});
+
+export const updateStaffRoleSchema = z.object({
+  displayName: z.string().trim().min(2).max(120).optional(),
+  description: optionalTrimmedString(500),
+  isActive: z.boolean().optional(),
+  defaultPermissions: z.array(z.string().trim().min(2).max(80)).optional(),
+});
+
+export const createStaffSchema = z.object({
+  userId: z.string().uuid().nullable().optional(),
+  fullName: z.string().trim().min(2, 'validation.fullNameRequired').max(160),
+  phoneNumber: z.string().trim().min(7, 'validation.phoneInvalid').max(32),
+  email: z
+    .string()
+    .trim()
+    .email('validation.emailInvalid')
+    .max(255)
+    .nullable()
+    .optional()
+    .or(z.literal('')),
+  address: optionalTrimmedString(500),
+  emergencyContactName: optionalTrimmedString(120),
+  emergencyContactPhone: optionalTrimmedString(32),
+  emergencyContactRelation: optionalTrimmedString(64),
+  joiningDate: isoDaySchema,
+  employmentType: staffEmploymentTypeSchema.default('full_time'),
+  staffRoleId: z.string().uuid().nullable().optional(),
+  designation: z.string().trim().min(2).max(80),
+  propertyIds: z.array(z.string().uuid('validation.propertyIdInvalid')).min(1).max(25),
+  primaryPropertyId: z.string().uuid('validation.propertyIdInvalid').nullable().optional(),
+  bankDetails: staffBankDetailsSchema.optional(),
+  notes: optionalTrimmedString(1000),
+  initialSalary: z
+    .object({
+      basicSalary: positiveMonetarySchema,
+      allowances: nonNegativeMonetarySchema.default('0.00'),
+      bonuses: nonNegativeMonetarySchema.default('0.00'),
+      deductions: nonNegativeMonetarySchema.default('0.00'),
+    })
+    .optional(),
+});
+
+export const updateStaffSchema = z
+  .object({
+    fullName: z.string().trim().min(2).max(160).optional(),
+    phoneNumber: z.string().trim().min(7).max(32).optional(),
+    email: z.string().trim().email().max(255).nullable().optional().or(z.literal('')),
+    address: optionalTrimmedString(500),
+    emergencyContactName: optionalTrimmedString(120),
+    emergencyContactPhone: optionalTrimmedString(32),
+    emergencyContactRelation: optionalTrimmedString(64),
+    relievingDate: optionalIsoDaySchema,
+    employmentType: staffEmploymentTypeSchema.optional(),
+    staffRoleId: z.string().uuid().nullable().optional(),
+    designation: z.string().trim().min(2).max(80).optional(),
+    propertyIds: z.array(z.string().uuid()).min(1).max(25).optional(),
+    primaryPropertyId: z.string().uuid().nullable().optional(),
+    bankDetails: staffBankDetailsSchema.optional(),
+    notes: optionalTrimmedString(1000),
+  })
+  .refine((data) => Object.keys(data).length > 0, { message: 'At least one field is required' });
+
+export const updateStaffStatusSchema = z.object({
+  employmentStatus: staffEmploymentStatusSchema,
+  relievingDate: optionalIsoDaySchema,
+  reason: optionalTrimmedString(500),
+});
+
+export const markStaffAttendanceSchema = z
+  .object({
+    staffId: z.string().uuid(),
+    propertyId: z.string().uuid().nullable().optional(),
+    attendanceDate: isoDaySchema,
+    status: staffAttendanceStatusSchema,
+    checkInAt: z.string().datetime().nullable().optional(),
+    checkOutAt: z.string().datetime().nullable().optional(),
+    notes: optionalTrimmedString(500),
+  })
+  .superRefine((data, ctx) => {
+    if (data.checkInAt && data.checkOutAt && new Date(data.checkOutAt) < new Date(data.checkInAt)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['checkOutAt'],
+        message: 'validation.dateRangeInvalid',
+      });
+    }
+  });
+
+const shiftTimeRegex = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export const createStaffShiftSchema = z.object({
+  propertyId: z.string().uuid().nullable().optional(),
+  shiftName: z.string().trim().min(2).max(120),
+  shiftType: staffShiftTypeSchema,
+  startTime: z.string().regex(shiftTimeRegex, 'Expected HH:MM 24h time'),
+  endTime: z.string().regex(shiftTimeRegex, 'Expected HH:MM 24h time'),
+  crossesMidnight: z.boolean().optional().default(false),
+  description: optionalTrimmedString(500),
+});
+
+export const updateStaffShiftSchema = createStaffShiftSchema.partial().extend({
+  isActive: z.boolean().optional(),
+});
+
+export const assignStaffShiftSchema = z
+  .object({
+    staffId: z.string().uuid(),
+    shiftId: z.string().uuid(),
+    propertyId: z.string().uuid().nullable().optional(),
+    effectiveFrom: isoDaySchema,
+    effectiveTo: optionalIsoDaySchema,
+    notes: optionalTrimmedString(500),
+  })
+  .superRefine((data, ctx) => {
+    if (data.effectiveTo && data.effectiveTo < data.effectiveFrom) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['effectiveTo'],
+        message: 'validation.dateRangeInvalid',
+      });
+    }
+  });
+
+export const createStaffLeaveRequestSchema = z
+  .object({
+    staffId: z.string().uuid(),
+    propertyId: z.string().uuid().nullable().optional(),
+    leaveType: staffLeaveTypeSchema,
+    startDate: isoDaySchema,
+    endDate: isoDaySchema,
+    reason: z.string().trim().min(3, 'validation.reasonRequired').max(1000),
+  })
+  .superRefine((data, ctx) => {
+    if (data.endDate < data.startDate) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['endDate'],
+        message: 'validation.dateRangeInvalid',
+      });
+    }
+  });
+
+export const reviewStaffLeaveRequestSchema = z.object({
+  decision: z.enum(['approved', 'rejected', 'cancelled']),
+  comments: optionalTrimmedString(500),
+});
+
+export const upsertStaffSalaryStructureSchema = z.object({
+  staffId: z.string().uuid(),
+  basicSalary: positiveMonetarySchema,
+  allowances: nonNegativeMonetarySchema.default('0.00'),
+  bonuses: nonNegativeMonetarySchema.default('0.00'),
+  deductions: nonNegativeMonetarySchema.default('0.00'),
+  effectiveFrom: isoDaySchema,
+  revisionReason: z.string().trim().min(3, 'validation.reasonRequired').max(500),
+  notes: optionalTrimmedString(1000),
+});
+
+export const generateStaffPayrollSchema = z.object({
+  payrollPeriodKey: z.string().regex(/^\d{4}-\d{2}$/, 'Expected YYYY-MM period key'),
+  staffId: z.string().uuid().nullable().optional(),
+  propertyId: z.string().uuid().nullable().optional(),
+  notes: optionalTrimmedString(1000),
+});
+
+export const recordStaffSalaryPaymentSchema = z.object({
+  amount: positiveMonetarySchema,
+  paymentMethod: paymentMethodSchema,
+  paymentDate: isoDaySchema,
+  transactionReference: optionalTrimmedString(160),
+  notes: optionalTrimmedString(500),
+  linkToExpenseLedger: z.boolean().optional().default(true),
+});
+
+export const createStaffPerformanceNoteSchema = z.object({
+  noteType: staffPerformanceNoteTypeSchema.default('performance'),
+  rating: z.coerce.number().int().min(1).max(5).nullable().optional(),
+  noteContent: z.string().trim().min(3).max(2000),
+});
+
+export const staffDocumentMetaSchema = z.object({
+  documentType: staffDocumentTypeSchema.default('other'),
+  title: z.string().trim().min(2).max(160),
+  documentNumberMasked: optionalTrimmedString(64),
+  expiryDate: optionalIsoDaySchema,
+});
+
+export const staffListQuerySchema = z.object({
+  propertyId: z.string().uuid('validation.propertyIdInvalid').optional(),
+  employmentStatus: staffEmploymentStatusSchema.optional(),
+  employmentType: staffEmploymentTypeSchema.optional(),
+  designation: z.string().trim().max(80).optional(),
+  search: z.string().trim().max(120).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export const attendanceReportQuerySchema = z.object({
+  propertyId: z.string().uuid('validation.propertyIdInvalid').optional(),
+  staffId: z.string().uuid().optional(),
+  fromDate: optionalIsoDaySchema,
+  toDate: optionalIsoDaySchema,
+  status: staffAttendanceStatusSchema.optional(),
+});
+
+export const payrollListQuerySchema = z.object({
+  propertyId: z.string().uuid('validation.propertyIdInvalid').optional(),
+  staffId: z.string().uuid().optional(),
+  payrollPeriodKey: z
+    .string()
+    .regex(/^\d{4}-\d{2}$/)
+    .optional(),
+  status: staffPayrollStatusSchema.optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export const leaveListQuerySchema = z.object({
+  propertyId: z.string().uuid('validation.propertyIdInvalid').optional(),
+  staffId: z.string().uuid().optional(),
+  status: staffLeaveStatusSchema.optional(),
+});

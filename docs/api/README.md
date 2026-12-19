@@ -292,3 +292,17 @@ Invalid environment configurations throw `EnvValidationError` and terminate star
 - `GET|POST /api/v1/salary-expenses` (restricted to `BUSINESS_OWNER`, `SUPER_ADMIN`, `ACCOUNTANT`)
 - `GET|POST /api/v1/accounting/other-income`, `GET|PUT /api/v1/accounting/cash-flow/account`
 - `GET /api/v1/accounting/reports/summary`, `/profit-loss`, `/cash-flow`, `/property`, `/expenses`, `/export/pdf`, `GET /api/v1/accounting/jobs/logs`
+
+## Phase 11 Staff, Attendance, Shifts, Leave, Payroll, Payments & Documents Endpoints (`/api/v1`)
+
+- `GET /api/v1/staff/dashboard` (property-scoped KPI summary, also embedded as `staffSummary` on `GET /api/v1/dashboard/overview`)
+- `GET|POST /api/v1/staff/roles`, `PATCH /api/v1/staff/roles/:id` (system + custom staff designations)
+- `GET|POST /api/v1/staff`, `GET|PATCH /api/v1/staff/:id`, `PATCH /api/v1/staff/:id/status`, `POST|GET /api/v1/staff/:id/photo` (private photo upload & retrieval with `Cache-Control: private, no-store`)
+- `GET|POST /api/v1/staff/attendance` (daily attendance marking with duplicate date prevention & summary reports)
+- `GET|POST /api/v1/staff/shifts`, `PATCH /api/v1/staff/shifts/:id`, `POST /api/v1/staff/shifts/assignments`
+- `GET|POST /api/v1/staff/leaves`, `POST /api/v1/staff/leaves/:id/review` (atomic balance deduction on approval)
+- `GET|PUT /api/v1/staff/salary-structures` (upserts active structure & appends immutable `staff_salary_revisions`)
+- `GET /api/v1/staff/payroll`, `POST /api/v1/staff/payroll/generate`, `POST /api/v1/staff/payroll/:id/approve`, `GET /api/v1/staff/payroll/:id/slip` (`%PDF-1.4` salary slip)
+- `GET /api/v1/staff/salary-payments`, `POST /api/v1/staff/payroll/:id/payments` (row-locked `FOR UPDATE` settlement + optional Phase 10 `expenses` cash-flow sync)
+- `POST /api/v1/staff/:id/documents`, `POST /api/v1/staff/:id/documents/:documentId/signed-url`, `GET /api/v1/staff/:id/documents/:documentId/download`, `GET /api/v1/staff/:id/documents/:documentId`, `POST /api/v1/staff/:id/documents/:documentId/archive`
+- `POST /api/v1/staff/:id/notes` (performance/commendation/warning notes & activity timeline logging)
