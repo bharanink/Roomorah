@@ -126,4 +126,5 @@ pnpm deploy:verify -- --api http://127.0.0.1:4000 --web http://127.0.0.1:4173
 - [Deployment Verification & Rollback Procedures](docs/deployment/VERIFICATION_AND_ROLLBACK.md)
 - [Backup & Disaster Recovery Guide](docs/deployment/BACKUP_AND_RECOVERY.md)
 - [Testing & SEO Verification Guide](docs/testing/README.md)
+- [Local Startup Guide (Commented PowerShell Commands)](docs/deployment/LOCAL_STARTUP_GUIDE.md)
 - [Setup, Windows PowerShell, Docker, Database & Mobile Guide](docs/deployment/README.md)

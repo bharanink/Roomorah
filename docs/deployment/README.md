@@ -113,8 +113,10 @@ pnpm dev:mobile
 
 ---
 
-## 7. Phase 13 Zero-Cost Cloud Deployment (Cloudflare Pages + Render Free + Supabase Free)
+## 7. Phase 13–15 Deployment, Local Startup & Verification Guides
 
+- [Local Startup Guide (Commented Step-by-Step PowerShell Commands)](./LOCAL_STARTUP_GUIDE.md)
+- [Deployment Verification & Rollback Procedures](./VERIFICATION_AND_ROLLBACK.md)
 - [Production Deployment Checklist (Cloudflare Pages, Render Free, Supabase, GitHub CD & AWS Migration)](./PRODUCTION_CHECKLIST.md)
 - [Backup & Disaster Recovery Guide + Restore Testing](./BACKUP_AND_RECOVERY.md)
 - Render Blueprint: `render.yaml`
