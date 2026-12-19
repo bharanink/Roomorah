@@ -4,7 +4,34 @@ Complete step-by-step instructions and commented commands to run the entire **Ro
 
 ---
 
-## 1. One-Time Prerequisites & Workspace Setup
+## 0. Fastest Method — One-File Executable Launcher (`start-local.bat`)
+
+Roomorah includes a single executable Windows batch script at the repository root: [start-local.bat](../../start-local.bat).
+
+It automatically creates `.env` if missing, builds workspace packages, generates the Prisma Client, starts the built-in local PostgreSQL server (`127.0.0.1:5433`), applies all SQL migrations (`0001..0074`), runs `pnpm db:verify`, launches the Fastify API (`http://localhost:4000`) and React Web app (`http://localhost:5173`), waits for `/api/v1/ready`, and opens your browser.
+
+```powershell
+# Double-click start-local.bat in File Explorer, OR run from PowerShell / CMD:
+.\start-local.bat
+
+# Also launch the Expo Mobile Metro bundler alongside DB + API + Web:
+.\start-local.bat --mobile
+
+# Start DB + API + Web without opening a browser tab automatically:
+.\start-local.bat --no-browser
+
+# Verify packages, Prisma client, and local DB schema without keeping servers open:
+.\start-local.bat --verify-only
+
+# View all supported launcher options:
+.\start-local.bat --help
+```
+
+> **How to stop after running `start-local.bat`**: Close the opened **Roomorah Local DB**, **Roomorah API**, and **Roomorah Web** terminal windows (or press `Ctrl+C` inside each window).
+
+---
+
+## 1. Manual Setup — One-Time Prerequisites & Workspace Setup
 
 Run these once from the repository root (`d:\Roomorah`):
 
