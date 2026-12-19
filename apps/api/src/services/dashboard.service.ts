@@ -139,7 +139,7 @@ export function resolveDashboardDateRange(input: DashboardDateRangeInput): {
 function canViewFinancials(permissions: readonly PermissionKey[]): boolean {
   return (
     permissions.includes('organization_preferences.view') ||
-    permissions.includes('reports.view') ||
+    permissions.includes('reports.financial.view') ||
     permissions.includes('rent.view') ||
     permissions.includes('payments.view') ||
     permissions.includes('accounting.reports.view')

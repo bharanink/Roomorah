@@ -369,8 +369,23 @@ async function cmdVerify() {
       'SELECT COUNT(*)::int AS cnt FROM public.roles WHERE is_system_role = true',
     );
     const permsCount = await client.query('SELECT COUNT(*)::int AS cnt FROM public.permissions');
+    const expectedViews = [
+      'v_report_property_inventory_summary',
+      'v_report_property_financial_monthly',
+      'v_report_tenant_financial_status',
+      'v_report_staff_property_summary',
+    ];
+    const viewRes = await client.query(
+      "SELECT viewname FROM pg_views WHERE schemaname = 'public' ORDER BY viewname",
+    );
+    const existingViews = new Set(viewRes.rows.map((r) => r.viewname));
+    for (const v of expectedViews) {
+      if (!existingViews.has(v)) {
+        throw new Error(`Missing expected PostgreSQL reporting view: public.${v}`);
+      }
+    }
     console.log(
-      `Schema verification passed: ${expectedTables.length} tables, ${rolesCount.rows[0].cnt} system roles, ${permsCount.rows[0].cnt} permissions, RLS active on ${rlsRequired.length} tables.`,
+      `Schema verification passed: ${expectedTables.length} tables, ${expectedViews.length} reporting views, ${rolesCount.rows[0].cnt} system roles, ${permsCount.rows[0].cnt} permissions, RLS active on ${rlsRequired.length} tables.`,
     );
   });
 }

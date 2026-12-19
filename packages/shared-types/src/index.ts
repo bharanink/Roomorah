@@ -202,6 +202,10 @@ export const ALL_PERMISSION_KEYS = [
   'complaints.manage',
   'reports.view',
   'reports.export',
+  'reports.financial.view',
+  'reports.occupancy.view',
+  'reports.tenants.view',
+  'reports.staff.view',
   'settings.view',
   'settings.manage',
 ] as const;
@@ -3800,4 +3804,452 @@ export interface CreateStaffPerformanceNoteInput {
   noteType?: StaffPerformanceNoteType;
   rating?: number | null;
   noteContent: string;
+}
+
+// =============================================================================
+// Phase 12: Reports, Analytics & Business Intelligence Contracts
+// =============================================================================
+
+export type BiDatePreset =
+  'today' | 'this_week' | 'this_month' | 'last_month' | 'this_year' | 'custom';
+
+export type BiReportGranularity = 'daily' | 'weekly' | 'monthly' | 'annual';
+
+export type BiExportFormat = 'pdf' | 'xlsx' | 'csv';
+
+export type BiReportSection =
+  | 'overview'
+  | 'revenue'
+  | 'payments'
+  | 'occupancy'
+  | 'expenses'
+  | 'financial'
+  | 'tenants'
+  | 'staff';
+
+export interface BiBusinessOverviewData {
+  currency: string;
+  preset: BiDatePreset;
+  fromDate: string;
+  toDate: string;
+  propertyId: string | null;
+  financialPermitted: boolean;
+  occupancyPermitted: boolean;
+  tenantsPermitted: boolean;
+  staffPermitted: boolean;
+  totalProperties: number;
+  totalRooms: number;
+  totalBeds: number;
+  occupiedBeds: number;
+  vacantBeds: number;
+  reservedBeds: number;
+  occupancyPercentage: string;
+  totalActiveTenants: number;
+  monthlyRevenue: string | null;
+  collectedRevenue: string | null;
+  accruedIncome: string | null;
+  pendingRent: string | null;
+  totalExpenses: string | null;
+  paidExpenses: string | null;
+  netProfit: string | null;
+  netCashBalance: string | null;
+}
+
+export interface BiRevenueTrendPoint {
+  periodKey: string;
+  label: string;
+  collectedNet: string;
+  billedAccrued: string;
+  expensesPaid: string;
+  refundsTotal: string;
+}
+
+export interface BiRevenueByPropertyItem {
+  propertyId: string;
+  propertyName: string;
+  propertyCode: string;
+  collectedNet: string;
+  billedAccrued: string;
+  sharePercentage: string;
+}
+
+export interface BiRevenueByMethodItem {
+  method: PaymentMethod | string;
+  collectedAmount: string;
+  transactionCount: number;
+  percentage: string;
+}
+
+export interface BiRevenueAnalyticsData {
+  currency: string;
+  fromDate: string;
+  toDate: string;
+  granularity: BiReportGranularity;
+  totalCollectedNet: string;
+  totalBilledAccrued: string;
+  totalOtherIncome: string;
+  previousPeriodFromDate: string;
+  previousPeriodToDate: string;
+  previousPeriodCollectedNet: string;
+  periodChangeAmount: string;
+  periodChangePercentage: string;
+  trend: readonly BiRevenueTrendPoint[];
+  byProperty: readonly BiRevenueByPropertyItem[];
+  byPaymentMethod: readonly BiRevenueByMethodItem[];
+}
+
+export interface BiPaymentStatusItem {
+  status: string;
+  amount: string;
+  count: number;
+}
+
+export interface BiPaymentByPropertyItem {
+  propertyId: string;
+  propertyName: string;
+  propertyCode: string;
+  collectedAmount: string;
+  pendingAmount: string;
+  overdueAmount: string;
+  refundedAmount: string;
+  collectionPercentage: string;
+}
+
+export interface BiTenantPaymentRow {
+  tenantId: string;
+  tenantCode: string;
+  fullName: string;
+  propertyName: string | null;
+  billedAmount: string;
+  paidAmount: string;
+  pendingAmount: string;
+  overdueAmount: string;
+  advanceCredit: string;
+  collectionPercentage: string;
+}
+
+export interface BiPaymentAnalyticsData {
+  currency: string;
+  fromDate: string;
+  toDate: string;
+  totalCollected: string;
+  pendingPaymentsAmount: string;
+  overduePaymentsAmount: string;
+  partialPaymentsAmount: string;
+  advancePaymentsAmount: string;
+  refundsTotal: string;
+  collectionPercentage: string;
+  statusBreakdown: readonly BiPaymentStatusItem[];
+  byProperty: readonly BiPaymentByPropertyItem[];
+  tenantReports: readonly BiTenantPaymentRow[];
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface BiOccupancyByPropertyItem {
+  propertyId: string;
+  propertyName: string;
+  propertyCode: string;
+  city: string;
+  totalRooms: number;
+  activeRooms: number;
+  totalBeds: number;
+  availableBeds: number;
+  occupiedBeds: number;
+  vacantBeds: number;
+  reservedBeds: number;
+  maintenanceBeds: number;
+  inactiveBeds: number;
+  occupancyPercentage: string;
+}
+
+export interface BiOccupancyByRoomItem {
+  roomId: string;
+  propertyId: string;
+  propertyName: string;
+  buildingName: string;
+  floorName: string;
+  roomNumber: string;
+  roomType: string;
+  maxCapacity: number;
+  totalBeds: number;
+  occupiedBeds: number;
+  vacantBeds: number;
+  reservedBeds: number;
+  maintenanceBeds: number;
+  occupancyPercentage: string;
+}
+
+export interface BiOccupancyTrendPoint {
+  monthKey: string;
+  checkInsCount: number;
+  checkOutsCount: number;
+  activeAllocationsEndOfMonth: number;
+  totalBedsBaseline: number;
+  occupancyPercentage: string;
+}
+
+export interface BiOccupancyAnalyticsData {
+  fromDate: string;
+  toDate: string;
+  totalRooms: number;
+  totalAvailableBeds: number;
+  totalBeds: number;
+  occupiedBeds: number;
+  vacantBeds: number;
+  reservedBeds: number;
+  maintenanceBeds: number;
+  inactiveBeds: number;
+  occupancyPercentage: string;
+  byProperty: readonly BiOccupancyByPropertyItem[];
+  byRoom: readonly BiOccupancyByRoomItem[];
+  historicalTrends: readonly BiOccupancyTrendPoint[];
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface BiExpenseByCategoryItem {
+  categoryId: string;
+  categoryKey: string;
+  categoryName: string;
+  expenseGroup: 'electricity' | 'water' | 'maintenance' | 'food' | 'staff' | 'other';
+  approvedAmount: string;
+  paidAmount: string;
+  balanceDue: string;
+  count: number;
+  percentage: string;
+}
+
+export interface BiExpenseByPropertyItem {
+  propertyId: string | null;
+  propertyName: string;
+  approvedAmount: string;
+  paidAmount: string;
+  count: number;
+  percentage: string;
+}
+
+export interface BiExpenseAnalyticsData {
+  currency: string;
+  fromDate: string;
+  toDate: string;
+  totalExpensesApproved: string;
+  totalExpensesPaid: string;
+  totalExpensesPayable: string;
+  electricityExpenses: string;
+  waterExpenses: string;
+  maintenanceExpenses: string;
+  foodExpenses: string;
+  staffExpenses: string;
+  otherExpenses: string;
+  byCategory: readonly BiExpenseByCategoryItem[];
+  byProperty: readonly BiExpenseByPropertyItem[];
+  monthlyTrend: readonly {
+    monthKey: string;
+    approvedAmount: string;
+    paidAmount: string;
+  }[];
+}
+
+export interface BiMonthlyFinancialSummaryItem {
+  monthKey: string;
+  collectedRevenue: string;
+  accruedIncome: string;
+  otherIncome: string;
+  approvedExpenses: string;
+  paidExpenses: string;
+  netOperatingIncome: string;
+  outstandingAtPeriodEnd: string;
+}
+
+export interface BiPropertyProfitabilityItem {
+  propertyId: string;
+  propertyName: string;
+  propertyCode: string;
+  collectedRevenue: string;
+  accruedIncome: string;
+  approvedExpenses: string;
+  paidExpenses: string;
+  netOperatingIncome: string;
+  outstandingRent: string;
+}
+
+export interface BiOutstandingRentRow {
+  invoiceId: string;
+  invoiceNumber: string;
+  tenantId: string;
+  tenantCode: string;
+  tenantName: string;
+  propertyId: string;
+  propertyName: string;
+  invoiceDate: string;
+  dueDate: string;
+  totalAmount: string;
+  amountPaid: string;
+  balanceDue: string;
+  status: string;
+  daysPastDue: number;
+}
+
+export interface BiFinancialReportsData {
+  currency: string;
+  fromDate: string;
+  toDate: string;
+  incomeSummary: {
+    collectedRentNet: string;
+    otherIncomeConfirmed: string;
+    totalCollectedIncome: string;
+    accruedRentBilled: string;
+    totalAccruedIncome: string;
+    pendingOutstandingRent: string;
+  };
+  expenseSummary: {
+    approvedExpensesTotal: string;
+    paidExpensesCash: string;
+    unpaidExpensesPayable: string;
+  };
+  netOperatingIncome: string;
+  cashOperatingSurplus: string;
+  methodologyNote: string;
+  monthlySummaries: readonly BiMonthlyFinancialSummaryItem[];
+  propertyProfitability: readonly BiPropertyProfitabilityItem[];
+  outstandingRentItems: readonly BiOutstandingRentRow[];
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface BiTenantDistributionByPropertyItem {
+  propertyId: string | null;
+  propertyName: string;
+  activeCount: number;
+  inactiveCount: number;
+  pendingCount: number;
+  totalCount: number;
+  outstandingBalance: string;
+}
+
+export interface BiTenantReportRow {
+  tenantId: string;
+  tenantCode: string;
+  fullName: string;
+  phoneNumber: string;
+  propertyName: string | null;
+  status: string;
+  registeredAt: string;
+  lastCheckInAt: string | null;
+  lastCheckOutAt: string | null;
+  outstandingBalance: string;
+  overdueInvoicesCount: number;
+}
+
+export interface BiTenantCheckInOutHistoryRow {
+  eventType: 'check_in' | 'check_out';
+  allocationCode: string;
+  tenantCode: string;
+  tenantName: string;
+  propertyName: string;
+  roomNumber: string;
+  bedLabel: string;
+  eventDate: string;
+}
+
+export interface BiTenantReportsData {
+  currency: string;
+  fromDate: string;
+  toDate: string;
+  totalTenants: number;
+  activeTenants: number;
+  inactiveTenants: number;
+  pendingTenants: number;
+  newRegistrationsCount: number;
+  checkInsCount: number;
+  checkOutsCount: number;
+  totalOutstandingBalance: string | null;
+  byProperty: readonly BiTenantDistributionByPropertyItem[];
+  tenants: readonly BiTenantReportRow[];
+  checkInOutHistory: readonly BiTenantCheckInOutHistoryRow[];
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface BiStaffByPropertyItem {
+  propertyId: string;
+  propertyName: string;
+  propertyCode: string;
+  assignedStaffCount: number;
+  activeStaffCount: number;
+  onLeaveStaffCount: number;
+}
+
+export interface BiStaffEmployeeReportRow {
+  staffId: string;
+  staffCode: string;
+  fullName: string;
+  designation: string;
+  propertyName: string | null;
+  employmentStatus: StaffEmploymentStatus;
+  presentDays: number;
+  absentDays: number;
+  halfDays: number;
+  lateDays: number;
+  leaveDaysTaken: number;
+  payrollNetPayable: string | null;
+  payrollPaidAmount: string | null;
+}
+
+export interface BiStaffReportsData {
+  currency: string;
+  fromDate: string;
+  toDate: string;
+  payrollPermitted: boolean;
+  totalEmployees: number;
+  activeEmployees: number;
+  onLeaveEmployees: number;
+  attendanceSummary: {
+    totalRecords: number;
+    present: number;
+    absent: number;
+    halfDay: number;
+    late: number;
+    onLeave: number;
+  };
+  monthlyAttendanceTrend: readonly {
+    monthKey: string;
+    present: number;
+    absent: number;
+    halfDay: number;
+    late: number;
+  }[];
+  leaveSummary: {
+    totalRequests: number;
+    approved: number;
+    pending: number;
+    rejected: number;
+    totalApprovedDays: string;
+  };
+  payrollSummary: {
+    totalPayrolls: number;
+    grossEarningsTotal: string | null;
+    netPayableTotal: string | null;
+    paidTotal: string | null;
+    pendingTotal: string | null;
+  };
+  salaryPaymentSummary: {
+    paymentsCount: number;
+    totalDisbursed: string | null;
+  };
+  byProperty: readonly BiStaffByPropertyItem[];
+  employees: readonly BiStaffEmployeeReportRow[];
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
 }

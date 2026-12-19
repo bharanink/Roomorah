@@ -2271,3 +2271,81 @@ export const leaveListQuerySchema = z.object({
   staffId: z.string().uuid().optional(),
   status: staffLeaveStatusSchema.optional(),
 });
+
+// ============================================================================
+// Phase 12 Validation: Reports, Analytics & Business Intelligence
+// ============================================================================
+
+export const biDatePresetSchema = z.enum([
+  'today',
+  'this_week',
+  'this_month',
+  'last_month',
+  'this_year',
+  'custom',
+]);
+
+export const biReportGranularitySchema = z.enum(['daily', 'weekly', 'monthly', 'annual']);
+export const biExportFormatSchema = z.enum(['pdf', 'xlsx', 'csv']);
+export const biReportSectionSchema = z.enum([
+  'overview',
+  'revenue',
+  'payments',
+  'occupancy',
+  'expenses',
+  'financial',
+  'tenants',
+  'staff',
+]);
+
+const biBaseFilterObject = z.object({
+  preset: biDatePresetSchema.optional().default('this_month'),
+  propertyId: z.string().uuid('validation.propertyIdInvalid').optional(),
+  fromDate: optionalIsoDaySchema,
+  toDate: optionalIsoDaySchema,
+});
+
+function validateBiDateBounds(
+  data: { preset?: string; fromDate?: string | null; toDate?: string | null },
+  ctx: z.RefinementCtx,
+) {
+  if (data.fromDate && data.toDate && data.toDate < data.fromDate) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['toDate'],
+      message: 'validation.dateRangeInvalid',
+    });
+  }
+  if (data.preset === 'custom' && (!data.fromDate || !data.toDate)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['fromDate'],
+      message: 'validation.dateRangeInvalid',
+    });
+  }
+}
+
+export const biReportQuerySchema = biBaseFilterObject.superRefine(validateBiDateBounds);
+
+export const biRevenueQuerySchema = biBaseFilterObject
+  .extend({
+    granularity: biReportGranularitySchema.optional().default('monthly'),
+  })
+  .superRefine(validateBiDateBounds);
+
+export const biPaginatedReportQuerySchema = biBaseFilterObject
+  .extend({
+    search: z.string().trim().max(120).optional(),
+    status: z.string().trim().max(40).optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    limit: z.coerce.number().int().min(1).max(100).default(20),
+  })
+  .superRefine(validateBiDateBounds);
+
+export const biExportQuerySchema = biBaseFilterObject
+  .extend({
+    reportType: biReportSectionSchema.default('overview'),
+    format: biExportFormatSchema.default('pdf'),
+    granularity: biReportGranularitySchema.optional().default('monthly'),
+  })
+  .superRefine(validateBiDateBounds);

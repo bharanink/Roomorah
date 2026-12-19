@@ -390,6 +390,14 @@ export function HomeWorkspaceScreen({ client = mobileApiClient }: { client?: Roo
                         onPress={() => router.push('/staff')}
                       />
                     ) : null}
+                    {hasPermission('reports.view') ? (
+                      <MobileButton
+                        testID="mobile-nav-reports-btn"
+                        label={t('workspace.nav.reports')}
+                        variant="outline"
+                        onPress={() => router.push('/reports')}
+                      />
+                    ) : null}
                     {overview.availableQuickActions.includes('edit_business_profile') ? (
                       <MobileButton
                         testID="mobile-nav-business-btn"

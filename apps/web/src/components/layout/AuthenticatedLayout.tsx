@@ -37,8 +37,7 @@ import { Badge, Dropdown, Tooltip, cn, useToast } from '../ui';
 import { BrandLogo } from './BrandLogo';
 
 const FUTURE_NAV_ITEMS = [
-  { labelKey: 'workspace.nav.complaints', icon: MessageSquareWarning, phase: 12 },
-  { labelKey: 'workspace.nav.reports', icon: FileBarChart2, phase: 13 },
+  { labelKey: 'workspace.nav.complaints', icon: MessageSquareWarning, phase: 13 },
 ] as const;
 
 export function AuthenticatedLayout({ children }: { children: ReactNode }) {
@@ -131,6 +130,13 @@ export function AuthenticatedLayout({ children }: { children: ReactNode }) {
       to: localizedPath('/app/staff'),
       icon: Users,
       visible: hasPermission('staff.view') || hasPermission('staff.manage'),
+      end: false,
+    },
+    {
+      label: t('workspace.nav.reports'),
+      to: localizedPath('/app/reports'),
+      icon: FileBarChart2,
+      visible: hasPermission('reports.view'),
       end: false,
     },
     {

@@ -25,6 +25,7 @@ import { registerBusinessRoutes } from './routes/v1/business.routes.js';
 import { registerDashboardRoutes } from './routes/v1/dashboard.routes.js';
 import { registerOrganizationRoutes } from './routes/v1/organization.routes.js';
 import { registerPaymentRoutes } from './routes/v1/payment.routes.js';
+import { registerReportsRoutes } from './routes/v1/reports.routes.js';
 import { registerRoomRoutes } from './routes/v1/rooms.routes.js';
 import { registerStaffRoutes } from './routes/v1/staff.routes.js';
 import { registerSystemRoutes } from './routes/v1/system.routes.js';
@@ -42,6 +43,7 @@ import { PaymentService } from './services/payment.service.js';
 import { PreferencesService } from './services/preferences.service.js';
 import { PropertyService } from './services/property.service.js';
 import { RbacService } from './services/rbac.service.js';
+import { ReportsService } from './services/reports.service.js';
 import { RoomInventoryService } from './services/room-inventory.service.js';
 import { StaffService } from './services/staff.service.js';
 import { TenantService } from './services/tenant.service.js';
@@ -258,6 +260,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
           description:
             'Staff directory, designations, attendance, shifts, leave, salary structures, payroll and documents',
         },
+        {
+          name: 'Reports',
+          description:
+            'Business intelligence, revenue/payment/occupancy/expense/financial/tenant/staff analytics & multi-format exports',
+        },
       ],
     },
   });
@@ -293,6 +300,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   );
   const expenseService = new ExpenseService(prisma, env, logoStorage);
   const staffService = new StaffService(prisma, env, logoStorage);
+  const reportsService = new ReportsService(prisma, env);
   const billingScheduler = createBillingScheduler(
     billingService,
     app.log,
@@ -428,6 +436,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       await registerStaffRoutes(v1, {
         env,
         staffService,
+        authenticate,
+      });
+      await registerReportsRoutes(v1, {
+        env,
+        reportsService,
         authenticate,
       });
     },

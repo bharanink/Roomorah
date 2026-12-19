@@ -476,4 +476,41 @@ describe('@roomorah/api-client', () => {
       'http://localhost:4000/api/v1/staff/stf-1/documents/doc-1',
     );
   });
+
+  it('supports Phase 12 BI reporting, analytics, and multi-format export routes', async () => {
+    const fetchMock = vi.fn().mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ success: true, data: {}, meta: { requestId: 'r-p12' } }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    );
+
+    const client = createApiClient({
+      baseUrl: 'http://localhost:4000',
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+
+    await client.getBiBusinessOverview({ preset: 'this_month' });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'http://localhost:4000/api/v1/reports/overview?preset=this_month',
+      expect.objectContaining({ headers: expect.objectContaining({ Accept: 'application/json' }) }),
+    );
+
+    await client.getBiRevenueAnalytics({ preset: 'this_year', granularity: 'monthly' });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'http://localhost:4000/api/v1/reports/revenue?preset=this_year&granularity=monthly',
+      expect.objectContaining({ headers: expect.objectContaining({ Accept: 'application/json' }) }),
+    );
+
+    expect(
+      client.getBiReportExportUrl({
+        reportType: 'financial',
+        format: 'xlsx',
+        preset: 'this_month',
+      }),
+    ).toBe(
+      'http://localhost:4000/api/v1/reports/export?reportType=financial&format=xlsx&preset=this_month',
+    );
+  });
 });

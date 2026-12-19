@@ -83,6 +83,10 @@ import {
   reviewStaffLeaveRequestSchema,
   updateStaffStatusSchema,
   upsertStaffSalaryStructureSchema,
+  biReportQuerySchema,
+  biRevenueQuerySchema,
+  biPaginatedReportQuerySchema,
+  biExportQuerySchema,
 } from './index.js';
 
 describe('@roomorah/validation', () => {
@@ -930,5 +934,61 @@ describe('@roomorah/validation', () => {
         noteContent: 'Excellent floor discipline and resident coordination',
       }).success,
     ).toBe(true);
+  });
+
+  it('validates Phase 12 BI report presets, custom date bounds, granularities, pagination, and export formats', () => {
+    const id = '00000000-0000-0000-0000-000000000601';
+
+    expect(
+      biReportQuerySchema.safeParse({
+        preset: 'this_month',
+        propertyId: id,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      biReportQuerySchema.safeParse({
+        preset: 'custom',
+        fromDate: '2026-12-15',
+        toDate: '2026-12-01',
+      }).success,
+    ).toBe(false);
+
+    expect(
+      biReportQuerySchema.safeParse({
+        preset: 'custom',
+      }).success,
+    ).toBe(false);
+
+    expect(
+      biRevenueQuerySchema.safeParse({
+        preset: 'this_year',
+        granularity: 'weekly',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      biPaginatedReportQuerySchema.safeParse({
+        preset: 'last_month',
+        search: 'VEL01',
+        page: 2,
+        limit: 25,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      biExportQuerySchema.safeParse({
+        reportType: 'financial',
+        format: 'xlsx',
+        preset: 'this_month',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      biExportQuerySchema.safeParse({
+        reportType: 'overview',
+        format: 'doc',
+      }).success,
+    ).toBe(false);
   });
 });

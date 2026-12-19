@@ -85,6 +85,7 @@ import { ExpensesMobileScreen } from '../../app/expenses/index';
 import { ExpenseDetailMobileScreen } from '../../app/expenses/[expenseId]';
 import { StaffMobileScreen } from '../../app/staff/index';
 import { StaffProfileMobileScreen } from '../../app/staff/[staffId]';
+import { ReportsMobileScreen } from '../../app/reports/index';
 import RegisterScreen from '../../app/register';
 
 const sampleAuthSession: AuthSessionData = {
@@ -2563,6 +2564,275 @@ describe('Roomorah Mobile Application (Expo)', () => {
     await waitFor(() => {
       expect(screen.getByText('Kannan Cook')).toBeTruthy();
       expect(screen.getByText(/11\.0d \/ 12\.0d/)).toBeTruthy();
+    });
+  });
+
+  it('renders Phase 12 ReportsMobileScreen with live BI overview, preset filtering & RBAC gating', async () => {
+    mockSecureStoreMap.set('roomorah_access_token', 'mobile-access-123');
+    mockSecureStoreMap.set('roomorah_refresh_token', 'mobile-refresh-456');
+
+    const ownerSession: AuthSessionData = {
+      ...sampleAuthSession,
+      activeWorkspace: {
+        ...sampleAuthSession.activeWorkspace!,
+        permissions: [...ALL_PERMISSION_KEYS],
+      },
+    };
+
+    const ok = (data: unknown) =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data,
+            meta: {
+              requestId: 'mobile-phase12',
+              timestamp: '2026-12-19T00:00:00.000Z',
+              version: '0.1.0',
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+
+    const apiFetch = jest.fn((input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/api/v1/auth/me')) return ok(ownerSession);
+      if (url.includes('/api/v1/reports/overview')) {
+        return ok({
+          overview: {
+            currency: 'INR',
+            preset: 'this_month',
+            fromDate: '2026-12-01',
+            toDate: '2026-12-31',
+            propertyId: null,
+            financialPermitted: true,
+            occupancyPermitted: true,
+            tenantsPermitted: true,
+            staffPermitted: true,
+            totalProperties: 2,
+            totalRooms: 8,
+            totalBeds: 16,
+            occupiedBeds: 12,
+            vacantBeds: 3,
+            reservedBeds: 1,
+            occupancyPercentage: '75.0',
+            totalActiveTenants: 12,
+            monthlyRevenue: '96000.00',
+            collectedRevenue: '96000.00',
+            accruedIncome: '108000.00',
+            pendingRent: '12000.00',
+            totalExpenses: '34000.00',
+            paidExpenses: '30000.00',
+            netProfit: '74000.00',
+            netCashBalance: '66000.00',
+          },
+        });
+      }
+      if (url.includes('/api/v1/reports/revenue')) {
+        return ok({
+          revenue: {
+            currency: 'INR',
+            fromDate: '2026-12-01',
+            toDate: '2026-12-31',
+            granularity: 'monthly',
+            totalCollectedNet: '96000.00',
+            totalBilledAccrued: '108000.00',
+            totalOtherIncome: '0.00',
+            previousPeriodFromDate: '2026-11-01',
+            previousPeriodToDate: '2026-11-30',
+            previousPeriodCollectedNet: '80000.00',
+            periodChangeAmount: '16000.00',
+            periodChangePercentage: '20.0',
+            trend: [],
+            byProperty: [
+              {
+                propertyId: 'prop-m-1',
+                propertyName: 'Arjun Mens Block',
+                propertyCode: 'ARJ01',
+                collectedNet: '96000.00',
+                billedAccrued: '108000.00',
+                sharePercentage: '100.0',
+              },
+            ],
+            byPaymentMethod: [],
+          },
+        });
+      }
+      if (url.includes('/api/v1/reports/occupancy')) {
+        return ok({
+          occupancy: {
+            fromDate: '2026-12-01',
+            toDate: '2026-12-31',
+            totalRooms: 8,
+            totalAvailableBeds: 3,
+            totalBeds: 16,
+            occupiedBeds: 12,
+            vacantBeds: 3,
+            reservedBeds: 1,
+            maintenanceBeds: 0,
+            inactiveBeds: 0,
+            occupancyPercentage: '75.0',
+            byProperty: [],
+            byRoom: [],
+            historicalTrends: [],
+            page: 1,
+            limit: 10,
+            total: 0,
+            totalPages: 1,
+          },
+        });
+      }
+      if (url.includes('/api/v1/reports/expenses')) {
+        return ok({
+          expenses: {
+            currency: 'INR',
+            fromDate: '2026-12-01',
+            toDate: '2026-12-31',
+            totalExpensesApproved: '34000.00',
+            totalExpensesPaid: '30000.00',
+            totalExpensesPayable: '4000.00',
+            electricityExpenses: '10000.00',
+            waterExpenses: '4000.00',
+            maintenanceExpenses: '5000.00',
+            foodExpenses: '15000.00',
+            staffExpenses: '0.00',
+            otherExpenses: '0.00',
+            byCategory: [],
+            byProperty: [],
+            monthlyTrend: [],
+          },
+        });
+      }
+      if (url.includes('/api/v1/reports/financial')) {
+        return ok({
+          financial: {
+            currency: 'INR',
+            fromDate: '2026-12-01',
+            toDate: '2026-12-31',
+            incomeSummary: {
+              collectedRentNet: '96000.00',
+              otherIncomeConfirmed: '0.00',
+              totalCollectedIncome: '96000.00',
+              accruedRentBilled: '108000.00',
+              totalAccruedIncome: '108000.00',
+              pendingOutstandingRent: '12000.00',
+            },
+            expenseSummary: {
+              approvedExpensesTotal: '34000.00',
+              paidExpensesCash: '30000.00',
+              unpaidExpensesPayable: '4000.00',
+            },
+            netOperatingIncome: '74000.00',
+            cashOperatingSurplus: '66000.00',
+            methodologyNote: 'Accrual vs cash.',
+            monthlySummaries: [],
+            propertyProfitability: [],
+            outstandingRentItems: [],
+            page: 1,
+            limit: 10,
+            total: 0,
+            totalPages: 1,
+          },
+        });
+      }
+      if (url.includes('/api/v1/reports/tenants')) {
+        return ok({
+          tenants: {
+            currency: 'INR',
+            fromDate: '2026-12-01',
+            toDate: '2026-12-31',
+            totalTenants: 13,
+            activeTenants: 12,
+            inactiveTenants: 1,
+            pendingTenants: 0,
+            newRegistrationsCount: 2,
+            checkInsCount: 2,
+            checkOutsCount: 0,
+            totalOutstandingBalance: '12000.00',
+            byProperty: [],
+            tenants: [],
+            checkInOutHistory: [],
+            page: 1,
+            limit: 10,
+            total: 0,
+            totalPages: 1,
+          },
+        });
+      }
+      if (url.includes('/api/v1/reports/staff')) {
+        return ok({
+          staff: {
+            currency: 'INR',
+            fromDate: '2026-12-01',
+            toDate: '2026-12-31',
+            payrollPermitted: true,
+            totalEmployees: 3,
+            activeEmployees: 3,
+            onLeaveEmployees: 0,
+            attendanceSummary: {
+              totalRecords: 30,
+              present: 28,
+              absent: 1,
+              halfDay: 1,
+              late: 0,
+              onLeave: 0,
+            },
+            monthlyAttendanceTrend: [],
+            leaveSummary: {
+              totalRequests: 1,
+              approved: 1,
+              pending: 0,
+              rejected: 0,
+              totalApprovedDays: '1.0',
+            },
+            payrollSummary: {
+              totalPayrolls: 3,
+              grossEarningsTotal: '45000.00',
+              netPayableTotal: '44000.00',
+              paidTotal: '44000.00',
+              pendingTotal: '0.00',
+            },
+            salaryPaymentSummary: { paymentsCount: 3, totalDisbursed: '44000.00' },
+            byProperty: [],
+            employees: [],
+            page: 1,
+            limit: 10,
+            total: 0,
+            totalPages: 1,
+          },
+        });
+      }
+      return ok({});
+    });
+
+    const client = createApiClient({
+      baseUrl: 'http://localhost:4000',
+      fetchImpl: apiFetch as unknown as typeof fetch,
+      getAccessToken: () => mockSecureStoreMap.get('roomorah_access_token') ?? null,
+    });
+
+    render(
+      <MobileThemeProvider initialTheme="light">
+        <MobileLocaleProvider initialLocale="en">
+          <MobileAuthProvider client={client}>
+            <ReportsMobileScreen client={client} />
+          </MobileAuthProvider>
+        </MobileLocaleProvider>
+      </MobileThemeProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('75.0%')).toBeTruthy();
+      expect(screen.getByText('Arjun Mens Block (ARJ01)')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByTestId('mobile-bi-preset-last_month'));
+    await waitFor(() => {
+      expect(apiFetch).toHaveBeenCalledWith(
+        expect.stringContaining('/api/v1/reports/overview?preset=last_month'),
+        expect.anything(),
+      );
     });
   });
 });

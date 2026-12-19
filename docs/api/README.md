@@ -306,3 +306,15 @@ Invalid environment configurations throw `EnvValidationError` and terminate star
 - `GET /api/v1/staff/salary-payments`, `POST /api/v1/staff/payroll/:id/payments` (row-locked `FOR UPDATE` settlement + optional Phase 10 `expenses` cash-flow sync)
 - `POST /api/v1/staff/:id/documents`, `POST /api/v1/staff/:id/documents/:documentId/signed-url`, `GET /api/v1/staff/:id/documents/:documentId/download`, `GET /api/v1/staff/:id/documents/:documentId`, `POST /api/v1/staff/:id/documents/:documentId/archive`
 - `POST /api/v1/staff/:id/notes` (performance/commendation/warning notes & activity timeline logging)
+
+## Phase 12 Reports, Analytics & Business Intelligence Endpoints (`/api/v1`)
+
+- `GET /api/v1/reports/overview` (Business Overview KPIs across properties, rooms, beds, occupancy %, active tenants, collected vs accrued income, pending rent, approved/paid expenses, net operating profit & net cash balance; supports `preset=today|this_week|this_month|last_month|this_year|custom`, `fromDate`, `toDate`, `propertyId`)
+- `GET /api/v1/reports/revenue` (Revenue Analytics with `granularity=daily|weekly|monthly|annual`, equal-span previous-period comparison, property share & payment-method breakdowns)
+- `GET /api/v1/reports/payments` (Payment Analytics: collected, pending, overdue, partial, advance credits, refunds deducted, collection %, status breakdown, property breakdown & paginated `tenantReports`)
+- `GET /api/v1/reports/occupancy` (Occupancy Analytics: available/occupied/vacant/reserved/maintenance/inactive beds, occupancy %, property breakdown, paginated room breakdown & historical monthly check-in/out occupancy trends)
+- `GET /api/v1/reports/expenses` (Expense Analytics: approved/paid/payable totals grouped by electricity, water, maintenance, food, staff & other categories, plus category, property & monthly trends)
+- `GET /api/v1/reports/financial` (Financial Reports: separates cash collections from accrual billed income, computes Net Operating Income & Cash Operating Surplus, property profitability, monthly summaries & paginated `outstandingRentItems`)
+- `GET /api/v1/reports/tenants` (Tenant BI Reports: active/inactive/pending counts, new registrations, check-in/out counts & history feed, property distribution & paginated tenant rows with financial balance redaction when caller lacks financial permission)
+- `GET /api/v1/reports/staff` (Staff BI Reports: headcount, attendance & monthly trends, leave summaries, property distribution & RBAC-gated payroll/salary payment totals)
+- `GET /api/v1/reports/export` (Branded PDF `%PDF-1.4`, OOXML Excel `.xlsx`, and formula-safe `.csv` export across any report section with `REPORT_EXPORTED` audit log)

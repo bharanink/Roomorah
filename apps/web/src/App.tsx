@@ -46,6 +46,7 @@ import { PropertiesListPage } from './pages/workspace/PropertiesListPage';
 import { PropertyDetailsPage } from './pages/workspace/PropertyDetailsPage';
 import { PropertyFormPage } from './pages/workspace/PropertyFormPage';
 import { PropertySettingsPage } from './pages/workspace/PropertySettingsPage';
+import { ReportsHubPage } from './pages/workspace/ReportsHubPage';
 import { RoomDetailsPage } from './pages/workspace/RoomDetailsPage';
 import { RoomFormPage } from './pages/workspace/RoomFormPage';
 import { RoomsOverviewPage } from './pages/workspace/RoomsOverviewPage';
@@ -501,6 +502,70 @@ function renderLocalizedRoutes(prefix = '') {
         element={
           <ProtectedRoute requiredPermission="staff.view">
             <StaffProfilePage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/reports')}
+        element={
+          <ProtectedRoute requiredPermission="reports.view">
+            <ReportsHubPage initialTab="overview" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/reports/revenue')}
+        element={
+          <ProtectedRoute requiredPermission="reports.view">
+            <ReportsHubPage initialTab="revenue" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/reports/payments')}
+        element={
+          <ProtectedRoute requiredPermission="reports.view">
+            <ReportsHubPage initialTab="payments" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/reports/occupancy')}
+        element={
+          <ProtectedRoute requiredPermission="reports.view">
+            <ReportsHubPage initialTab="occupancy" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/reports/expenses')}
+        element={
+          <ProtectedRoute requiredPermission="reports.view">
+            <ReportsHubPage initialTab="expenses" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/reports/financial')}
+        element={
+          <ProtectedRoute requiredPermission="reports.view">
+            <ReportsHubPage initialTab="financial" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/reports/tenants')}
+        element={
+          <ProtectedRoute requiredPermission="reports.view">
+            <ReportsHubPage initialTab="tenants" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/reports/staff')}
+        element={
+          <ProtectedRoute requiredPermission="reports.view">
+            <ReportsHubPage initialTab="staff" />
           </ProtectedRoute>
         }
       />

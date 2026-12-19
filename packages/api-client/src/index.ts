@@ -224,6 +224,18 @@ import type {
   UpdateStaffShiftInput,
   UpdateStaffStatusInput,
   UpsertStaffSalaryStructureInput,
+  BiBusinessOverviewData,
+  BiDatePreset,
+  BiExpenseAnalyticsData,
+  BiExportFormat,
+  BiFinancialReportsData,
+  BiOccupancyAnalyticsData,
+  BiPaymentAnalyticsData,
+  BiReportGranularity,
+  BiReportSection,
+  BiRevenueAnalyticsData,
+  BiStaffReportsData,
+  BiTenantReportsData,
 } from '@roomorah/shared-types';
 
 export type ApiClientErrorKind = 'network' | 'timeout' | 'http' | 'parse';
@@ -2593,6 +2605,112 @@ export class RoomorahApiClient {
       method: 'POST',
       body: JSON.stringify(input),
     });
+  }
+
+  // ===========================================================================
+  // Phase 12: Reports, Analytics & Business Intelligence
+  // ===========================================================================
+
+  getBiBusinessOverview(params?: {
+    preset?: BiDatePreset;
+    propertyId?: string;
+    fromDate?: string;
+    toDate?: string;
+  }): Promise<ApiSuccessResponse<{ overview: BiBusinessOverviewData }>> {
+    return this.request(`/api/v1/reports/overview${this.buildQueryString(params)}`);
+  }
+
+  getBiRevenueAnalytics(params?: {
+    preset?: BiDatePreset;
+    propertyId?: string;
+    fromDate?: string;
+    toDate?: string;
+    granularity?: BiReportGranularity;
+  }): Promise<ApiSuccessResponse<{ revenue: BiRevenueAnalyticsData }>> {
+    return this.request(`/api/v1/reports/revenue${this.buildQueryString(params)}`);
+  }
+
+  getBiPaymentAnalytics(params?: {
+    preset?: BiDatePreset;
+    propertyId?: string;
+    fromDate?: string;
+    toDate?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<ApiSuccessResponse<{ payments: BiPaymentAnalyticsData }>> {
+    return this.request(`/api/v1/reports/payments${this.buildQueryString(params)}`);
+  }
+
+  getBiOccupancyAnalytics(params?: {
+    preset?: BiDatePreset;
+    propertyId?: string;
+    fromDate?: string;
+    toDate?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<ApiSuccessResponse<{ occupancy: BiOccupancyAnalyticsData }>> {
+    return this.request(`/api/v1/reports/occupancy${this.buildQueryString(params)}`);
+  }
+
+  getBiExpenseAnalytics(params?: {
+    preset?: BiDatePreset;
+    propertyId?: string;
+    fromDate?: string;
+    toDate?: string;
+  }): Promise<ApiSuccessResponse<{ expenses: BiExpenseAnalyticsData }>> {
+    return this.request(`/api/v1/reports/expenses${this.buildQueryString(params)}`);
+  }
+
+  getBiFinancialReports(params?: {
+    preset?: BiDatePreset;
+    propertyId?: string;
+    fromDate?: string;
+    toDate?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<ApiSuccessResponse<{ financial: BiFinancialReportsData }>> {
+    return this.request(`/api/v1/reports/financial${this.buildQueryString(params)}`);
+  }
+
+  getBiTenantReports(params?: {
+    preset?: BiDatePreset;
+    propertyId?: string;
+    fromDate?: string;
+    toDate?: string;
+    search?: string;
+    status?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<ApiSuccessResponse<{ tenants: BiTenantReportsData }>> {
+    return this.request(`/api/v1/reports/tenants${this.buildQueryString(params)}`);
+  }
+
+  getBiStaffReports(params?: {
+    preset?: BiDatePreset;
+    propertyId?: string;
+    fromDate?: string;
+    toDate?: string;
+    search?: string;
+    status?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<ApiSuccessResponse<{ staff: BiStaffReportsData }>> {
+    return this.request(`/api/v1/reports/staff${this.buildQueryString(params)}`);
+  }
+
+  getBiReportExportUrl(params: {
+    reportType: BiReportSection;
+    format: BiExportFormat;
+    preset?: BiDatePreset;
+    propertyId?: string;
+    fromDate?: string;
+    toDate?: string;
+    granularity?: BiReportGranularity;
+  }): string {
+    return `${this.baseUrl}/api/v1/reports/export${this.buildQueryString(params)}`;
   }
 
   // Helper type references used in public API signatures
