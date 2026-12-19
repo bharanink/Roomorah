@@ -539,6 +539,75 @@ export class DashboardService {
       });
     }
 
+    const [overdueInvoiceCount, pendingLeaveCount, overdueExpenseCount] = await Promise.all([
+      permissions.includes('billing.view')
+        ? tx.invoice.count({
+            where: {
+              organizationId,
+              status: { in: ['issued', 'partially_paid', 'overdue'] },
+              dueDate: { lt: new Date() },
+            },
+          })
+        : Promise.resolve(0),
+      permissions.includes('staff.manage') || permissions.includes('staff.view')
+        ? tx.staffLeaveRequest.count({
+            where: { organizationId, status: 'pending' },
+          })
+        : Promise.resolve(0),
+      permissions.includes('expenses.view')
+        ? tx.expense.count({
+            where: {
+              organizationId,
+              isArchived: false,
+              status: { in: ['approved', 'partially_paid', 'overdue'] },
+              dueDate: { lt: new Date() },
+            },
+          })
+        : Promise.resolve(0),
+    ]);
+
+    if (overdueInvoiceCount > 0) {
+      desired.push({
+        notificationKey: 'OVERDUE_RENT_INVOICES',
+        userId: null,
+        propertyId: null,
+        category: 'rent',
+        severity: 'warning',
+        title: `${overdueInvoiceCount} overdue rent invoice${overdueInvoiceCount === 1 ? '' : 's'}`,
+        message: 'Review overdue tenant balances and collect payments or send reminders.',
+        actionPath: '/app/billing',
+        metadata: { overdueCount: overdueInvoiceCount },
+      });
+    }
+
+    if (pendingLeaveCount > 0) {
+      desired.push({
+        notificationKey: 'PENDING_STAFF_LEAVES',
+        userId: null,
+        propertyId: null,
+        category: 'staff',
+        severity: 'info',
+        title: `${pendingLeaveCount} pending staff leave request${pendingLeaveCount === 1 ? '' : 's'}`,
+        message: 'Approve or review pending employee leave requests in Staff Management.',
+        actionPath: '/app/staff',
+        metadata: { pendingCount: pendingLeaveCount },
+      });
+    }
+
+    if (overdueExpenseCount > 0) {
+      desired.push({
+        notificationKey: 'OVERDUE_EXPENSES',
+        userId: null,
+        propertyId: null,
+        category: 'expense',
+        severity: 'warning',
+        title: `${overdueExpenseCount} overdue vendor/utility bill${overdueExpenseCount === 1 ? '' : 's'}`,
+        message: 'Record settlement for past-due approved expenses to keep cash flow accurate.',
+        actionPath: '/app/expenses',
+        metadata: { overdueCount: overdueExpenseCount },
+      });
+    }
+
     const desiredKeys = new Set(desired.map((d) => d.notificationKey));
     const activeRows = await tx.notification.findMany({
       where: {
@@ -560,6 +629,9 @@ export class DashboardService {
           row.notificationKey === 'ONBOARDING_INCOMPLETE' ||
           row.notificationKey === 'BUSINESS_PROFILE_INCOMPLETE' ||
           row.notificationKey === 'NO_PROPERTIES_REGISTERED' ||
+          row.notificationKey === 'OVERDUE_RENT_INVOICES' ||
+          row.notificationKey === 'PENDING_STAFF_LEAVES' ||
+          row.notificationKey === 'OVERDUE_EXPENSES' ||
           row.notificationKey.startsWith('PROPERTY_INACTIVE:') ||
           row.notificationKey.startsWith('EMAIL_UNVERIFIED:');
         if (isManagedAlert && !desiredKeys.has(row.notificationKey)) {
@@ -578,20 +650,27 @@ export class DashboardService {
     const toCreate = desired.filter((item) => !existingActiveByKey.has(item.notificationKey));
     if (toCreate.length > 0) {
       for (const spec of toCreate) {
-        await tx.notification.create({
-          data: {
-            organizationId,
-            userId: spec.userId,
-            propertyId: spec.propertyId,
-            category: spec.category,
-            severity: spec.severity,
-            notificationKey: spec.notificationKey,
-            title: spec.title,
-            message: spec.message,
-            actionPath: spec.actionPath,
-            metadata: spec.metadata as Prisma.InputJsonValue,
-          },
-        });
+        await tx.$executeRaw`
+          INSERT INTO public.notifications (
+            organization_id, user_id, property_id, category, severity,
+            notification_key, title, message, action_path, metadata
+          )
+          VALUES (
+            ${organizationId}::uuid,
+            ${spec.userId}::uuid,
+            ${spec.propertyId}::uuid,
+            ${spec.category},
+            ${spec.severity},
+            ${spec.notificationKey},
+            ${spec.title},
+            ${spec.message},
+            ${spec.actionPath},
+            ${JSON.stringify(spec.metadata)}::jsonb
+          )
+          ON CONFLICT (organization_id, notification_key)
+          WHERE resolved_at IS NULL AND notification_key IS NOT NULL
+          DO NOTHING
+        `;
       }
     }
 
@@ -1218,6 +1297,243 @@ export class DashboardService {
             resolvedAt: null,
             isRead: false,
             OR: [{ userId: null }, { userId }],
+          },
+          data: { isRead: true, readAt: new Date() },
+        });
+
+        return { unreadCount: 0 };
+      },
+    );
+  }
+
+  private async syncAndFetchPersonalMemberNotifications(
+    tx: DbClient,
+    organizationId: string,
+    userId: string,
+  ): Promise<DashboardNotificationsPayload> {
+    const userRow = await tx.user.findUnique({
+      where: { id: userId },
+      select: { emailVerifiedAt: true, normalizedEmail: true },
+    });
+
+    const desired: TargetAlertSpec[] = [];
+    if (!userRow?.emailVerifiedAt) {
+      desired.push({
+        notificationKey: `EMAIL_UNVERIFIED:${userId}`,
+        userId,
+        propertyId: null,
+        category: 'security',
+        severity: 'warning',
+        title: 'Verify your account email address',
+        message: 'Confirm your email address to keep your Roomorah account secure.',
+        actionPath: '/verify-email',
+        metadata: {},
+      });
+    }
+
+    if (userRow?.normalizedEmail) {
+      const tenant = await tx.tenant.findFirst({
+        where: {
+          organizationId,
+          normalizedEmail: userRow.normalizedEmail,
+          status: { in: ['pending', 'active'] },
+        },
+        select: { id: true },
+      });
+      if (tenant) {
+        const openOverdueCount = await tx.invoice.count({
+          where: {
+            organizationId,
+            tenantId: tenant.id,
+            status: { in: ['issued', 'partially_paid', 'overdue'] },
+            dueDate: { lt: new Date() },
+          },
+        });
+        if (openOverdueCount > 0) {
+          desired.push({
+            notificationKey: `TENANT_DUE_INVOICE:${userId}`,
+            userId,
+            propertyId: null,
+            category: 'rent',
+            severity: 'warning',
+            title: `${openOverdueCount} rent invoice${openOverdueCount === 1 ? '' : 's'} due`,
+            message: 'Contact your PG manager or check payment receipts for pending rent dues.',
+            actionPath: '/app/settings',
+            metadata: { overdueCount: openOverdueCount },
+          });
+        }
+      }
+    }
+
+    const desiredKeys = new Set(desired.map((d) => d.notificationKey));
+    const existingRows = await tx.notification.findMany({
+      where: {
+        organizationId,
+        userId,
+        resolvedAt: null,
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 30,
+    });
+
+    const existingKeys = new Set(
+      existingRows.map((r) => r.notificationKey).filter((k): k is string => Boolean(k)),
+    );
+    const toResolve = existingRows
+      .filter(
+        (r) =>
+          r.notificationKey &&
+          (r.notificationKey.startsWith('EMAIL_UNVERIFIED:') ||
+            r.notificationKey.startsWith('TENANT_DUE_INVOICE:')) &&
+          !desiredKeys.has(r.notificationKey),
+      )
+      .map((r) => r.id);
+
+    if (toResolve.length > 0) {
+      await tx.notification.updateMany({
+        where: { id: { in: toResolve }, organizationId, userId },
+        data: { resolvedAt: new Date() },
+      });
+    }
+
+    for (const spec of desired.filter((item) => !existingKeys.has(item.notificationKey))) {
+      await tx.$executeRaw`
+        INSERT INTO public.notifications (
+          organization_id, user_id, property_id, category, severity,
+          notification_key, title, message, action_path, metadata
+        )
+        VALUES (
+          ${organizationId}::uuid,
+          ${userId}::uuid,
+          ${spec.propertyId}::uuid,
+          ${spec.category},
+          ${spec.severity},
+          ${spec.notificationKey},
+          ${spec.title},
+          ${spec.message},
+          ${spec.actionPath},
+          ${JSON.stringify(spec.metadata)}::jsonb
+        )
+        ON CONFLICT (organization_id, notification_key)
+        WHERE resolved_at IS NULL AND notification_key IS NOT NULL
+        DO NOTHING
+      `;
+    }
+
+    const finalRows = await tx.notification.findMany({
+      where: {
+        organizationId,
+        userId,
+        resolvedAt: null,
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 30,
+    });
+
+    const items: DashboardNotificationItem[] = finalRows.map((row) => ({
+      id: row.id,
+      category: row.category as NotificationCategory,
+      severity: row.severity as NotificationSeverity,
+      notificationKey: row.notificationKey,
+      title: row.title,
+      message: row.message,
+      actionPath: row.actionPath,
+      propertyId: row.propertyId,
+      metadata: (row.metadata as Record<string, string | number | boolean | null>) ?? {},
+      isRead: row.isRead,
+      readAt: row.readAt ? row.readAt.toISOString() : null,
+      createdAt: row.createdAt.toISOString(),
+    }));
+
+    return {
+      items,
+      unreadCount: items.filter((item) => !item.isRead).length,
+    };
+  }
+
+  async getMemberNotifications(
+    userId: string,
+    organizationId: string,
+  ): Promise<DashboardNotificationsPayload> {
+    return withTenantContext(
+      this.prisma,
+      this.env.DB_APP_ROLE,
+      { userId, organizationId },
+      async (tx) => {
+        const ctx = await loadActiveMembershipContext(tx, userId, organizationId);
+        if (ctx.roleName === 'TENANT' || !ctx.permissions.includes('owner_dashboard.view')) {
+          return this.syncAndFetchPersonalMemberNotifications(tx, organizationId, userId);
+        }
+        return this.syncAndFetchNotifications(tx, organizationId, userId, ctx.permissions);
+      },
+    );
+  }
+
+  async markMemberNotificationRead(
+    userId: string,
+    organizationId: string,
+    notificationId: string,
+  ): Promise<{ unreadCount: number }> {
+    return withTenantContext(
+      this.prisma,
+      this.env.DB_APP_ROLE,
+      { userId, organizationId },
+      async (tx) => {
+        const ctx = await loadActiveMembershipContext(tx, userId, organizationId);
+        const ownerScope =
+          ctx.roleName !== 'TENANT' && ctx.permissions.includes('owner_dashboard.view');
+
+        const target = await tx.notification.findFirst({
+          where: {
+            id: notificationId,
+            organizationId,
+            resolvedAt: null,
+            ...(ownerScope ? { OR: [{ userId: null }, { userId }] } : { userId }),
+          },
+        });
+        if (!target) {
+          throw notFound('Notification was not found');
+        }
+
+        if (!target.isRead) {
+          await tx.notification.update({
+            where: { id: target.id },
+            data: { isRead: true, readAt: new Date() },
+          });
+        }
+
+        const unreadCount = await tx.notification.count({
+          where: {
+            organizationId,
+            resolvedAt: null,
+            isRead: false,
+            ...(ownerScope ? { OR: [{ userId: null }, { userId }] } : { userId }),
+          },
+        });
+        return { unreadCount };
+      },
+    );
+  }
+
+  async markAllMemberNotificationsRead(
+    userId: string,
+    organizationId: string,
+  ): Promise<{ unreadCount: number }> {
+    return withTenantContext(
+      this.prisma,
+      this.env.DB_APP_ROLE,
+      { userId, organizationId },
+      async (tx) => {
+        const ctx = await loadActiveMembershipContext(tx, userId, organizationId);
+        const ownerScope =
+          ctx.roleName !== 'TENANT' && ctx.permissions.includes('owner_dashboard.view');
+
+        await tx.notification.updateMany({
+          where: {
+            organizationId,
+            resolvedAt: null,
+            isRead: false,
+            ...(ownerScope ? { OR: [{ userId: null }, { userId }] } : { userId }),
           },
           data: { isRead: true, readAt: new Date() },
         });

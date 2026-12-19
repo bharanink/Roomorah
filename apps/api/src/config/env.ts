@@ -66,6 +66,10 @@ const envSchema = z
     WHATSAPP_PROVIDER: z.enum(['none', 'local', 'webhook']).default('none'),
     WHATSAPP_API_URL: z.string().trim().optional(),
     WHATSAPP_API_TOKEN: z.string().trim().optional(),
+    DB_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(500).max(60000).default(15000),
+    READINESS_TIMEOUT_MS: z.coerce.number().int().min(500).max(15000).default(3000),
+    SLOW_REQUEST_THRESHOLD_MS: z.coerce.number().int().min(100).max(30000).default(1500),
+    SLOW_QUERY_THRESHOLD_MS: z.coerce.number().int().min(50).max(30000).default(1000),
   })
   .superRefine((data, ctx) => {
     if (

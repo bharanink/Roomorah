@@ -717,7 +717,13 @@ export const en = {
   'dashboard.notifications.empty': 'All clear — no active alerts right now.',
   'dashboard.notifications.markRead': 'Mark read',
   'dashboard.notifications.markAllRead': 'Mark all read',
+  'dashboard.notifications.refresh': 'Refresh alerts',
   'dashboard.notifications.unreadCount': '{{count}} unread',
+  'errorBoundary.title': 'Something went wrong while rendering this view',
+  'errorBoundary.description':
+    'An unexpected interface error occurred. Your session and data remain safe — retry loading this view or return to the dashboard.',
+  'errorBoundary.reload': 'Reload View',
+  'errorBoundary.goDashboard': 'Go to Dashboard',
   'dashboard.quickActions.title': 'Quick Actions',
   'dashboard.quickActions.addProperty': 'Add Property',
   'dashboard.quickActions.viewProperties': 'View Properties',

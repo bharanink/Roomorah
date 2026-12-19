@@ -2,10 +2,34 @@ import { type Prisma, PrismaClient } from '@prisma/client';
 
 export interface DatabaseProbe {
   ping(): Promise<void>;
+  checkMigrations?(): Promise<{ appliedCount: number; latestVersion: string | null }>;
   disconnect(): Promise<void>;
 }
 
 export type DbClient = PrismaClient | Prisma.TransactionClient;
+
+export interface DbReliabilityConfig {
+  statementTimeoutMs: number;
+  slowQueryThresholdMs: number;
+  onSlowTransaction?: (info: { scope: 'system' | 'tenant'; durationMs: number }) => void;
+}
+
+const reliabilityConfig: DbReliabilityConfig = {
+  statementTimeoutMs: 15_000,
+  slowQueryThresholdMs: 1_000,
+};
+
+export function configureDbReliability(config: Partial<DbReliabilityConfig>): void {
+  if (typeof config.statementTimeoutMs === 'number' && config.statementTimeoutMs >= 500) {
+    reliabilityConfig.statementTimeoutMs = Math.floor(config.statementTimeoutMs);
+  }
+  if (typeof config.slowQueryThresholdMs === 'number' && config.slowQueryThresholdMs >= 50) {
+    reliabilityConfig.slowQueryThresholdMs = Math.floor(config.slowQueryThresholdMs);
+  }
+  if (config.onSlowTransaction !== undefined) {
+    reliabilityConfig.onSlowTransaction = config.onSlowTransaction;
+  }
+}
 
 export function createPrismaClient(databaseUrl: string): PrismaClient {
   return new PrismaClient({
@@ -22,6 +46,15 @@ export function createPrismaDatabaseProbe(prisma: PrismaClient): DatabaseProbe {
   return {
     async ping() {
       await prisma.$queryRaw`SELECT 1`;
+    },
+    async checkMigrations() {
+      const rows = await prisma.$queryRaw<
+        Array<{ applied_count: number; latest_version: string | null }>
+      >`SELECT COUNT(*)::int AS applied_count, MAX(version) AS latest_version FROM public.schema_migrations`;
+      return {
+        appliedCount: rows[0]?.applied_count ?? 0,
+        latestVersion: rows[0]?.latest_version ?? null,
+      };
     },
     async disconnect() {
       await prisma.$disconnect();
@@ -49,13 +82,21 @@ export async function withSystemAuthContext<T>(
   userId?: string,
 ): Promise<T> {
   const safeRole = validateSafeRoleIdentifier(dbAppRole);
-  return prisma.$transaction(async (tx) => {
-    if (safeRole) {
-      await tx.$executeRawUnsafe(`SET LOCAL ROLE ${safeRole}`);
+  const startedAt = performance.now();
+  try {
+    return await prisma.$transaction(async (tx) => {
+      if (safeRole) {
+        await tx.$executeRawUnsafe(`SET LOCAL ROLE ${safeRole}`);
+      }
+      await tx.$executeRaw`SELECT set_config('statement_timeout', ${String(reliabilityConfig.statementTimeoutMs)}, true), set_config('app.auth_context', 'system_auth', true), set_config('app.current_user_id', ${userId ?? ''}, true), set_config('app.current_organization_id', '', true)`;
+      return fn(tx);
+    });
+  } finally {
+    const durationMs = Math.round(performance.now() - startedAt);
+    if (durationMs >= reliabilityConfig.slowQueryThresholdMs) {
+      reliabilityConfig.onSlowTransaction?.({ scope: 'system', durationMs });
     }
-    await tx.$executeRaw`SELECT set_config('app.auth_context', 'system_auth', true), set_config('app.current_user_id', ${userId ?? ''}, true), set_config('app.current_organization_id', '', true)`;
-    return fn(tx);
-  });
+  }
 }
 
 /**
@@ -70,11 +111,19 @@ export async function withTenantContext<T>(
   fn: (tx: Prisma.TransactionClient) => Promise<T>,
 ): Promise<T> {
   const safeRole = validateSafeRoleIdentifier(dbAppRole);
-  return prisma.$transaction(async (tx) => {
-    if (safeRole) {
-      await tx.$executeRawUnsafe(`SET LOCAL ROLE ${safeRole}`);
+  const startedAt = performance.now();
+  try {
+    return await prisma.$transaction(async (tx) => {
+      if (safeRole) {
+        await tx.$executeRawUnsafe(`SET LOCAL ROLE ${safeRole}`);
+      }
+      await tx.$executeRaw`SELECT set_config('statement_timeout', ${String(reliabilityConfig.statementTimeoutMs)}, true), set_config('app.auth_context', '', true), set_config('app.current_user_id', ${context.userId}, true), set_config('app.current_organization_id', ${context.organizationId}, true)`;
+      return fn(tx);
+    });
+  } finally {
+    const durationMs = Math.round(performance.now() - startedAt);
+    if (durationMs >= reliabilityConfig.slowQueryThresholdMs) {
+      reliabilityConfig.onSlowTransaction?.({ scope: 'tenant', durationMs });
     }
-    await tx.$executeRaw`SELECT set_config('app.auth_context', '', true), set_config('app.current_user_id', ${context.userId}, true), set_config('app.current_organization_id', ${context.organizationId}, true)`;
-    return fn(tx);
-  });
+  }
 }

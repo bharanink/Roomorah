@@ -10,9 +10,14 @@ import type { PrismaClient } from '@prisma/client';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import type { AppEnv } from './config/env.js';
 import { type EmailAdapter, createEmailAdapter } from './lib/email.js';
-import { AppError } from './lib/errors.js';
-import { createPrismaClient, createPrismaDatabaseProbe, type DatabaseProbe } from './lib/prisma.js';
-import { buildErrorResponse } from './lib/response.js';
+import { AppError, mapPrismaError } from './lib/errors.js';
+import {
+  configureDbReliability,
+  createPrismaClient,
+  createPrismaDatabaseProbe,
+  type DatabaseProbe,
+} from './lib/prisma.js';
+import { buildErrorResponse, buildSuccessResponse } from './lib/response.js';
 import { createRazorpayAdapter, type RazorpayAdapter } from './lib/razorpay.js';
 import { createWhatsappAdapter, type WhatsappAdapter } from './lib/whatsapp.js';
 import { createLogoStorageAdapter, type LogoStorageAdapter } from './lib/storage.js';
@@ -106,6 +111,34 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     return payload;
   });
 
+  app.addHook('onResponse', async (request, reply) => {
+    const durationMs = Math.round(reply.elapsedTime);
+    const route = request.routeOptions?.url || request.url.split('?')[0] || request.url;
+    const logFields = {
+      requestId: request.id,
+      method: request.method,
+      route,
+      statusCode: reply.statusCode,
+      durationMs,
+      organizationId: request.auth?.activeOrganizationId ?? null,
+      userId: request.auth?.userId ?? null,
+    };
+
+    if (durationMs >= (env.SLOW_REQUEST_THRESHOLD_MS ?? 1500)) {
+      request.log.warn(logFields, 'Slow API request detected');
+    } else if (!route.startsWith('/api/v1/health') && !route.startsWith('/health')) {
+      request.log.info(logFields, 'Request completed');
+    }
+  });
+
+  configureDbReliability({
+    statementTimeoutMs: env.DB_STATEMENT_TIMEOUT_MS,
+    slowQueryThresholdMs: env.SLOW_QUERY_THRESHOLD_MS,
+    onSlowTransaction: ({ scope, durationMs }) => {
+      app.log.warn({ scope, durationMs }, 'Slow PostgreSQL transaction exceeded threshold');
+    },
+  });
+
   await app.register(cookie);
   await app.register(multipart, {
     limits: {
@@ -119,7 +152,10 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     max: env.RATE_LIMIT_MAX,
     timeWindow: '1 minute',
     allowList: (request) =>
-      request.url.startsWith('/api/v1/health') || request.url.startsWith('/api/v1/ready'),
+      request.url === '/health' ||
+      request.url === '/ready' ||
+      request.url.startsWith('/api/v1/health') ||
+      request.url.startsWith('/api/v1/ready'),
   });
 
   await app.register(helmet, {
@@ -369,7 +405,39 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       );
     }
 
-    request.log.error({ err: error, requestId: request.id }, 'Unhandled request error');
+    const mappedPrisma = mapPrismaError(error);
+    if (mappedPrisma) {
+      request.log.warn(
+        {
+          err: error,
+          requestId: request.id,
+          code: mappedPrisma.code,
+          statusCode: mappedPrisma.statusCode,
+        },
+        'Database error mapped cleanly by centralized handler',
+      );
+      return reply.status(mappedPrisma.statusCode).send(
+        buildErrorResponse(
+          {
+            code: mappedPrisma.code,
+            message: mappedPrisma.message,
+            details: mappedPrisma.details,
+          },
+          request.id,
+          env.API_VERSION,
+        ),
+      );
+    }
+
+    request.log.error(
+      {
+        err: error,
+        requestId: request.id,
+        method: request.method,
+        route: request.routeOptions?.url ?? request.url.split('?')[0],
+      },
+      'Unhandled request error',
+    );
 
     if ('validation' in error && error.validation) {
       return reply.status(400).send(
@@ -410,6 +478,30 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
         env.API_VERSION,
       ),
     );
+  });
+
+  app.get('/health', async (request, reply) => {
+    const data = systemService.getHealthStatus();
+    return reply.status(200).send(buildSuccessResponse(data, request.id, env.API_VERSION));
+  });
+
+  app.get('/ready', async (request, reply) => {
+    const readiness = await systemService.getReadinessStatus();
+    if (!readiness.ready) {
+      return reply.status(503).send(
+        buildErrorResponse(
+          {
+            code: 'SERVICE_UNAVAILABLE',
+            message: 'Service is not ready: database connectivity check failed',
+          },
+          request.id,
+          env.API_VERSION,
+        ),
+      );
+    }
+    return reply
+      .status(200)
+      .send(buildSuccessResponse(readiness.data, request.id, env.API_VERSION));
   });
 
   await app.register(

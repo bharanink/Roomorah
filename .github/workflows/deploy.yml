@@ -131,6 +131,27 @@ jobs:
         run: |
           curl --fail --silent --show-error -X POST "$RENDER_DEPLOY_HOOK_URL"
 
+  post-deploy-smoke-verify:
+    name: Post-Deploy Health & Readiness Smoke Check
+    needs:
+      - deploy-cloudflare-pages
+      - trigger-render-backend
+    if: ${{ always() && vars.POST_DEPLOY_SMOKE_CHECK == 'true' && vars.VITE_API_BASE_URL != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify live health, readiness, and frontend endpoints
+        env:
+          API_URL: ${{ vars.VITE_API_BASE_URL }}
+          WEB_URL: ${{ vars.VITE_SITE_URL }}
+        run: node infrastructure/scripts/verify-deployment.mjs
+
   notify-on-failure:
     name: Deployment Failure Notice
     needs:
@@ -138,6 +159,7 @@ jobs:
       - migrate-supabase
       - deploy-cloudflare-pages
       - trigger-render-backend
+      - post-deploy-smoke-verify
     if: failure()
     runs-on: ubuntu-latest
     steps:

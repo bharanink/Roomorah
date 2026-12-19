@@ -785,6 +785,10 @@ export class RoomorahApiClient {
     return this.request('/api/v1/dashboard/notifications');
   }
 
+  getMemberNotifications(): Promise<ApiSuccessResponse<DashboardNotificationsPayload>> {
+    return this.request('/api/v1/notifications');
+  }
+
   markNotificationRead(
     notificationId: string,
   ): Promise<ApiSuccessResponse<{ unreadCount: number }>> {
@@ -794,8 +798,24 @@ export class RoomorahApiClient {
     });
   }
 
+  markMemberNotificationRead(
+    notificationId: string,
+  ): Promise<ApiSuccessResponse<{ unreadCount: number }>> {
+    return this.request(`/api/v1/notifications/${notificationId}/read`, {
+      method: 'PATCH',
+      body: JSON.stringify({}),
+    });
+  }
+
   markAllNotificationsRead(): Promise<ApiSuccessResponse<{ unreadCount: number }>> {
     return this.request('/api/v1/dashboard/notifications/read-all', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  }
+
+  markAllMemberNotificationsRead(): Promise<ApiSuccessResponse<{ unreadCount: number }>> {
+    return this.request('/api/v1/notifications/read-all', {
       method: 'POST',
       body: JSON.stringify({}),
     });

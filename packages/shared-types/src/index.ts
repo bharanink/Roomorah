@@ -39,6 +39,8 @@ export interface HealthStatusData {
   service: string;
   environment: string;
   uptimeSeconds: number;
+  timestamp?: string;
+  memoryRssMb?: number;
 }
 
 export interface ReadinessCheckItem {
@@ -51,6 +53,17 @@ export interface ReadinessStatusData {
   status: 'ready' | 'not_ready';
   checks: {
     database: ReadinessCheckItem;
+    migrations?: ReadinessCheckItem & {
+      appliedCount?: number;
+      latestVersion?: string | null;
+    };
+  };
+  runtime?: {
+    service: string;
+    environment: string;
+    version: string;
+    uptimeSeconds: number;
+    memoryRssMb: number;
   };
 }
 

@@ -21,14 +21,53 @@ export class SystemService {
       service: 'roomorah-api',
       environment: this.env.NODE_ENV,
       uptimeSeconds: Math.floor(process.uptime()),
+      timestamp: new Date().toISOString(),
+      memoryRssMb: Math.round(process.memoryUsage().rss / (1024 * 1024)),
     };
   }
 
   async getReadinessStatus(): Promise<{ ready: boolean; data: ReadinessStatusData }> {
     const startedAt = performance.now();
+    const timeoutMs = this.env.READINESS_TIMEOUT_MS ?? 3000;
+    const runtime = {
+      service: 'roomorah-api',
+      environment: this.env.NODE_ENV,
+      version: this.env.API_VERSION,
+      uptimeSeconds: Math.floor(process.uptime()),
+      memoryRssMb: Math.round(process.memoryUsage().rss / (1024 * 1024)),
+    };
+
     try {
-      await this.dbProbe.ping();
+      await Promise.race([
+        this.dbProbe.ping(),
+        new Promise<never>((_, reject) => {
+          const timer = setTimeout(() => {
+            reject(new Error(`Database readiness probe timed out after ${timeoutMs}ms`));
+          }, timeoutMs);
+          timer.unref?.();
+        }),
+      ]);
+
       const latencyMs = Math.max(1, Math.round(performance.now() - startedAt));
+      let migrationsCheck:
+        (ReadinessStatusData['checks']['migrations'] & { status: 'up' | 'down' }) | undefined;
+
+      if (this.dbProbe.checkMigrations) {
+        try {
+          const mig = await this.dbProbe.checkMigrations();
+          migrationsCheck = {
+            status: mig.appliedCount > 0 ? 'up' : 'down',
+            appliedCount: mig.appliedCount,
+            latestVersion: mig.latestVersion,
+          };
+        } catch {
+          migrationsCheck = {
+            status: 'down',
+            message: 'Migration history table unavailable',
+          };
+        }
+      }
+
       return {
         ready: true,
         data: {
@@ -38,10 +77,12 @@ export class SystemService {
               status: 'up',
               latencyMs,
             },
+            ...(migrationsCheck ? { migrations: migrationsCheck } : {}),
           },
+          runtime,
         },
       };
-    } catch {
+    } catch (error) {
       return {
         ready: false,
         data: {
@@ -49,9 +90,13 @@ export class SystemService {
           checks: {
             database: {
               status: 'down',
-              message: 'PostgreSQL connectivity check failed',
+              message:
+                error instanceof Error && error.message.includes('timed out')
+                  ? 'PostgreSQL connectivity check timed out'
+                  : 'PostgreSQL connectivity check failed',
             },
           },
+          runtime,
         },
       };
     }

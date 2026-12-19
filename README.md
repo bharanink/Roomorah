@@ -3,7 +3,7 @@
 > **Smart PG Management. Simplified.**  
 > Manage rooms, tenants, rent, payments and everyday PG operations from one simple platform built for Indian Paying Guest owners.
 
-This repository implements **Phases 1–4**: multi-platform monorepo foundation (`web`, `mobile`, `api`), custom authentication, multi-tenancy, PostgreSQL RLS, RBAC, Business Profile & Private Logo Upload, Multi-Property Registration, INR Financial Defaults, 6-Step Organization Onboarding Wizard, and **Owner Dashboard, Property Analytics, Activity Center & Notifications** across English, Tamil, and Hindi.
+This repository implements **Phases 1–15**: multi-platform monorepo (`web`, `mobile`, `api`), custom Argon2id/JWT authentication with cookie+CSRF protection, multi-tenancy, PostgreSQL `FORCE ROW LEVEL SECURITY`, RBAC, Business Profile & Private Storage uploads, Multi-Property & Room/Bed Inventory, Tenants, Bed Allocations/Transfers, Billing & Invoices, Offline + Razorpay Payments, Expenses & P&L Accounting, Staff & Payroll, BI Analytics & Exports, Security Hardening, and Production Readiness & Monitoring across English, Tamil, and Hindi.
 
 ---
 
@@ -27,16 +27,16 @@ roomorah/
     scripts/      # SQL migration runner (db-migrate.mjs) & local PG runner (local-pg.mjs)
   supabase/
     config.toml   # Supabase project ref (fnaxjakgdhfwljqylppd)
-    migrations/   # 0001..0017 SQL-first schema & RLS source of truth
+    migrations/   # 0001..0074 SQL-first schema, views & RLS source of truth
     seed.sql      # Idempotent baseline seed data
   docs/
     architecture/ # Architecture, design system, i18n, and Light/Dark mode guides
     authentication/ # Auth, cookies/CSRF, SecureStore, and recovery flows
     database/     # ER diagram, SQL migrations, Supabase & backup guides
-    security/     # PostgreSQL RLS & RBAC role-permission matrix
+    security/     # Phase 14 security audit, fixes, incident response & backup runbooks
     api/          # REST API and environment reference
     testing/      # Automated testing and SEO audit guide
-    deployment/   # Windows PowerShell, Docker, local DB, and mobile setup
+    deployment/   # Cloudflare Pages / Render / Supabase checklist, backups & rollback guides
   .github/
     workflows/    # GitHub Actions CI pipeline
 ```
@@ -111,6 +111,8 @@ pnpm test
 pnpm test:seo
 pnpm build
 pnpm test:e2e
+pnpm db:backup:verify
+pnpm deploy:verify -- --api http://127.0.0.1:4000 --web http://127.0.0.1:4173
 ```
 
 ---
@@ -119,5 +121,9 @@ pnpm test:e2e
 
 - [Architecture, Design System, i18n, Themes & RBAC](docs/architecture/README.md)
 - [Backend API & Environment Variables](docs/api/README.md)
+- [Security Audit, Hardening & Incident Response](docs/security/SECURITY_AUDIT.md)
+- [Zero-Cost Production Checklist (Cloudflare Pages, Render & Supabase)](docs/deployment/PRODUCTION_CHECKLIST.md)
+- [Deployment Verification & Rollback Procedures](docs/deployment/VERIFICATION_AND_ROLLBACK.md)
+- [Backup & Disaster Recovery Guide](docs/deployment/BACKUP_AND_RECOVERY.md)
 - [Testing & SEO Verification Guide](docs/testing/README.md)
 - [Setup, Windows PowerShell, Docker, Database & Mobile Guide](docs/deployment/README.md)

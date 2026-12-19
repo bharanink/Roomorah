@@ -695,7 +695,13 @@ export const ta: Record<TranslationKey, string> = {
   'dashboard.notifications.empty': 'எல்லாம் சீராக உள்ளது — புதிய எச்சரிக்கைகள் இல்லை.',
   'dashboard.notifications.markRead': 'படித்ததாகக் குறி',
   'dashboard.notifications.markAllRead': 'அனைத்தையும் படித்ததாகக் குறி',
+  'dashboard.notifications.refresh': 'அறிவிப்புகளைப் புதுப்பி',
   'dashboard.notifications.unreadCount': '{{count}} படிக்காதவை',
+  'errorBoundary.title': 'இந்தப் பக்கத்தைக் காண்பிப்பதில் பிழை ஏற்பட்டது',
+  'errorBoundary.description':
+    'எதிர்பாராத இடைமுகப் பிழை ஏற்பட்டது. உங்கள் அமர்வு மற்றும் தரவு பாதுகாப்பாக உள்ளது — மீண்டும் முயற்சிக்கவும் அல்லது டாஷ்போர்டுக்குச் செல்லவும்.',
+  'errorBoundary.reload': 'மீண்டும் ஏற்று',
+  'errorBoundary.goDashboard': 'டாஷ்போர்டுக்குச் செல்',
   'dashboard.quickActions.title': 'விரைவு செயல்கள்',
   'dashboard.quickActions.addProperty': 'கட்டிடம் சேர்',
   'dashboard.quickActions.viewProperties': 'கட்டிடங்களைப் பார்',

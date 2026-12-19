@@ -384,8 +384,26 @@ async function cmdVerify() {
         throw new Error(`Missing expected PostgreSQL reporting view: public.${v}`);
       }
     }
+    const expectedReliabilityIndexes = [
+      'idx_audit_logs_actor_auth_lockout',
+      'idx_notifications_org_user_active',
+      'idx_refresh_sessions_expires_active',
+      'idx_invoices_org_open_due',
+      'idx_expenses_org_open_due',
+      'idx_bed_reservations_expiry_open',
+    ];
+    const indexRes = await client.query(
+      "SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND indexname = ANY($1::text[])",
+      [expectedReliabilityIndexes],
+    );
+    if (indexRes.rows.length !== expectedReliabilityIndexes.length) {
+      const foundIdx = new Set(indexRes.rows.map((r) => r.indexname));
+      const missingIdx = expectedReliabilityIndexes.filter((name) => !foundIdx.has(name));
+      throw new Error(`Missing expected Phase 15 reliability indexes: ${missingIdx.join(', ')}`);
+    }
+
     console.log(
-      `Schema verification passed: ${expectedTables.length} tables, ${expectedViews.length} reporting views, ${rolesCount.rows[0].cnt} system roles, ${permsCount.rows[0].cnt} permissions, RLS active on ${rlsRequired.length} tables.`,
+      `Schema verification passed: ${expectedTables.length} tables, ${expectedViews.length} reporting views, ${rolesCount.rows[0].cnt} system roles, ${permsCount.rows[0].cnt} permissions, RLS active on ${rlsRequired.length} tables, ${expectedReliabilityIndexes.length} Phase 15 reliability indexes.`,
     );
   });
 }

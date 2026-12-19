@@ -17,13 +17,13 @@ async function start(): Promise<void> {
   const app = await buildApp({ env });
 
   let shuttingDown = false;
-  const shutdown = async (signal: string): Promise<void> => {
+  const shutdown = async (signal: string, exitCode = 0): Promise<void> => {
     if (shuttingDown) return;
     shuttingDown = true;
     app.log.info({ signal }, 'Received shutdown signal, closing Roomorah API gracefully');
     try {
       await app.close();
-      process.exit(0);
+      process.exit(exitCode);
     } catch (error) {
       app.log.error({ err: error }, 'Error during graceful shutdown');
       process.exit(1);
@@ -35,6 +35,13 @@ async function start(): Promise<void> {
   });
   process.on('SIGTERM', () => {
     void shutdown('SIGTERM');
+  });
+  process.on('unhandledRejection', (reason) => {
+    app.log.error({ err: reason }, 'Unhandled promise rejection captured in Roomorah API');
+  });
+  process.on('uncaughtException', (error) => {
+    app.log.fatal({ err: error }, 'Uncaught exception in Roomorah API, initiating shutdown');
+    void shutdown('uncaughtException', 1);
   });
 
   try {

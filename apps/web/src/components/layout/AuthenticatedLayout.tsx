@@ -6,6 +6,7 @@ import {
   BriefcaseBusiness,
   Building2,
   CalendarClock,
+  CheckCheck,
   CreditCard,
   FileBarChart2,
   Globe,
@@ -17,6 +18,7 @@ import {
   MessageSquareWarning,
   Moon,
   Receipt,
+  RefreshCw,
   Search,
   Settings,
   Sparkles,
@@ -26,14 +28,14 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLocale } from '../../contexts/LocaleContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useWorkspaceFilter } from '../../contexts/WorkspaceFilterContext';
 import { apiClient } from '../../lib/api';
-import { Badge, Dropdown, Tooltip, cn, useToast } from '../ui';
+import { AppErrorBoundary, Badge, Dropdown, Spinner, Tooltip, cn, useToast } from '../ui';
 import { BrandLogo } from './BrandLogo';
 
 const FUTURE_NAV_ITEMS = [
@@ -65,6 +67,7 @@ export function AuthenticatedLayout({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifDrawerOpen, setNotifDrawerOpen] = useState(false);
+  const [notifLoading, setNotifLoading] = useState(false);
 
   const isTenant = activeWorkspace?.role.name === 'TENANT';
 
@@ -223,13 +226,52 @@ export function AuthenticatedLayout({ children }: { children: ReactNode }) {
     }
   };
 
+  const refreshNotifications = useCallback(async () => {
+    if (!activeWorkspace?.organization.id) return;
+    setNotifLoading(true);
+    try {
+      const res = await apiClient.getMemberNotifications();
+      if (res?.data && Array.isArray(res.data.items)) {
+        setNotifications(res.data);
+      }
+    } catch {
+      // Background sync stays non-blocking across test harnesses and cold-start retries
+    } finally {
+      setNotifLoading(false);
+    }
+  }, [activeWorkspace?.organization.id, setNotifications]);
+
+  useEffect(() => {
+    void refreshNotifications();
+    const timer = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        void refreshNotifications();
+      }
+    }, 60_000);
+    return () => clearInterval(timer);
+  }, [refreshNotifications]);
+
   const handleMarkNotifRead = async (id: string) => {
     try {
-      const res = await apiClient.markNotificationRead(id);
+      const res = await apiClient.markMemberNotificationRead(id);
       if (notifications) {
         setNotifications({
           items: notifications.items.map((n) => (n.id === id ? { ...n, isRead: true } : n)),
           unreadCount: res.data.unreadCount,
+        });
+      }
+    } catch {
+      // Ignore transient errors
+    }
+  };
+
+  const handleMarkAllNotifRead = async () => {
+    try {
+      await apiClient.markAllMemberNotificationsRead();
+      if (notifications) {
+        setNotifications({
+          items: notifications.items.map((n) => ({ ...n, isRead: true })),
+          unreadCount: 0,
         });
       }
     } catch {
@@ -252,19 +294,19 @@ export function AuthenticatedLayout({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col bg-surface-canvas text-ink-primary">
       <header className="sticky top-0 z-40 border-b border-line-subtle bg-surface-card/95 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <button
               type="button"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-label={mobileMenuOpen ? t('common.closeMenu') : t('common.openMenu')}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-line-subtle bg-surface-card lg:hidden"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line-subtle bg-surface-card lg:hidden"
             >
               {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
 
-            <Link to={localizedPath('/app')} aria-label="Roomorah Workspace">
-              <BrandLogo />
+            <Link to={localizedPath('/app')} aria-label="Roomorah Workspace" className="shrink-0">
+              <BrandLogo hideTextOnMobile />
             </Link>
 
             {orgOptions.length > 0 && activeWorkspace && (
@@ -305,7 +347,7 @@ export function AuthenticatedLayout({ children }: { children: ReactNode }) {
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {hasPermission('owner_dashboard.view') && (
               <div className="relative hidden md:block">
                 <Search
@@ -323,32 +365,60 @@ export function AuthenticatedLayout({ children }: { children: ReactNode }) {
               </div>
             )}
 
-            {hasPermission('owner_dashboard.view') && (
-              <div className="relative">
-                <button
-                  type="button"
-                  aria-label={t('dashboard.topNav.notifications')}
-                  aria-expanded={notifDrawerOpen}
-                  onClick={() => setNotifDrawerOpen((prev) => !prev)}
-                  className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-line-subtle bg-surface-card text-ink-primary hover:bg-surface-subtle transition-colors"
-                >
-                  <Bell className="h-4 w-4" aria-hidden="true" />
-                  {unreadCount > 0 && (
-                    <span
-                      data-testid="navbar-unread-badge"
-                      className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold text-white"
-                    >
-                      {unreadCount}
-                    </span>
-                  )}
-                </button>
+            <div className="relative">
+              <button
+                type="button"
+                aria-label={t('dashboard.topNav.notifications')}
+                aria-expanded={notifDrawerOpen}
+                data-testid="navbar-notifications-btn"
+                onClick={() => {
+                  const nextOpen = !notifDrawerOpen;
+                  setNotifDrawerOpen(nextOpen);
+                  if (nextOpen) {
+                    void refreshNotifications();
+                  }
+                }}
+                className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-line-subtle bg-surface-card text-ink-primary hover:bg-surface-subtle transition-colors"
+              >
+                <Bell className="h-4 w-4" aria-hidden="true" />
+                {unreadCount > 0 && (
+                  <span
+                    data-testid="navbar-unread-badge"
+                    className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold text-white"
+                  >
+                    {unreadCount}
+                  </span>
+                )}
+              </button>
 
-                {notifDrawerOpen && (
-                  <div className="absolute right-0 z-50 mt-2 w-80 rounded-2xl border border-line-subtle bg-surface-elevated p-4 shadow-elevated">
-                    <div className="flex items-center justify-between">
-                      <p className="text-sm font-semibold text-ink-primary">
-                        {t('dashboard.notifications.title')}
-                      </p>
+              {notifDrawerOpen && (
+                <div
+                  data-testid="navbar-notifications-drawer"
+                  className="absolute right-0 z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-line-subtle bg-surface-elevated p-4 shadow-elevated"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm font-semibold text-ink-primary">
+                      {t('dashboard.notifications.title')}
+                    </p>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        aria-label={t('dashboard.notifications.refresh')}
+                        onClick={() => void refreshNotifications()}
+                        className="rounded-lg p-1 text-ink-muted hover:bg-surface-subtle"
+                      >
+                        <RefreshCw className={cn('h-3.5 w-3.5', notifLoading && 'animate-spin')} />
+                      </button>
+                      {unreadCount > 0 && (
+                        <button
+                          type="button"
+                          aria-label={t('dashboard.notifications.markAllRead')}
+                          onClick={() => void handleMarkAllNotifRead()}
+                          className="rounded-lg p-1 text-ink-muted hover:bg-surface-subtle"
+                        >
+                          <CheckCheck className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                       <button
                         type="button"
                         aria-label={t('common.close')}
@@ -358,47 +428,56 @@ export function AuthenticatedLayout({ children }: { children: ReactNode }) {
                         <X className="h-4 w-4" />
                       </button>
                     </div>
-                    <div className="mt-3 max-h-72 space-y-2 overflow-y-auto">
-                      {!notifications || notifications.items.length === 0 ? (
-                        <p className="text-xs text-ink-secondary">
-                          {t('dashboard.notifications.empty')}
-                        </p>
-                      ) : (
-                        notifications.items.map((n) => (
-                          <div
-                            key={n.id}
-                            className="rounded-xl border border-line-subtle bg-surface-card p-2.5 text-xs"
-                          >
-                            <p className="font-semibold text-ink-primary">{n.title}</p>
-                            <p className="mt-0.5 text-ink-secondary">{n.message}</p>
-                            <div className="mt-2 flex items-center justify-between gap-2">
-                              {n.actionPath && (
-                                <Link
-                                  to={localizedPath(n.actionPath)}
-                                  onClick={() => setNotifDrawerOpen(false)}
-                                  className="font-semibold text-brand-600 hover:underline dark:text-brand-400"
-                                >
-                                  {t('common.learnMore')}
-                                </Link>
-                              )}
-                              {!n.isRead && (
-                                <button
-                                  type="button"
-                                  onClick={() => void handleMarkNotifRead(n.id)}
-                                  className="font-semibold text-ink-muted hover:text-ink-primary"
-                                >
-                                  {t('dashboard.notifications.markRead')}
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        ))
-                      )}
-                    </div>
                   </div>
-                )}
-              </div>
-            )}
+                  <div className="mt-3 max-h-72 space-y-2 overflow-y-auto">
+                    {notifLoading && !notifications ? (
+                      <div className="py-4 text-center">
+                        <Spinner label={t('common.loading')} />
+                      </div>
+                    ) : !notifications || notifications.items.length === 0 ? (
+                      <p className="text-xs text-ink-secondary">
+                        {t('dashboard.notifications.empty')}
+                      </p>
+                    ) : (
+                      notifications.items.map((n) => (
+                        <div
+                          key={n.id}
+                          className={cn(
+                            'rounded-xl border p-2.5 text-xs',
+                            n.isRead
+                              ? 'border-line-subtle bg-surface-card opacity-80'
+                              : 'border-amber-300/70 bg-amber-50/40 dark:border-amber-700/40 dark:bg-amber-950/20',
+                          )}
+                        >
+                          <p className="font-semibold text-ink-primary">{n.title}</p>
+                          <p className="mt-0.5 text-ink-secondary">{n.message}</p>
+                          <div className="mt-2 flex items-center justify-between gap-2">
+                            {n.actionPath && (
+                              <Link
+                                to={localizedPath(n.actionPath)}
+                                onClick={() => setNotifDrawerOpen(false)}
+                                className="font-semibold text-brand-600 hover:underline dark:text-brand-400"
+                              >
+                                {t('common.learnMore')}
+                              </Link>
+                            )}
+                            {!n.isRead && (
+                              <button
+                                type="button"
+                                onClick={() => void handleMarkNotifRead(n.id)}
+                                className="font-semibold text-ink-muted hover:text-ink-primary"
+                              >
+                                {t('dashboard.notifications.markRead')}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
 
             <Dropdown
               label={activeLocaleMeta.nativeLabel}
@@ -554,7 +633,7 @@ export function AuthenticatedLayout({ children }: { children: ReactNode }) {
         )}
 
         <main id="main-content" className="min-w-0 flex-1">
-          {children}
+          <AppErrorBoundary homeHref={localizedPath('/app')}>{children}</AppErrorBoundary>
         </main>
       </div>
     </div>

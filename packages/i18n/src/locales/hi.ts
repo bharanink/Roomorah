@@ -683,7 +683,13 @@ export const hi: Record<TranslationKey, string> = {
   'dashboard.notifications.empty': 'सब ठीक है — अभी कोई सक्रिय अलर्ट नहीं है।',
   'dashboard.notifications.markRead': 'पढ़ा हुआ चिह्नित करें',
   'dashboard.notifications.markAllRead': 'सभी पढ़ा हुआ चिह्नित करें',
+  'dashboard.notifications.refresh': 'अलर्ट ताज़ा करें',
   'dashboard.notifications.unreadCount': '{{count}} अपठित',
+  'errorBoundary.title': 'इस स्क्रीन को लोड करने में कुछ समस्या आई',
+  'errorBoundary.description':
+    'एक अनपेक्षित इंटरफ़ेस त्रुटि हुई। आपका सत्र और डेटा सुरक्षित है — इस दृश्य को पुनः लोड करें या डैशबोर्ड पर लौटें।',
+  'errorBoundary.reload': 'पुनः लोड करें',
+  'errorBoundary.goDashboard': 'डैशबोर्ड पर जाएं',
   'dashboard.quickActions.title': 'त्वरित कार्य',
   'dashboard.quickActions.addProperty': 'प्रॉपर्टी जोड़ें',
   'dashboard.quickActions.viewProperties': 'प्रॉपर्टीज़ देखें',

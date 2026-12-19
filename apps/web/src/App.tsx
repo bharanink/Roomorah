@@ -4,7 +4,7 @@ import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { AuthenticatedLayout } from './components/layout/AuthenticatedLayout';
 import { PublicLayout } from './components/layout/PublicLayout';
 import { BackendWakeBanner } from './components/layout/BackendWakeBanner';
-import { ToastProvider } from './components/ui';
+import { AppErrorBoundary, ToastProvider } from './components/ui';
 import { AuthProvider } from './contexts/AuthContext';
 import { LocaleProvider } from './contexts/LocaleContext';
 import { ThemeProvider } from './contexts/ThemeContext';
@@ -633,7 +633,9 @@ export function App() {
   return (
     <BrowserRouter>
       <AppProviders>
-        <AppRoutes />
+        <AppErrorBoundary homeHref="/">
+          <AppRoutes />
+        </AppErrorBoundary>
       </AppProviders>
     </BrowserRouter>
   );

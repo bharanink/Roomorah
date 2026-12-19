@@ -46,7 +46,38 @@ import { SeoHead } from '../../seo/SeoHead';
 function FallbackDashboard() {
   const { user, activeWorkspace, hasPermission } = useAuth();
   const { t, localizedPath } = useLocale();
+  const { notifications, setNotifications } = useWorkspaceFilter();
   const orgName = activeWorkspace?.organization.name ?? 'Roomorah';
+
+  const handleFallbackMarkRead = async (id: string) => {
+    try {
+      const res = await apiClient.markMemberNotificationRead(id);
+      if (notifications) {
+        setNotifications({
+          items: notifications.items.map((item) =>
+            item.id === id ? { ...item, isRead: true } : item,
+          ),
+          unreadCount: res.data.unreadCount,
+        });
+      }
+    } catch {
+      // Non-blocking fallback update
+    }
+  };
+
+  const handleFallbackMarkAllRead = async () => {
+    try {
+      await apiClient.markAllMemberNotificationsRead();
+      if (notifications) {
+        setNotifications({
+          items: notifications.items.map((item) => ({ ...item, isRead: true })),
+          unreadCount: 0,
+        });
+      }
+    } catch {
+      // Non-blocking fallback update
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -129,6 +160,14 @@ function FallbackDashboard() {
           </CardContent>
         </Card>
       </div>
+
+      {notifications && (
+        <NotificationsCard
+          notifications={notifications}
+          onMarkRead={handleFallbackMarkRead}
+          onMarkAllRead={handleFallbackMarkAllRead}
+        />
+      )}
     </div>
   );
 }

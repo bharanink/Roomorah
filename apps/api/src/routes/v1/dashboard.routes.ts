@@ -323,4 +323,63 @@ export async function registerDashboardRoutes(
       return buildSuccessResponse({ preference }, request.id, env.API_VERSION);
     },
   );
+
+  // Role-aware in-app notifications accessible to all active workspace members (Owners, Staff & Tenants)
+  fastify.get(
+    '/notifications',
+    {
+      preHandler: [authenticate],
+      schema: {
+        tags: ['Dashboard'],
+        summary: 'List role-scoped active in-app notifications for the current member',
+      },
+    },
+    async (request) => {
+      const orgId = requireActiveOrganizationId(request);
+      const payload = await dashboardService.getMemberNotifications(request.auth!.userId, orgId);
+      return buildSuccessResponse(payload, request.id, env.API_VERSION);
+    },
+  );
+
+  fastify.patch<{ Params: { notificationId: string } }>(
+    '/notifications/:notificationId/read',
+    {
+      preHandler: [authenticate],
+      schema: {
+        tags: ['Dashboard'],
+        summary: 'Mark an in-app member notification as read',
+      },
+    },
+    async (request) => {
+      verifyCsrfIfCookieAuth(request);
+      const orgId = requireActiveOrganizationId(request);
+      const notificationId = parseUuidParam(request.params.notificationId, 'notificationId');
+      const payload = await dashboardService.markMemberNotificationRead(
+        request.auth!.userId,
+        orgId,
+        notificationId,
+      );
+      return buildSuccessResponse(payload, request.id, env.API_VERSION);
+    },
+  );
+
+  fastify.post(
+    '/notifications/read-all',
+    {
+      preHandler: [authenticate],
+      schema: {
+        tags: ['Dashboard'],
+        summary: 'Mark all active in-app notifications for the current member as read',
+      },
+    },
+    async (request) => {
+      verifyCsrfIfCookieAuth(request);
+      const orgId = requireActiveOrganizationId(request);
+      const payload = await dashboardService.markAllMemberNotificationsRead(
+        request.auth!.userId,
+        orgId,
+      );
+      return buildSuccessResponse(payload, request.id, env.API_VERSION);
+    },
+  );
 }
