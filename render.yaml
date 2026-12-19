@@ -1,0 +1,80 @@
+# Render Blueprint for Roomorah Fastify API (₹0/month Free Web Service)
+# Connect repository in Render Dashboard -> Blueprints or New Web Service.
+
+services:
+  - type: web
+    name: roomorah-api
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: pnpm install --no-frozen-lockfile && pnpm build:packages && pnpm db:generate && pnpm build:api
+    startCommand: pnpm --filter @roomorah/api start
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: API_HOST
+        value: 0.0.0.0
+      - key: API_VERSION
+        value: 0.1.0
+      - key: LOG_LEVEL
+        value: info
+      - key: TRUST_PROXY
+        value: 'true'
+      - key: ENABLE_SWAGGER
+        value: 'false'
+      - key: RATE_LIMIT_MAX
+        value: '180'
+      - key: DB_APP_ROLE
+        value: roomorah_app
+      - key: COOKIE_SECURE
+        value: 'true'
+      - key: COOKIE_SAME_SITE
+        value: none
+      - key: ACCESS_TOKEN_TTL_SECONDS
+        value: '900'
+      - key: REFRESH_TOKEN_TTL_DAYS
+        value: '30'
+      - key: STORAGE_PROVIDER
+        value: supabase
+      - key: SUPABASE_URL
+        value: https://fnaxjakgdhfwljqylppd.supabase.co
+      - key: SUPABASE_STORAGE_BUCKET
+        value: roomorah-business-logos
+      - key: RAZORPAY_MODE
+        value: test
+      - key: WHATSAPP_PROVIDER
+        value: none
+      # Set these securely in Render Dashboard (never commit secret values):
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: APP_PUBLIC_URL
+        sync: false
+      - key: EMAIL_PROVIDER
+        value: smtp
+      - key: EMAIL_FROM
+        value: Roomorah <no-reply@roomorah.in>
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: '587'
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false

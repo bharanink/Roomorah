@@ -58,6 +58,7 @@ export interface BuildAppOptions {
   razorpayAdapter?: RazorpayAdapter;
   whatsappAdapter?: WhatsappAdapter;
   logger?: boolean;
+  enableGlobalRateLimit?: boolean;
 }
 
 export async function buildApp(options: BuildAppOptions): Promise<FastifyInstance> {
@@ -72,6 +73,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const whatsappAdapter = options.whatsappAdapter ?? createWhatsappAdapter(env);
 
   const app = Fastify({
+    trustProxy: env.TRUST_PROXY,
     logger:
       options.logger === false
         ? false
@@ -80,9 +82,12 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
             redact: [
               'req.headers.authorization',
               'req.headers.cookie',
+              'req.headers["x-csrf-token"]',
+              'req.headers["x-razorpay-signature"]',
               'req.body.password',
               'req.body.confirmPassword',
               'req.body.newPassword',
+              'req.body.refreshToken',
               'req.body.token',
               'req.query.token',
             ],
@@ -108,8 +113,13 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       files: 1,
     },
   });
+  const globalRateLimitEnabled = options.enableGlobalRateLimit ?? env.NODE_ENV !== 'test';
   await app.register(rateLimit, {
-    global: false,
+    global: globalRateLimitEnabled,
+    max: env.RATE_LIMIT_MAX,
+    timeWindow: '1 minute',
+    allowList: (request) =>
+      request.url.startsWith('/api/v1/health') || request.url.startsWith('/api/v1/ready'),
   });
 
   await app.register(helmet, {
@@ -139,143 +149,157 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     ],
   });
 
-  await app.register(swagger, {
-    openapi: {
-      openapi: '3.0.3',
-      info: {
-        title: 'Roomorah API',
-        description:
-          'Phase 6 REST API for Roomorah — Authentication, Multi-Tenancy, RBAC, Properties, Dashboard, Room/Bed Inventory & Tenant Management.',
-        version: env.API_VERSION,
+  if (env.ENABLE_SWAGGER) {
+    await app.register(swagger, {
+      openapi: {
+        openapi: '3.0.3',
+        info: {
+          title: 'Roomorah API',
+          description:
+            'REST API for Roomorah — Authentication, Multi-Tenancy, RBAC, Properties, Dashboard, Room/Bed Inventory, Tenants, Billing, Payments, Expenses, Staff & Business Intelligence.',
+          version: env.API_VERSION,
+        },
+        servers: [
+          {
+            url: `http://localhost:${env.API_PORT}`,
+            description: 'Local development server',
+          },
+        ],
+        tags: [
+          { name: 'System', description: 'Health, readiness, and API version endpoints' },
+          { name: 'Public', description: 'Public website intake endpoints' },
+          {
+            name: 'Authentication',
+            description: 'Roomorah authentication, sessions, and recovery',
+          },
+          {
+            name: 'Organizations',
+            description: 'Multi-tenant organization management & switching',
+          },
+          { name: 'RBAC', description: 'Organization membership, roles, and permissions' },
+          {
+            name: 'Business Profile',
+            description: 'Organization PG business profile and private logo upload',
+          },
+          {
+            name: 'Properties',
+            description: 'Multi-property PG registration and status management',
+          },
+          {
+            name: 'Property Settings',
+            description: 'Per-property operational policies and amenities',
+          },
+          {
+            name: 'Organization Preferences',
+            description: 'INR financial defaults and billing settings',
+          },
+          { name: 'Onboarding', description: 'Multi-step organization onboarding progress' },
+          { name: 'Dashboard', description: 'Owner dashboard KPIs, analytics, activity & alerts' },
+          { name: 'Buildings', description: 'PG property building structure management' },
+          { name: 'Floors', description: 'Building floor configuration management' },
+          { name: 'Rooms', description: 'Room inventory, capacity, amenities & photos' },
+          { name: 'Beds', description: 'Individual bed inventory and occupancy status management' },
+          { name: 'Occupancy', description: 'Real-time calculated room and bed availability' },
+          { name: 'Pricing', description: 'Room-type pricing defaults and pricing audit history' },
+          {
+            name: 'Tenants',
+            description: 'Tenant registration, directory, status governance, notes & exports',
+          },
+          {
+            name: 'Tenant Documents',
+            description: 'Private identity/verification documents and signed download URLs',
+          },
+          {
+            name: 'Allocations',
+            description:
+              'Bed allocations, check-ins, check-outs, transfers, and allocation history',
+          },
+          {
+            name: 'Reservations',
+            description: 'Future bed reservations, automatic expiry, and allocation conversion',
+          },
+          {
+            name: 'Availability',
+            description: 'Real-time bed availability overview and daily/weekly/monthly calendar',
+          },
+          {
+            name: 'Rent & Billing',
+            description:
+              'Hierarchical rent configuration, billing cycles, invoices, discounts, late fees, and ledgers',
+          },
+          {
+            name: 'Utilities',
+            description:
+              'Meter-based electricity & water utility readings and tenant charge splits',
+          },
+          {
+            name: 'Payments',
+            description:
+              'Offline/online payment collection, Razorpay gateway checkout, partial payments & reversals',
+          },
+          {
+            name: 'Receipts',
+            description: 'Immutable payment receipts and %PDF-1.4 downloads',
+          },
+          {
+            name: 'Refunds',
+            description: 'Full and partial payment refunds via gateway or offline channels',
+          },
+          {
+            name: 'Reconciliation',
+            description: 'Gateway, UPI, bank and manual transaction matching and unmatched queues',
+          },
+          {
+            name: 'Reminders',
+            description:
+              'Configurable payment reminders across in-app, email and WhatsApp channels',
+          },
+          {
+            name: 'Webhooks',
+            description: 'Signed external payment gateway webhook endpoints',
+          },
+          {
+            name: 'Expenses',
+            description: 'Expense CRUD, categories, approvals, attachments and recurring schedules',
+          },
+          {
+            name: 'Vendors',
+            description: 'Vendor directory, RBAC-protected payment details, and statements',
+          },
+          {
+            name: 'Maintenance',
+            description: 'Room and bed maintenance requests and linked asset/repair expenses',
+          },
+          {
+            name: 'Salaries',
+            description: 'Restricted staff salary expense recording and property allocation',
+          },
+          {
+            name: 'Accounting',
+            description: 'Non-rent income, cash flow statements, and accrual vs cash P&L reports',
+          },
+          {
+            name: 'Staff',
+            description:
+              'Staff directory, designations, attendance, shifts, leave, salary structures, payroll and documents',
+          },
+          {
+            name: 'Reports',
+            description:
+              'Business intelligence, revenue/payment/occupancy/expense/financial/tenant/staff analytics & multi-format exports',
+          },
+        ],
       },
-      servers: [
-        {
-          url: `http://localhost:${env.API_PORT}`,
-          description: 'Local development server',
-        },
-      ],
-      tags: [
-        { name: 'System', description: 'Health, readiness, and API version endpoints' },
-        { name: 'Public', description: 'Public website intake endpoints' },
-        { name: 'Authentication', description: 'Roomorah authentication, sessions, and recovery' },
-        { name: 'Organizations', description: 'Multi-tenant organization management & switching' },
-        { name: 'RBAC', description: 'Organization membership, roles, and permissions' },
-        {
-          name: 'Business Profile',
-          description: 'Organization PG business profile and private logo upload',
-        },
-        { name: 'Properties', description: 'Multi-property PG registration and status management' },
-        {
-          name: 'Property Settings',
-          description: 'Per-property operational policies and amenities',
-        },
-        {
-          name: 'Organization Preferences',
-          description: 'INR financial defaults and billing settings',
-        },
-        { name: 'Onboarding', description: 'Multi-step organization onboarding progress' },
-        { name: 'Dashboard', description: 'Owner dashboard KPIs, analytics, activity & alerts' },
-        { name: 'Buildings', description: 'PG property building structure management' },
-        { name: 'Floors', description: 'Building floor configuration management' },
-        { name: 'Rooms', description: 'Room inventory, capacity, amenities & photos' },
-        { name: 'Beds', description: 'Individual bed inventory and occupancy status management' },
-        { name: 'Occupancy', description: 'Real-time calculated room and bed availability' },
-        { name: 'Pricing', description: 'Room-type pricing defaults and pricing audit history' },
-        {
-          name: 'Tenants',
-          description: 'Tenant registration, directory, status governance, notes & exports',
-        },
-        {
-          name: 'Tenant Documents',
-          description: 'Private identity/verification documents and signed download URLs',
-        },
-        {
-          name: 'Allocations',
-          description: 'Bed allocations, check-ins, check-outs, transfers, and allocation history',
-        },
-        {
-          name: 'Reservations',
-          description: 'Future bed reservations, automatic expiry, and allocation conversion',
-        },
-        {
-          name: 'Availability',
-          description: 'Real-time bed availability overview and daily/weekly/monthly calendar',
-        },
-        {
-          name: 'Rent & Billing',
-          description:
-            'Hierarchical rent configuration, billing cycles, invoices, discounts, late fees, and ledgers',
-        },
-        {
-          name: 'Utilities',
-          description: 'Meter-based electricity & water utility readings and tenant charge splits',
-        },
-        {
-          name: 'Payments',
-          description:
-            'Offline/online payment collection, Razorpay gateway checkout, partial payments & reversals',
-        },
-        {
-          name: 'Receipts',
-          description: 'Immutable payment receipts and %PDF-1.4 downloads',
-        },
-        {
-          name: 'Refunds',
-          description: 'Full and partial payment refunds via gateway or offline channels',
-        },
-        {
-          name: 'Reconciliation',
-          description: 'Gateway, UPI, bank and manual transaction matching and unmatched queues',
-        },
-        {
-          name: 'Reminders',
-          description: 'Configurable payment reminders across in-app, email and WhatsApp channels',
-        },
-        {
-          name: 'Webhooks',
-          description: 'Signed external payment gateway webhook endpoints',
-        },
-        {
-          name: 'Expenses',
-          description: 'Expense CRUD, categories, approvals, attachments and recurring schedules',
-        },
-        {
-          name: 'Vendors',
-          description: 'Vendor directory, RBAC-protected payment details, and statements',
-        },
-        {
-          name: 'Maintenance',
-          description: 'Room and bed maintenance requests and linked asset/repair expenses',
-        },
-        {
-          name: 'Salaries',
-          description: 'Restricted staff salary expense recording and property allocation',
-        },
-        {
-          name: 'Accounting',
-          description: 'Non-rent income, cash flow statements, and accrual vs cash P&L reports',
-        },
-        {
-          name: 'Staff',
-          description:
-            'Staff directory, designations, attendance, shifts, leave, salary structures, payroll and documents',
-        },
-        {
-          name: 'Reports',
-          description:
-            'Business intelligence, revenue/payment/occupancy/expense/financial/tenant/staff analytics & multi-format exports',
-        },
-      ],
-    },
-  });
+    });
 
-  await app.register(swaggerUi, {
-    routePrefix: '/api/v1/docs',
-    uiConfig: {
-      docExpansion: 'list',
-      deepLinking: false,
-    },
-  });
+    await app.register(swaggerUi, {
+      routePrefix: '/api/v1/docs',
+      uiConfig: {
+        docExpansion: 'list',
+        deepLinking: false,
+      },
+    });
+  }
 
   const systemService = new SystemService(env, dbProbe);
   const authService = new AuthService(prisma, env, emailAdapter);

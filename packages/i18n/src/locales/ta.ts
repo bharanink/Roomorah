@@ -42,6 +42,9 @@ export const ta: Record<TranslationKey, string> = {
   'common.offlineTitle': 'இணைய இணைப்பு இல்லை',
   'common.offlineDescription':
     'உங்கள் இணைய இணைப்பைச் சரிபார்க்கவும் அல்லது Roomorah API சேவையகம் இயங்குகிறதா எனப் பார்க்கவும்.',
+  'common.backendWakingTitle': 'Roomorah API சேவையகம் தொடங்கப்படுகிறது...',
+  'common.backendWakingDescription':
+    'இலவச ஹோஸ்டிங் ஓய்வுக்குப் பிறகு முதல் கோரிக்கை 20–45 வினாடிகள் ஆகலாம்.',
 
   // Navigation
   'nav.home': 'முகப்பு',

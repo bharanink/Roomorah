@@ -1,0 +1,147 @@
+name: Roomorah Zero-Cost Production CD
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target deployment environment
+        required: true
+        default: production
+        type: choice
+        options:
+          - production
+          - staging
+  push:
+    branches:
+      - main
+
+jobs:
+  predeploy-verify:
+    name: Build, Lint & Security Bundle Gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install workspace dependencies
+        run: pnpm install --no-frozen-lockfile
+      - name: Build packages, API, and Web
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'http://localhost:4000' }}
+          VITE_SITE_URL: ${{ vars.VITE_SITE_URL || 'https://roomorah.pages.dev' }}
+          VITE_APP_NAME: Roomorah
+        run: |
+          pnpm build:packages
+          pnpm db:generate
+          pnpm typecheck
+          pnpm lint
+          pnpm build:api
+          pnpm build:web
+      - name: Scan frontend dist bundle for secret exposure
+        run: |
+          node -e "
+            const fs = require('fs');
+            const path = require('path');
+            const dir = path.join('apps', 'web', 'dist');
+            const forbidden = ['SUPABASE_SERVICE_ROLE_KEY', 'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET', 'JWT_ACCESS_SECRET', 'DATABASE_URL', 'DIRECT_URL'];
+            const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
+            for (const file of walk(dir)) {
+              if (!/\.(js|css|html)$/i.test(file)) continue;
+              const txt = fs.readFileSync(file, 'utf8');
+              for (const k of forbidden) {
+                if (txt.includes(k)) {
+                  console.error('Forbidden backend key name leaked in web bundle:', k, file);
+                  process.exit(1);
+                }
+              }
+            }
+            console.log('Verified web bundle contains zero forbidden backend env keys.');
+          "
+
+  migrate-supabase:
+    name: Apply Non-Destructive Supabase SQL Migrations
+    needs: predeploy-verify
+    if: ${{ secrets.DIRECT_URL != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --no-frozen-lockfile
+      - name: Check migration status, apply pending SQL files & verify schema
+        env:
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+          DATABASE_URL: ${{ secrets.DIRECT_URL }}
+        run: |
+          pnpm db:status
+          pnpm db:migrate:apply
+          pnpm db:verify
+
+  deploy-cloudflare-pages:
+    name: Deploy Frontend to Cloudflare Pages
+    needs: predeploy-verify
+    if: ${{ vars.CLOUDFLARE_PAGES_ENABLED == 'true' && secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --no-frozen-lockfile
+      - name: Build production frontend bundle
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+          VITE_SITE_URL: ${{ vars.VITE_SITE_URL }}
+          VITE_APP_NAME: Roomorah
+        run: |
+          pnpm build:packages
+          pnpm build:web
+      - name: Publish dist to Cloudflare Pages
+        uses: cloudflare/pages-action@v1
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          projectName: ${{ vars.CLOUDFLARE_PAGES_PROJECT || 'roomorah-web' }}
+          directory: apps/web/dist
+          gitHubToken: ${{ secrets.GITHUB_TOKEN }}
+
+  trigger-render-backend:
+    name: Trigger Render Free Web Service Deploy
+    needs: predeploy-verify
+    if: ${{ secrets.RENDER_DEPLOY_HOOK_URL != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call Render Deploy Hook
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          curl --fail --silent --show-error -X POST "$RENDER_DEPLOY_HOOK_URL"
+
+  notify-on-failure:
+    name: Deployment Failure Notice
+    needs:
+      - predeploy-verify
+      - migrate-supabase
+      - deploy-cloudflare-pages
+      - trigger-render-backend
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Annotate failed deployment
+        run: |
+          echo "::error::Roomorah deployment failed in workflow run ${{ github.run_id }}. Inspect failing job logs before retrying."
+          exit 1

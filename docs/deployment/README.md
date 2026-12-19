@@ -110,3 +110,14 @@ pnpm dev:mobile
    - **Supabase Free Tier**: 500 MB database, 1 GB file storage, paused after 7 days of inactivity. Keep logos `<= 2 MB` (`PNG`, `JPEG`, `WebP`) and perform regular logical backups (`pg_dump`) + storage exports before exceeding free quotas.
    - **Render Free Web Service**: Spins down after idle periods (cold-start latency on first request). Keep connection pool sizes modest (`connection_limit=10`).
    - **Cloudflare Pages Free Tier**: Hosts static Vite bundle globally without commercial uptime SLA; use `VITE_API_BASE_URL` pointing to your Fastify origin.
+
+---
+
+## 7. Phase 13 Zero-Cost Cloud Deployment (Cloudflare Pages + Render Free + Supabase Free)
+
+- [Production Deployment Checklist (Cloudflare Pages, Render Free, Supabase, GitHub CD & AWS Migration)](./PRODUCTION_CHECKLIST.md)
+- [Backup & Disaster Recovery Guide + Restore Testing](./BACKUP_AND_RECOVERY.md)
+- Render Blueprint: `render.yaml`
+- GitHub Workflows: `.github/workflows/ci.yml` & `.github/workflows/deploy.yml`
+- Cloudflare Pages Static Routing & Security Headers: `apps/web/public/_redirects` & `apps/web/public/_headers`
+- Logical Backup & Scratch Restore Verification: `pnpm db:backup:verify`

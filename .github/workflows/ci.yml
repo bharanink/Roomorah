@@ -73,6 +73,26 @@ jobs:
       - name: Build API and Web
         run: pnpm build:api && pnpm build:web
 
+      - name: Verify zero secret leakage in Vite web bundle
+        run: |
+          node -e "
+            const fs = require('fs');
+            const path = require('path');
+            const dir = path.join('apps', 'web', 'dist');
+            const forbidden = ['SUPABASE_SERVICE_ROLE_KEY', 'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET', 'JWT_ACCESS_SECRET', 'DATABASE_URL', 'DIRECT_URL'];
+            const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
+            for (const file of walk(dir)) {
+              if (!/\.(js|css|html)$/i.test(file)) continue;
+              const txt = fs.readFileSync(file, 'utf8');
+              for (const k of forbidden) {
+                if (txt.includes(k)) {
+                  console.error('Forbidden backend key name leaked in web bundle:', k, file);
+                  process.exit(1);
+                }
+              }
+            }
+          "
+
       - name: Install Playwright Chromium
         run: pnpm --filter @roomorah/web exec playwright install --with-deps chromium
 

@@ -40,6 +40,15 @@ const envSchema = z
       .optional()
       .transform((val) => (val === undefined ? undefined : val === 'true')),
     COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).default('lax'),
+    TRUST_PROXY: z
+      .enum(['true', 'false'])
+      .optional()
+      .transform((val) => (val === undefined ? undefined : val === 'true')),
+    ENABLE_SWAGGER: z
+      .enum(['true', 'false'])
+      .optional()
+      .transform((val) => (val === undefined ? undefined : val === 'true')),
+    RATE_LIMIT_MAX: z.coerce.number().int().min(10).max(5000).default(180),
     EMAIL_PROVIDER: z.enum(['local', 'smtp', 'none']).default('local'),
     EMAIL_FROM: z.string().trim().min(3).default('Roomorah <no-reply@roomorah.in>'),
     SMTP_HOST: z.string().trim().optional(),
@@ -69,11 +78,24 @@ const envSchema = z
         message: 'JWT_ACCESS_SECRET (at least 32 chars) is required in production',
       });
     }
+    const effectiveCookieSecure = data.COOKIE_SECURE ?? data.NODE_ENV === 'production';
+    if (data.COOKIE_SAME_SITE === 'none' && !effectiveCookieSecure) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['COOKIE_SAME_SITE'],
+        message: 'COOKIE_SAME_SITE=none requires COOKIE_SECURE=true over HTTPS',
+      });
+    }
   });
 
-export type AppEnv = Omit<z.infer<typeof envSchema>, 'JWT_ACCESS_SECRET' | 'COOKIE_SECURE'> & {
+export type AppEnv = Omit<
+  z.infer<typeof envSchema>,
+  'JWT_ACCESS_SECRET' | 'COOKIE_SECURE' | 'TRUST_PROXY' | 'ENABLE_SWAGGER'
+> & {
   JWT_ACCESS_SECRET: string;
   COOKIE_SECURE: boolean;
+  TRUST_PROXY: boolean;
+  ENABLE_SWAGGER: boolean;
 };
 
 export class EnvValidationError extends Error {
@@ -90,7 +112,12 @@ export class EnvValidationError extends Error {
 const DEV_ONLY_FALLBACK_SECRET = 'roomorah-dev-only-jwt-secret-change-in-production-0001';
 
 export function parseEnv(rawEnv: Record<string, string | undefined> = process.env): AppEnv {
-  const result = envSchema.safeParse(rawEnv);
+  // Render injects PORT while local/Docker configs may specify API_PORT.
+  const normalizedEnv: Record<string, string | undefined> = {
+    ...rawEnv,
+    API_PORT: rawEnv.API_PORT || rawEnv.PORT || undefined,
+  };
+  const result = envSchema.safeParse(normalizedEnv);
   if (!result.success) {
     const issues = result.error.issues.map((issue) => ({
       path: issue.path.join('.') || 'env',
@@ -106,5 +133,7 @@ export function parseEnv(rawEnv: Record<string, string | undefined> = process.en
         ? result.data.JWT_ACCESS_SECRET
         : DEV_ONLY_FALLBACK_SECRET,
     COOKIE_SECURE: result.data.COOKIE_SECURE ?? result.data.NODE_ENV === 'production',
+    TRUST_PROXY: result.data.TRUST_PROXY ?? result.data.NODE_ENV === 'production',
+    ENABLE_SWAGGER: result.data.ENABLE_SWAGGER ?? result.data.NODE_ENV !== 'production',
   };
 }

@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { AuthenticatedLayout } from './components/layout/AuthenticatedLayout';
 import { PublicLayout } from './components/layout/PublicLayout';
+import { BackendWakeBanner } from './components/layout/BackendWakeBanner';
 import { ToastProvider } from './components/ui';
 import { AuthProvider } from './contexts/AuthContext';
 import { LocaleProvider } from './contexts/LocaleContext';
@@ -617,7 +618,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       <ThemeProvider>
         <ToastProvider>
           <LocaleProvider>
-            <AuthProvider>{children}</AuthProvider>
+            <AuthProvider>
+              {children}
+              <BackendWakeBanner />
+            </AuthProvider>
           </LocaleProvider>
         </ToastProvider>
       </ThemeProvider>

@@ -28,7 +28,8 @@
     "db:migrate:create": "node infrastructure/scripts/db-migrate.mjs create",
     "db:migrate:apply": "node infrastructure/scripts/db-migrate.mjs apply",
     "db:verify": "node infrastructure/scripts/db-migrate.mjs verify",
-    "db:seed": "node infrastructure/scripts/db-migrate.mjs seed"
+    "db:seed": "node infrastructure/scripts/db-migrate.mjs seed",
+    "db:backup:verify": "node infrastructure/scripts/backup-verify.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.18.0",

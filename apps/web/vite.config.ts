@@ -11,6 +11,17 @@ export default defineConfig({
     port: 4173,
     host: true,
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'react-vendor': ['react', 'react-dom', 'react-router-dom'],
+          'query-forms': ['@tanstack/react-query', 'react-hook-form', '@hookform/resolvers', 'zod'],
+          'ui-icons': ['lucide-react'],
+        },
+      },
+    },
+  },
   test: {
     environment: 'jsdom',
     globals: true,

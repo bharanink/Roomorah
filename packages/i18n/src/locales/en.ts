@@ -40,6 +40,9 @@ export const en = {
   'common.offlineTitle': 'You appear to be offline',
   'common.offlineDescription':
     'Check your internet connection or verify that the Roomorah API server is reachable.',
+  'common.backendWakingTitle': 'Waking up Roomorah backend server...',
+  'common.backendWakingDescription':
+    'Our free-tier API service is starting up after idle time. This first request can take 20–45 seconds.',
 
   // Navigation
   'nav.home': 'Home',

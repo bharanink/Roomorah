@@ -42,6 +42,10 @@ export const hi: Record<TranslationKey, string> = {
   'common.offlineTitle': 'आप ऑफ़लाइन प्रतीत होते हैं',
   'common.offlineDescription':
     'कृपया अपना इंटरनेट कनेक्शन जांचें या सुनिश्चित करें कि Roomorah API सर्वर उपलब्ध है।',
+  'common.backendWakingTitle': 'Roomorah बैकएंड सर्वर शुरू हो रहा है...',
+  'common.backendWakingDescription': 'निःशुल्क होस्टिंग निष्क्रियता के बाद पहला अनुरोध 20–45 सेकंड ले सकता है।',
+  'common.backendWakingTitle': 'Roomorah बैकएंड सर्वर शुरू हो रहा है...',
+  'common.backendWakingDescription': 'निःशुल्क होस्टिंग निष्क्रियता के बाद पहला अनुरोध 20–45 सेकंड ले सकता है।',
 
   // Navigation
   'nav.home': 'होम',
