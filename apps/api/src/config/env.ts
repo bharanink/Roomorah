@@ -86,6 +86,18 @@ const envSchema = z
         message: 'COOKIE_SAME_SITE=none requires COOKIE_SECURE=true over HTTPS',
       });
     }
+    if (
+      data.NODE_ENV === 'production' &&
+      data.CORS_ORIGIN.split(',')
+        .map((o) => o.trim())
+        .includes('*')
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['CORS_ORIGIN'],
+        message: 'Wildcard CORS_ORIGIN (*) is prohibited in production',
+      });
+    }
   });
 
 export type AppEnv = Omit<

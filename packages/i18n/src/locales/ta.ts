@@ -308,6 +308,8 @@ export const ta: Record<TranslationKey, string> = {
   'validation.messageMax': 'செய்தி 2000 எழுத்துகளுக்கு மிகாமல் இருக்க வேண்டும்.',
   'validation.passwordMin': 'கடவுச்சொல் குறைந்தது 8 எழுத்துகள் இருக்க வேண்டும்.',
   'validation.passwordMax': 'கடவுச்சொல் 128 எழுத்துகளுக்கு மிகாமல் இருக்க வேண்டும்.',
+  'validation.passwordComplexity':
+    'கடவுச்சொல்லில் பெரிய எழுத்து, சிறிய எழுத்து மற்றும் ஒரு எண் இருக்க வேண்டும்.',
   'validation.passwordRequired': 'உங்கள் கடவுச்சொல்லை உள்ளிடவும்.',
   'validation.confirmPasswordRequired': 'உங்கள் கடவுச்சொல்லை உறுதிப்படுத்தவும்.',
   'validation.passwordsMismatch': 'கடவுச்சொற்கள் பொருந்தவில்லை.',

@@ -318,6 +318,8 @@ export const en = {
   'validation.messageMax': 'Message must be 2000 characters or fewer.',
   'validation.passwordMin': 'Password must be at least 8 characters.',
   'validation.passwordMax': 'Password must be 128 characters or fewer.',
+  'validation.passwordComplexity':
+    'Password must include uppercase letters, lowercase letters, and a number.',
   'validation.passwordRequired': 'Please enter your password.',
   'validation.confirmPasswordRequired': 'Please confirm your password.',
   'validation.passwordsMismatch': 'Passwords do not match.',

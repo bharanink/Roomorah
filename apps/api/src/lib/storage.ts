@@ -101,6 +101,31 @@ export function extensionForDocumentMime(mimeType: AllowedDocumentMime): string 
   return MIME_TO_EXT[mimeType];
 }
 
+export function sanitizeDownloadFilename(
+  raw: string | null | undefined,
+  fallback = 'document',
+): string {
+  const base = path.posix.basename((raw ?? '').replace(/\\/g, '/'));
+  const cleaned = base
+    .replace(/[\r\n\0"';<>]/g, '')
+    .replace(/[^A-Za-z0-9._-]/g, '_')
+    .replace(/^\.+/, '')
+    .slice(0, 120);
+  return cleaned || fallback;
+}
+
+export function resolveSafeRequestOrigin(
+  request: { protocol: string; headers: { host?: unknown } },
+  fallbackPort: number,
+): string {
+  const protocol = request.protocol === 'https' ? 'https' : 'http';
+  const rawHost = typeof request.headers.host === 'string' ? request.headers.host.trim() : '';
+  const safeHost = /^[a-z0-9.-]+(:\d{1,5})?$/i.test(rawHost)
+    ? rawHost
+    : `127.0.0.1:${fallbackPort}`;
+  return `${protocol}://${safeHost}`;
+}
+
 export function validateLogoFile(
   buffer: Buffer,
   declaredMimeType?: string,

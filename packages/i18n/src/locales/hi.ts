@@ -44,8 +44,6 @@ export const hi: Record<TranslationKey, string> = {
     'कृपया अपना इंटरनेट कनेक्शन जांचें या सुनिश्चित करें कि Roomorah API सर्वर उपलब्ध है।',
   'common.backendWakingTitle': 'Roomorah बैकएंड सर्वर शुरू हो रहा है...',
   'common.backendWakingDescription': 'निःशुल्क होस्टिंग निष्क्रियता के बाद पहला अनुरोध 20–45 सेकंड ले सकता है।',
-  'common.backendWakingTitle': 'Roomorah बैकएंड सर्वर शुरू हो रहा है...',
-  'common.backendWakingDescription': 'निःशुल्क होस्टिंग निष्क्रियता के बाद पहला अनुरोध 20–45 सेकंड ले सकता है।',
 
   // Navigation
   'nav.home': 'होम',
@@ -304,6 +302,7 @@ export const hi: Record<TranslationKey, string> = {
   'validation.messageMax': 'संदेश 2000 अक्षरों या उससे कम होना चाहिए।',
   'validation.passwordMin': 'पासवर्ड कम से कम 8 अक्षरों का होना चाहिए।',
   'validation.passwordMax': 'पासवर्ड 128 अक्षरों या उससे कम होना चाहिए।',
+  'validation.passwordComplexity': 'पासवर्ड में बड़े अक्षर, छोटे अक्षर और एक अंक शामिल होना चाहिए।',
   'validation.passwordRequired': 'कृपया अपना पासवर्ड दर्ज करें।',
   'validation.confirmPasswordRequired': 'कृपया अपने पासवर्ड की पुष्टि करें।',
   'validation.passwordsMismatch': 'पासवर्ड मेल नहीं खाते।',

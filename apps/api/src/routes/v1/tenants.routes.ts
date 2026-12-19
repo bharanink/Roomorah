@@ -14,6 +14,7 @@ import { z, type ZodTypeAny } from 'zod';
 import type { AppEnv } from '../../config/env.js';
 import { badRequest, forbidden } from '../../lib/errors.js';
 import { buildSuccessResponse } from '../../lib/response.js';
+import { resolveSafeRequestOrigin, sanitizeDownloadFilename } from '../../lib/storage.js';
 import { verifyCsrfIfCookieAuth } from '../../plugins/auth.js';
 import type { TenantService } from '../../services/tenant.service.js';
 
@@ -475,7 +476,7 @@ export async function registerTenantRoutes(
       const orgId = requireActiveOrganizationId(request);
       const tenantId = parseUuidParam(request.params.id, 'id');
       const documentId = parseUuidParam(request.params.documentId, 'documentId');
-      const baseUrl = `${request.protocol}://${request.headers.host || `127.0.0.1:${env.API_PORT}`}`;
+      const baseUrl = resolveSafeRequestOrigin(request, env.API_PORT);
       const result = await tenantService.createSignedDocumentUrl(
         request.auth!.userId,
         orgId,
@@ -516,7 +517,10 @@ export async function registerTenantRoutes(
       });
 
       reply.header('Content-Type', file.mimeType);
-      reply.header('Content-Disposition', `attachment; filename="${file.filename}"`);
+      reply.header(
+        'Content-Disposition',
+        `attachment; filename="${sanitizeDownloadFilename(file.filename, 'tenant-document')}"`,
+      );
       reply.header('Cache-Control', 'private, no-store');
       reply.header('X-Content-Type-Options', 'nosniff');
       return reply.send(file.data);

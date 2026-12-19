@@ -34,6 +34,12 @@ export function conflict(code: string, message: string): AppError {
   return new AppError(409, code, message);
 }
 
+export function tooManyRequests(
+  message = 'Too many requests. Please wait and try again.',
+): AppError {
+  return new AppError(429, 'TOO_MANY_REQUESTS', message);
+}
+
 export function serviceUnavailable(message: string): AppError {
   return new AppError(503, 'SERVICE_UNAVAILABLE', message);
 }

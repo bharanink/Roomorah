@@ -17,6 +17,7 @@ import { z, type ZodTypeAny } from 'zod';
 import type { AppEnv } from '../../config/env.js';
 import { badRequest, forbidden } from '../../lib/errors.js';
 import { buildSuccessResponse } from '../../lib/response.js';
+import { sanitizeDownloadFilename } from '../../lib/storage.js';
 import { verifyCsrfIfCookieAuth } from '../../plugins/auth.js';
 import type { PaymentService } from '../../services/payment.service.js';
 
@@ -423,7 +424,12 @@ export async function registerPaymentRoutes(
         paymentId,
       );
       reply.header('Content-Type', file.mimeType);
-      reply.header('Content-Disposition', `inline; filename="${file.filename}"`);
+      reply.header(
+        'Content-Disposition',
+        `attachment; filename="${sanitizeDownloadFilename(file.filename, 'payment-proof')}"`,
+      );
+      reply.header('Cache-Control', 'private, no-store');
+      reply.header('X-Content-Type-Options', 'nosniff');
       return reply.send(file.data);
     },
   );

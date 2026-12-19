@@ -1,6 +1,7 @@
 import nodemailer from 'nodemailer';
 import type { AppEnv } from '../config/env.js';
 import { serviceUnavailable } from './errors.js';
+import { sanitizeEmailSubject } from './security.js';
 
 export interface EmailMessage {
   to: string;
@@ -64,6 +65,8 @@ export class SmtpEmailAdapter implements EmailAdapter {
       host: env.SMTP_HOST,
       port: env.SMTP_PORT,
       secure: env.SMTP_PORT === 465,
+      disableFileAccess: true,
+      disableUrlAccess: true,
       auth:
         env.SMTP_USER && env.SMTP_PASS ? { user: env.SMTP_USER, pass: env.SMTP_PASS } : undefined,
     });
@@ -73,7 +76,7 @@ export class SmtpEmailAdapter implements EmailAdapter {
     await this.transporter.sendMail({
       from: this.from,
       to: message.to,
-      subject: message.subject,
+      subject: sanitizeEmailSubject(message.subject),
       text: message.text,
       html: message.html,
     });

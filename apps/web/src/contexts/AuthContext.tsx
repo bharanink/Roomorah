@@ -1,4 +1,5 @@
 import { ApiClientError } from '@roomorah/api-client';
+import { useQueryClient } from '@tanstack/react-query';
 import type {
   ActiveWorkspaceContext,
   AuthSessionData,
@@ -42,6 +43,7 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const [status, setStatus] = useState<AuthStatus>('loading');
   const [sessionExpired, setSessionExpired] = useState(false);
   const [session, setSession] = useState<AuthSessionData | null>(null);
@@ -101,45 +103,53 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await apiClient.logout();
     } finally {
+      queryClient.clear();
       applySession(null);
     }
-  }, [applySession]);
+  }, [applySession, queryClient]);
 
   const logoutAll = useCallback(async () => {
     try {
       await apiClient.logoutAll();
     } finally {
+      queryClient.clear();
       applySession(null);
     }
-  }, [applySession]);
+  }, [applySession, queryClient]);
 
   const switchOrganization = useCallback(
     async (organizationId: string) => {
       try {
         const res = await apiClient.switchOrganization(organizationId);
+        queryClient.clear();
         applySession(res.data);
       } catch (error) {
         if (error instanceof ApiClientError && error.status === 401) {
+          queryClient.clear();
           setSessionExpired(true);
           applySession(null);
         }
         throw error;
       }
     },
-    [applySession],
+    [applySession, queryClient],
   );
 
-  const createOrganization = useCallback(async (input: CreateOrganizationRequest) => {
-    const res = await apiClient.createOrganization(input);
-    setSession((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        organizations: [...prev.organizations, res.data.organization],
-        activeWorkspace: res.data.activeWorkspace,
-      };
-    });
-  }, []);
+  const createOrganization = useCallback(
+    async (input: CreateOrganizationRequest) => {
+      const res = await apiClient.createOrganization(input);
+      queryClient.clear();
+      setSession((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          organizations: [...prev.organizations, res.data.organization],
+          activeWorkspace: res.data.activeWorkspace,
+        };
+      });
+    },
+    [queryClient],
+  );
 
   const hasPermission = useCallback(
     (permission: PermissionKey) => {

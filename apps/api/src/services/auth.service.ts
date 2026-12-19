@@ -12,11 +12,13 @@ import type {
 } from '@roomorah/shared-types';
 import type { AppEnv } from '../config/env.js';
 import type { EmailAdapter } from '../lib/email.js';
-import { conflict, forbidden, unauthorized } from '../lib/errors.js';
+import { conflict, forbidden, tooManyRequests, unauthorized } from '../lib/errors.js';
 import { type DbClient, withSystemAuthContext } from '../lib/prisma.js';
 import {
   createOrganizationSlug,
+  escapeHtml,
   generateOpaqueToken,
+  getDummyPasswordHash,
   hashPassword,
   normalizeEmail,
   sha256Hex,
@@ -145,12 +147,13 @@ export class AuthService {
     rawToken: string,
   ): Promise<void> {
     const verifyUrl = `${this.env.APP_PUBLIC_URL}/verify-email?token=${encodeURIComponent(rawToken)}`;
+    const safeName = escapeHtml(fullName);
     await this.emailAdapter.send({
       to,
       kind: 'verify_email',
       subject: 'Verify your Roomorah email address',
       text: `Hello ${fullName},\n\nVerify your Roomorah email address using this link:\n${verifyUrl}\n\nThis link expires in 24 hours.`,
-      html: `<p>Hello ${fullName},</p><p>Verify your Roomorah email address using this link:</p><p><a href="${verifyUrl}">Verify Email</a></p><p>This link expires in 24 hours.</p>`,
+      html: `<p>Hello ${safeName},</p><p>Verify your Roomorah email address using this link:</p><p><a href="${verifyUrl}">Verify Email</a></p><p>This link expires in 24 hours.</p>`,
     });
   }
 
@@ -160,12 +163,13 @@ export class AuthService {
     rawToken: string,
   ): Promise<void> {
     const resetUrl = `${this.env.APP_PUBLIC_URL}/reset-password?token=${encodeURIComponent(rawToken)}`;
+    const safeName = escapeHtml(fullName);
     await this.emailAdapter.send({
       to,
       kind: 'password_reset',
       subject: 'Reset your Roomorah password',
       text: `Hello ${fullName},\n\nReset your Roomorah password using this link:\n${resetUrl}\n\nThis link expires in 1 hour and can only be used once.`,
-      html: `<p>Hello ${fullName},</p><p>Reset your Roomorah password using this link:</p><p><a href="${resetUrl}">Reset Password</a></p><p>This link expires in 1 hour and can only be used once.</p>`,
+      html: `<p>Hello ${safeName},</p><p>Reset your Roomorah password using this link:</p><p><a href="${resetUrl}">Reset Password</a></p><p>This link expires in 1 hour and can only be used once.</p>`,
     });
   }
 
@@ -314,7 +318,54 @@ export class AuthService {
     });
 
     if (!candidate) {
+      await verifyPassword(await getDummyPasswordHash(), input.password);
       throw unauthorized('Invalid email or password');
+    }
+
+    const baseWindowMs = Math.max(
+      Date.now() - 15 * 60 * 1000,
+      candidate.lastLoginAt ? candidate.lastLoginAt.getTime() : 0,
+    );
+    const recentFailures = await withSystemAuthContext(
+      this.prisma,
+      this.env.DB_APP_ROLE,
+      async (tx) => {
+        const lastReset = await tx.auditLog.findFirst({
+          where: { actorUserId: candidate.id, action: 'AUTH_PASSWORD_RESET_COMPLETED' },
+          orderBy: { createdAt: 'desc' },
+          select: { createdAt: true },
+        });
+        const effectiveStart = new Date(
+          Math.max(baseWindowMs, lastReset ? lastReset.createdAt.getTime() : 0),
+        );
+        return tx.auditLog.count({
+          where: {
+            actorUserId: candidate.id,
+            action: 'AUTH_LOGIN_FAILED',
+            createdAt: { gt: effectiveStart },
+          },
+        });
+      },
+      candidate.id,
+    );
+    if (recentFailures >= 8) {
+      await withSystemAuthContext(
+        this.prisma,
+        this.env.DB_APP_ROLE,
+        async (tx) => {
+          await writeAuditLog(tx, {
+            actorUserId: candidate.id,
+            action: 'AUTH_LOGIN_LOCKED',
+            targetType: 'user',
+            targetId: candidate.id,
+            ipAddress: meta.ipAddress,
+          });
+        },
+        candidate.id,
+      );
+      throw tooManyRequests(
+        'Too many failed login attempts. Please wait 15 minutes or reset your password.',
+      );
     }
 
     const validPassword = await verifyPassword(candidate.passwordHash, input.password);

@@ -29,6 +29,31 @@ export async function verifyPassword(
   }
 }
 
+let dummyPasswordHashPromise: Promise<string> | null = null;
+
+export function getDummyPasswordHash(): Promise<string> {
+  if (!dummyPasswordHashPromise) {
+    dummyPasswordHashPromise = hashPassword('roomorah-timing-parity-dummy-secret');
+  }
+  return dummyPasswordHashPromise;
+}
+
+export function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function sanitizeEmailSubject(raw: string): string {
+  return raw
+    .replace(/[\r\n\0]+/g, ' ')
+    .trim()
+    .slice(0, 200);
+}
+
 export function generateOpaqueToken(byteLength = 32): string {
   return randomBytes(byteLength).toString('base64url');
 }
@@ -85,6 +110,18 @@ export function verifyAccessToken(token: string, secret: string): AccessTokenCla
   if (parts.length !== 3) return null;
   const [headerB64, payloadB64, sigB64] = parts;
   if (!headerB64 || !payloadB64 || !sigB64) return null;
+
+  try {
+    const header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf8')) as {
+      alg?: string;
+      typ?: string;
+    };
+    if (header.alg !== 'HS256' || header.typ !== 'JWT') {
+      return null;
+    }
+  } catch {
+    return null;
+  }
 
   const expectedSig = signHs256(`${headerB64}.${payloadB64}`, secret);
   const actualBuf = Buffer.from(sigB64, 'utf8');

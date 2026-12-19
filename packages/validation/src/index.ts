@@ -31,7 +31,11 @@ export type ContactInquirySchemaOutput = z.output<typeof contactInquirySchema>;
 export const passwordPolicySchema = z
   .string()
   .min(8, 'validation.passwordMin')
-  .max(128, 'validation.passwordMax');
+  .max(128, 'validation.passwordMax')
+  .refine(
+    (val) => /[a-z]/.test(val) && /[A-Z]/.test(val) && /\d/.test(val),
+    'validation.passwordComplexity',
+  );
 
 export const registerSchema = z
   .object({
