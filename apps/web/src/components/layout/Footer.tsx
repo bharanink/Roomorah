@@ -1,4 +1,5 @@
 import { SUPPORTED_LOCALES } from '@roomorah/i18n';
+import type { SupportedLocale } from '@roomorah/shared-types';
 import { Link } from 'react-router-dom';
 import { useLocale } from '../../contexts/LocaleContext';
 import { useTheme } from '../../contexts/ThemeContext';
@@ -21,24 +22,22 @@ export function Footer() {
               {t('footer.description')}
             </p>
             <div className="mt-5 flex flex-wrap items-center gap-2">
-              {SUPPORTED_LOCALES.map((item) => (
-                <button
-                  key={item.code}
-                  type="button"
-                  onClick={() => switchLocale(item.code)}
-                  className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
-                    locale === item.code
-                      ? 'border-brand-600 bg-brand-50 text-brand-700 dark:bg-brand-900/40 dark:text-brand-200'
-                      : 'border-line-subtle text-ink-secondary hover:bg-surface-subtle'
-                  }`}
-                >
-                  {item.nativeLabel}
-                </button>
-              ))}
+              <select
+                aria-label="Footer Language"
+                value={locale}
+                onChange={(e) => switchLocale(e.target.value as SupportedLocale)}
+                className="rounded-lg border border-line-subtle bg-surface-card px-2.5 py-1.5 text-xs font-medium text-ink-primary"
+              >
+                {SUPPORTED_LOCALES.map((item) => (
+                  <option key={item.code} value={item.code}>
+                    {item.nativeLabel} ({item.code.toUpperCase()})
+                  </option>
+                ))}
+              </select>
               <button
                 type="button"
                 onClick={toggleTheme}
-                className="rounded-lg border border-line-subtle px-2.5 py-1 text-xs font-medium text-ink-secondary hover:bg-surface-subtle transition-colors"
+                className="rounded-lg border border-line-subtle px-3 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-subtle transition-colors"
               >
                 {theme === 'dark' ? t('common.lightMode') : t('common.darkMode')}
               </button>

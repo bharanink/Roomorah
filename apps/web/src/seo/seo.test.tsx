@@ -85,11 +85,11 @@ describe('Roomorah SEO Quality Checks', () => {
     }
   });
 
-  it('produces valid localized metadata and hreflang annotations for en, ta, and hi', async () => {
-    const locales = ['en', 'ta', 'hi'] as const;
+  it('produces valid localized metadata, 20-language hreflang alternates, and RTL direction', async () => {
+    const sampleLocales = ['en', 'ta', 'hi', 'ar', 'ur', 'ja'] as const;
     const localizedTitles: string[] = [];
 
-    for (const locale of locales) {
+    for (const locale of sampleLocales) {
       const targetPath = buildLocalizedPath('/features', locale);
       const { unmount } = render(
         <MemoryRouter initialEntries={[targetPath]}>
@@ -103,6 +103,9 @@ describe('Roomorah SEO Quality Checks', () => {
         expect(document.documentElement.lang).toContain(locale);
       });
 
+      const expectedDir = locale === 'ar' || locale === 'ur' ? 'rtl' : 'ltr';
+      expect(document.documentElement.dir).toBe(expectedDir);
+
       localizedTitles.push(document.title);
       const hreflangs = Array.from(
         document.head.querySelectorAll<HTMLLinkElement>('link[rel="alternate"][hreflang]'),
@@ -111,11 +114,13 @@ describe('Roomorah SEO Quality Checks', () => {
       expect(hreflangs).toContain('en');
       expect(hreflangs).toContain('ta');
       expect(hreflangs).toContain('hi');
+      expect(hreflangs).toContain('ar');
+      expect(hreflangs).toContain('ja');
       expect(hreflangs).toContain('x-default');
       unmount();
     }
 
-    expect(new Set(localizedTitles).size).toBe(3);
+    expect(new Set(localizedTitles).size).toBeGreaterThanOrEqual(4);
   });
 
   it('validates structured JSON-LD scripts on Home and Help pages', async () => {

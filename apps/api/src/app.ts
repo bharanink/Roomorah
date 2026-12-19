@@ -27,6 +27,7 @@ import { registerAllocationRoutes } from './routes/v1/allocations.routes.js';
 import { registerAuthRoutes } from './routes/v1/auth.routes.js';
 import { registerBillingRoutes } from './routes/v1/billing.routes.js';
 import { registerBusinessRoutes } from './routes/v1/business.routes.js';
+import { registerComplaintRoutes } from './routes/v1/complaints.routes.js';
 import { registerDashboardRoutes } from './routes/v1/dashboard.routes.js';
 import { registerOrganizationRoutes } from './routes/v1/organization.routes.js';
 import { registerPaymentRoutes } from './routes/v1/payment.routes.js';
@@ -40,6 +41,7 @@ import { AuthService } from './services/auth.service.js';
 import { createBillingScheduler } from './services/billing-scheduler.js';
 import { BillingService } from './services/billing.service.js';
 import { BusinessProfileService } from './services/business-profile.service.js';
+import { ComplaintService } from './services/complaint.service.js';
 import { DashboardService } from './services/dashboard.service.js';
 import { ExpenseService } from './services/expense.service.js';
 import { OnboardingService } from './services/onboarding.service.js';
@@ -332,6 +334,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
             description:
               'Business intelligence, revenue/payment/occupancy/expense/financial/tenant/staff analytics & multi-format exports',
           },
+          {
+            name: 'Complaints',
+            description:
+              'PG tenant & operational complaints, status workflow, priority tracking, comments, reopening & attachments',
+          },
         ],
       },
     });
@@ -369,6 +376,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const expenseService = new ExpenseService(prisma, env, logoStorage);
   const staffService = new StaffService(prisma, env, logoStorage);
   const reportsService = new ReportsService(prisma, env);
+  const complaintService = new ComplaintService(prisma, env, logoStorage);
   const billingScheduler = createBillingScheduler(
     billingService,
     app.log,
@@ -565,6 +573,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       await registerReportsRoutes(v1, {
         env,
         reportsService,
+        authenticate,
+      });
+      await registerComplaintRoutes(v1, {
+        env,
+        complaintService,
         authenticate,
       });
     },

@@ -25,7 +25,7 @@ interface LocaleContextValue {
   formatDate: (date: Date | string | number) => string;
 }
 
-const LocaleContext = createContext<LocaleContextValue | null>(null);
+export const LocaleContext = createContext<LocaleContextValue | null>(null);
 
 export function readStoredLocale(): SupportedLocale {
   if (typeof window === 'undefined') return DEFAULT_LOCALE;
@@ -46,6 +46,7 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const meta = getLocaleMetadata(activeLocale);
     document.documentElement.lang = meta.bcp47;
+    document.documentElement.dir = meta.dir;
     try {
       window.localStorage.setItem(LOCALE_STORAGE_KEY, activeLocale);
     } catch {

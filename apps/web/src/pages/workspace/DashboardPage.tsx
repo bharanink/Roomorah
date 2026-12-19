@@ -1,12 +1,19 @@
 import { ApiClientError } from '@roomorah/api-client';
-import type { DashboardOverviewPayload, DashboardPeriod } from '@roomorah/shared-types';
+import type {
+  ComplaintData,
+  DashboardOverviewPayload,
+  DashboardPeriod,
+} from '@roomorah/shared-types';
 import {
   ArrowRight,
   Building2,
   CalendarClock,
   CalendarDays,
   CheckCircle2,
+  DoorOpen,
   MailWarning,
+  MessageSquareWarning,
+  Plus,
   RefreshCw,
   ShieldCheck,
   Sparkles,
@@ -172,6 +179,92 @@ function FallbackDashboard() {
   );
 }
 
+function TenantSelfServiceHub() {
+  const { t, localizedPath, formatDate } = useLocale();
+  const [recentComplaints, setRecentComplaints] = useState<readonly ComplaintData[]>([]);
+  const [loadedComplaints, setLoadedComplaints] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    apiClient
+      .listComplaints({ limit: 5 })
+      .then((res) => {
+        if (active) {
+          setRecentComplaints(Array.isArray(res?.data?.items) ? res.data.items : []);
+          setLoadedComplaints(true);
+        }
+      })
+      .catch(() => {
+        if (active) setLoadedComplaints(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return (
+    <div className="mt-6 space-y-6" data-testid="tenant-self-service-hub">
+      <Card>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <MessageSquareWarning className="h-5 w-5 text-brand-600" aria-hidden="true" />
+              <span>{t('tenantHub.title')}</span>
+            </CardTitle>
+            <CardDescription>{t('tenantHub.subtitle')}</CardDescription>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              to={localizedPath('/app/complaints?new=1')}
+              className={buttonClassName({ variant: 'primary', size: 'sm' })}
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>{t('complaints.newButton')}</span>
+            </Link>
+            <Link
+              to={localizedPath('/app/complaints')}
+              className={buttonClassName({ variant: 'outline', size: 'sm' })}
+            >
+              <span>{t('tenantHub.openComplaintsCta')}</span>
+            </Link>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {!loadedComplaints ? (
+            <Skeleton className="h-20 w-full" />
+          ) : recentComplaints.length === 0 ? (
+            <p className="text-sm text-ink-secondary">{t('complaints.emptyDesc')}</p>
+          ) : (
+            <ul className="space-y-2.5">
+              {recentComplaints.map((c) => (
+                <li
+                  key={c.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line-subtle bg-surface-subtle/30 p-3 text-sm"
+                >
+                  <div>
+                    <Link
+                      to={localizedPath(`/app/complaints/${c.id}`)}
+                      className="font-semibold text-ink-primary hover:text-brand-600"
+                    >
+                      {c.title}
+                    </Link>
+                    <p className="text-xs text-ink-muted">
+                      {c.complaintCode} • {formatDate(c.createdAt)}
+                    </p>
+                  </div>
+                  <Badge variant={c.status === 'resolved' ? 'success' : 'brand'}>
+                    {t(`complaints.status.${c.status}`)}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 export function DashboardPage() {
   const { user, activeWorkspace, hasPermission } = useAuth();
   const { t, localizedPath, formatDate, formatCurrency } = useLocale();
@@ -302,10 +395,13 @@ export function DashboardPage() {
       />
 
       {isTenant && (
-        <ErrorState
-          title={t('dashboard.tenantRestrictedTitle')}
-          description={t('dashboard.tenantRestrictedDesc')}
-        />
+        <>
+          <ErrorState
+            title={t('dashboard.tenantRestrictedTitle')}
+            description={t('dashboard.tenantRestrictedDesc')}
+          />
+          <TenantSelfServiceHub />
+        </>
       )}
 
       {!isTenant && !canViewOwnerDashboard && <FallbackDashboard />}
@@ -387,13 +483,21 @@ export function DashboardPage() {
                     </p>
                   </div>
                 </div>
-                <Link
-                  to={localizedPath('/app/onboarding')}
-                  className={buttonClassName({ variant: 'primary', size: 'sm' })}
-                >
-                  <span>{t('workspace.dashboard.resumeOnboarding')}</span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Link>
+                <div className="flex flex-wrap gap-2">
+                  <Link
+                    to={localizedPath('/app/quick-setup')}
+                    className={buttonClassName({ variant: 'primary', size: 'sm' })}
+                  >
+                    <span>{t('dashboard.simple.openSetupCta')}</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                  <Link
+                    to={localizedPath('/app/onboarding')}
+                    className={buttonClassName({ variant: 'outline', size: 'sm' })}
+                  >
+                    <span>{t('workspace.dashboard.resumeOnboarding')}</span>
+                  </Link>
+                </div>
               </CardContent>
             </Card>
           )}
@@ -416,6 +520,102 @@ export function DashboardPage() {
 
           {overview && (
             <>
+              {/* Everyday PG Owner Snapshot & Simple Quick Actions */}
+              <div className="grid gap-4 lg:grid-cols-3">
+                <Card>
+                  <CardContent className="flex items-center justify-between p-5">
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                        {t('dashboard.simple.newComplaints')}
+                      </p>
+                      <p className="mt-1 text-2xl font-extrabold text-ink-primary">
+                        {overview.complaintSummary?.openComplaintsCount ?? 0}
+                      </p>
+                    </div>
+                    <Link
+                      to={localizedPath('/app/complaints')}
+                      className={buttonClassName({ variant: 'outline', size: 'sm' })}
+                    >
+                      <MessageSquareWarning className="h-4 w-4" aria-hidden="true" />
+                      <span>{t('dashboard.quickActions.viewComplaints')}</span>
+                    </Link>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardContent className="flex items-center justify-between p-5">
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                        {t('dashboard.simple.vacantRooms')}
+                      </p>
+                      <p className="mt-1 text-2xl font-extrabold text-ink-primary">
+                        {overview.kpis.find((k) => k.key === 'vacant_beds')?.value ?? '—'}
+                      </p>
+                    </div>
+                    <Link
+                      to={localizedPath('/app/rooms')}
+                      className={buttonClassName({ variant: 'outline', size: 'sm' })}
+                    >
+                      <DoorOpen className="h-4 w-4" aria-hidden="true" />
+                      <span>{t('workspace.nav.roomsBeds')}</span>
+                    </Link>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardContent className="flex flex-wrap items-center gap-2 p-4">
+                    {hasPermission('tenants.create') && (
+                      <Link
+                        to={localizedPath('/app/tenants/new')}
+                        className={buttonClassName({ variant: 'primary', size: 'sm' })}
+                      >
+                        {t('dashboard.quickActions.addTenant')}
+                      </Link>
+                    )}
+                    {hasPermission('rooms.create') && (
+                      <Link
+                        to={localizedPath('/app/rooms/new')}
+                        className={buttonClassName({ variant: 'outline', size: 'sm' })}
+                      >
+                        {t('dashboard.quickActions.addRoom')}
+                      </Link>
+                    )}
+                    {hasPermission('allocations.create') && (
+                      <Link
+                        to={localizedPath('/app/allocations/new')}
+                        className={buttonClassName({ variant: 'outline', size: 'sm' })}
+                      >
+                        {t('dashboard.quickActions.assignBed')}
+                      </Link>
+                    )}
+                    {hasPermission('payments.collect') && (
+                      <Link
+                        to={localizedPath('/app/payments')}
+                        className={buttonClassName({ variant: 'outline', size: 'sm' })}
+                      >
+                        {t('dashboard.quickActions.collectRent')}
+                      </Link>
+                    )}
+                    {hasPermission('expenses.create') && (
+                      <Link
+                        to={localizedPath('/app/expenses')}
+                        className={buttonClassName({ variant: 'outline', size: 'sm' })}
+                      >
+                        {t('dashboard.quickActions.addExpense')}
+                      </Link>
+                    )}
+                    {hasPermission('business_profile.view') && (
+                      <Link
+                        to={localizedPath('/app/business-profile')}
+                        className={buttonClassName({ variant: 'outline', size: 'sm' })}
+                      >
+                        {t('dashboard.quickActions.editPg')}
+                      </Link>
+                    )}
+                  </CardContent>
+                </Card>
+              </div>
+
               <QuickActionsCard actions={overview.availableQuickActions} />
 
               <KpiGrid kpis={overview.kpis} loading={loading} />

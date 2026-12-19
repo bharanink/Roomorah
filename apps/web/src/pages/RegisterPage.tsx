@@ -5,6 +5,7 @@ import { Building2 } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router-dom';
+import { LanguageSwitcher } from '../components/layout/LanguageSwitcher';
 import { Button, Card, ErrorState, Input, useToast } from '../components/ui';
 import { useAuth } from '../contexts/AuthContext';
 import { useLocale } from '../contexts/LocaleContext';
@@ -61,10 +62,13 @@ export function RegisterPage() {
         noindex
       />
 
-      <section className="mx-auto max-w-lg px-4 py-16 sm:px-6">
+      <section className="mx-auto max-w-lg px-4 py-12 sm:px-6 sm:py-16">
         <Card elevated className="p-6 sm:p-8">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-900/40 dark:text-brand-300">
-            <Building2 className="h-5 w-5" aria-hidden="true" />
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-900/40 dark:text-brand-300">
+              <Building2 className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <LanguageSwitcher testId="register-language-switcher" />
           </div>
 
           <h1 className="mt-5 text-2xl font-bold text-ink-primary">{t('auth.register.title')}</h1>
@@ -95,7 +99,8 @@ export function RegisterPage() {
                 label={t('auth.login.email')}
                 type="email"
                 autoComplete="email"
-                placeholder="owner@example.in"
+                placeholder="name@gmail.com"
+                helperText={t('auth.personalEmailHint')}
                 error={translateValidation(errors.email?.message)}
                 {...register('email')}
               />

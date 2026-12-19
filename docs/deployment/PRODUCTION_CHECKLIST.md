@@ -29,7 +29,7 @@
    - Used for organization-isolated prefixes: `organizations/<orgId>/...` (logos, tenant IDs, expense attachments, staff photos/docs).
    - Copy **Service Role Key** strictly to Render server environment (`SUPABASE_SERVICE_ROLE_KEY`). **Never** place it in Cloudflare Pages or `VITE_*` / `EXPO_PUBLIC_*` vars.
 3. **RLS Verification**:
-   - Confirm `roomorah_app` exists with non-superuser privileges and `FORCE ROW LEVEL SECURITY` active across tenant tables (verified automatically by `pnpm db:verify` -> `95 tables, 4 reporting views, 116 permissions, 90 RLS tables, 6 Phase 15 reliability indexes`).
+   - Confirm `roomorah_app` exists with non-superuser privileges and `FORCE ROW LEVEL SECURITY` active across tenant tables (verified automatically by `pnpm db:verify` -> `99 tables, 4 reporting views, 117 permissions, 94 RLS tables, 6 Phase 15 reliability indexes`).
 
 ---
 

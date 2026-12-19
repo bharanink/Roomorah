@@ -236,6 +236,19 @@ import type {
   BiRevenueAnalyticsData,
   BiStaffReportsData,
   BiTenantReportsData,
+  ComplaintAttachmentData,
+  ComplaintCategory,
+  ComplaintCommentData,
+  ComplaintDetailData,
+  ComplaintListPayload,
+  ComplaintPriority,
+  ComplaintStatus,
+  ComplaintSummaryData,
+  CreateComplaintCommentInput,
+  CreateComplaintInput,
+  ReopenComplaintInput,
+  UpdateComplaintInput,
+  UpdateUserPreferencesInput,
 } from '@roomorah/shared-types';
 
 export type ApiClientErrorKind = 'network' | 'timeout' | 'http' | 'parse';
@@ -2733,9 +2746,99 @@ export class RoomorahApiClient {
     return `${this.baseUrl}/api/v1/reports/export${this.buildQueryString(params)}`;
   }
 
+  // =========================================================================
+  // Phase 16: Profile Preferences & Complaints Management
+  // =========================================================================
+
+  updateProfilePreferences(
+    input: UpdateUserPreferencesInput,
+  ): Promise<ApiSuccessResponse<AuthSessionData>> {
+    return this.request('/api/v1/auth/me', {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  }
+
+  listComplaints(params?: {
+    status?: ComplaintStatus;
+    category?: ComplaintCategory;
+    priority?: ComplaintPriority;
+    propertyId?: string;
+    tenantId?: string;
+    fromDate?: string;
+    toDate?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<ApiSuccessResponse<ComplaintListPayload>> {
+    return this.request(`/api/v1/complaints${this.buildQueryString(params)}`);
+  }
+
+  createComplaint(
+    input: CreateComplaintInput,
+  ): Promise<ApiSuccessResponse<{ complaint: ComplaintDetailData }>> {
+    return this.request('/api/v1/complaints', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  getComplaint(
+    complaintId: string,
+  ): Promise<ApiSuccessResponse<{ complaint: ComplaintDetailData }>> {
+    return this.request(`/api/v1/complaints/${complaintId}`);
+  }
+
+  updateComplaint(
+    complaintId: string,
+    input: UpdateComplaintInput,
+  ): Promise<ApiSuccessResponse<{ complaint: ComplaintDetailData }>> {
+    return this.request(`/api/v1/complaints/${complaintId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  }
+
+  reopenComplaint(
+    complaintId: string,
+    input: ReopenComplaintInput,
+  ): Promise<ApiSuccessResponse<{ complaint: ComplaintDetailData }>> {
+    return this.request(`/api/v1/complaints/${complaintId}/reopen`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  addComplaintComment(
+    complaintId: string,
+    input: CreateComplaintCommentInput,
+  ): Promise<ApiSuccessResponse<{ comment: ComplaintCommentData }>> {
+    return this.request(`/api/v1/complaints/${complaintId}/comments`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  uploadComplaintAttachment(
+    complaintId: string,
+    file: File,
+  ): Promise<ApiSuccessResponse<{ attachment: ComplaintAttachmentData }>> {
+    const form = new FormData();
+    form.append('file', file);
+    return this.request(`/api/v1/complaints/${complaintId}/attachments`, {
+      method: 'POST',
+      body: form,
+    });
+  }
+
+  getComplaintAttachmentDownloadUrl(complaintId: string, attachmentId: string): string {
+    return `${this.baseUrl}/api/v1/complaints/${complaintId}/attachments/${attachmentId}/download`;
+  }
+
   // Helper type references used in public API signatures
   protected _docStatusCheck?: TenantDocumentVerificationStatus;
   protected _allocSummaryCheck?: AllocationDashboardSummaryData;
+  protected _complaintSummaryCheck?: ComplaintSummaryData;
 }
 
 export function createApiClient(config: ApiClientConfig): RoomorahApiClient {

@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link } from 'react-router-dom';
 import type { z } from 'zod';
+import { LanguageSwitcher } from '../components/layout/LanguageSwitcher';
 import { Button, Card, ErrorState, Input } from '../components/ui';
 import { useLocale } from '../contexts/LocaleContext';
 import { apiClient } from '../lib/api';
@@ -50,10 +51,13 @@ export function ForgotPasswordPage() {
         noindex
       />
 
-      <section className="mx-auto max-w-md px-4 py-16 sm:px-6">
+      <section className="mx-auto max-w-md px-4 py-12 sm:px-6 sm:py-16">
         <Card elevated className="p-6 sm:p-8">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-900/40 dark:text-brand-300">
-            <Mail className="h-5 w-5" aria-hidden="true" />
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-900/40 dark:text-brand-300">
+              <Mail className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <LanguageSwitcher />
           </div>
           <h1 className="mt-5 text-2xl font-bold text-ink-primary">{t('auth.forgot.title')}</h1>
           <p className="mt-2 text-sm text-ink-secondary">{t('auth.forgot.subtitle')}</p>

@@ -4,6 +4,7 @@ import {
   refreshTokenSchema,
   registerSchema,
   resetPasswordSchema,
+  updateUserPreferencesSchema,
   verifyEmailSchema,
 } from '@roomorah/validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -218,6 +219,49 @@ export async function registerAuthRoutes(
       const sessionData = await authService.getMe(
         request.auth!.userId,
         request.auth!.activeOrganizationId,
+      );
+      const csrfToken = request.cookies?.rmh_csrf;
+      return reply.status(200).send(
+        buildSuccessResponse(
+          {
+            ...sessionData,
+            ...(csrfToken ? { csrfToken } : {}),
+          },
+          request.id,
+          env.API_VERSION,
+        ),
+      );
+    },
+  );
+
+  fastify.patch(
+    '/auth/me',
+    {
+      preHandler: [authenticate],
+      schema: {
+        tags: ['Authentication'],
+        summary: 'Update authenticated user language or theme preferences',
+      },
+    },
+    async (request, reply) => {
+      verifyCsrfIfCookieAuth(request);
+      const parsed = updateUserPreferencesSchema.safeParse(request.body);
+      if (!parsed.success) {
+        throw badRequest(
+          'Invalid preference settings',
+          parsed.error.issues.map((issue) => ({
+            field: issue.path.join('.') || 'body',
+            message: issue.message,
+            code: issue.code,
+          })),
+        );
+      }
+
+      const sessionData = await authService.updateUserPreferences(
+        request.auth!.userId,
+        request.auth!.activeOrganizationId,
+        parsed.data,
+        extractRequestMeta(request),
       );
       const csrfToken = request.cookies?.rmh_csrf;
       return reply.status(200).send(

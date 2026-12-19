@@ -129,6 +129,11 @@ model User {
   uploadedStaffDocuments     StaffDocument[]             @relation("StaffDocumentUploadedBy")
   createdPerformanceNotes    StaffPerformanceNote[]      @relation("StaffNoteCreatedBy")
   staffActivityEvents        StaffActivityLog[]          @relation("StaffActivityActor")
+  reportedComplaints         Complaint[]                 @relation("ComplaintReportedBy")
+  resolvedComplaints         Complaint[]                 @relation("ComplaintResolvedBy")
+  complaintComments          ComplaintComment[]          @relation("ComplaintCommentAuthor")
+  uploadedComplaintFiles     ComplaintAttachment[]       @relation("ComplaintAttachmentUploader")
+  complaintStatusChanges     ComplaintStatusHistory[]    @relation("ComplaintHistoryActor")
 
   @@index([status], map: "idx_users_status")
   @@map("users")
@@ -230,6 +235,10 @@ model Organization {
   staffDocuments              StaffDocument[]
   staffPerformanceNotes       StaffPerformanceNote[]
   staffActivityLogs           StaffActivityLog[]
+  complaints                  Complaint[]
+  complaintComments           ComplaintComment[]
+  complaintAttachments        ComplaintAttachment[]
+  complaintStatusHistory      ComplaintStatusHistory[]
 
   @@index([ownerId, status], map: "idx_organizations_owner")
   @@map("organizations")
@@ -447,6 +456,7 @@ model Property {
   staffLeaveRequests      StaffLeaveRequest[]
   staffPayrolls           StaffPayroll[]
   staffSalaryPayments     StaffSalaryPayment[]
+  complaints              Complaint[]
 
   @@unique([organizationId, propertyCode], map: "properties_org_code_key")
   @@unique([organizationId, id], map: "properties_org_id_composite_key")
@@ -773,12 +783,13 @@ model Tenant {
   billingDiscounts  BillingDiscount[]
   lateFeeRecords    LateFeeRecord[]
   billingLedger     TenantBillingLedger?
+  complaints        Complaint[]
   payments          Payment[]
   paymentGatewayOrders PaymentGatewayOrder[]
   paymentReceipts   PaymentReceipt[]
   paymentRefunds    PaymentRefund[]
-  paymentReversals  PaymentReversal[]
-  reminderLogs      PaymentReminderLog[]
+  paymentReversals            PaymentReversal[]
+  reminderLogs                PaymentReminderLog[]
 
   @@unique([organizationId, id], map: "tenants_org_id_key")
   @@unique([organizationId, tenantCode], map: "tenants_org_code_key")
@@ -1271,8 +1282,8 @@ model Invoice {
   paymentGatewayOrders PaymentGatewayOrder[]
   paymentReceipts   PaymentReceipt[]
   paymentRefunds    PaymentRefund[]
-  paymentReversals  PaymentReversal[]
-  reminderLogs      PaymentReminderLog[]
+  paymentReversals            PaymentReversal[]
+  reminderLogs                PaymentReminderLog[]
 
   @@unique([organizationId, id], map: "inv_org_id_key")
   @@unique([organizationId, invoiceNumber], map: "inv_org_number_key")
@@ -2756,4 +2767,99 @@ model StaffActivityLog {
   @@unique([organizationId, id], map: "sal_org_id_key")
   @@index([organizationId, staffId, createdAt(sort: Desc)], map: "idx_sal_org_staff_created")
   @@map("staff_activity_logs")
+}
+
+model Complaint {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId   String    @map("organization_id") @db.Uuid
+  propertyId       String?   @map("property_id") @db.Uuid
+  roomId           String?   @map("room_id") @db.Uuid
+  bedId            String?   @map("bed_id") @db.Uuid
+  tenantId         String?   @map("tenant_id") @db.Uuid
+  reportedByUserId String    @map("reported_by_user_id") @db.Uuid
+  complaintCode    String    @map("complaint_code") @db.VarChar(40)
+  category         String    @db.VarChar(40)
+  title            String    @db.VarChar(180)
+  description      String    @db.Text
+  priority         String    @default("medium") @db.VarChar(20)
+  status           String    @default("submitted") @db.VarChar(24)
+  ownerResponse    String?   @map("owner_response") @db.Text
+  resolvedAt       DateTime? @map("resolved_at") @db.Timestamptz(3)
+  resolvedByUserId String?   @map("resolved_by_user_id") @db.Uuid
+  reopenedCount    Int       @default(0) @map("reopened_count")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization   Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  property       Property?                @relation(fields: [organizationId, propertyId], references: [organizationId, id], onDelete: Restrict)
+  tenant         Tenant?                  @relation(fields: [organizationId, tenantId], references: [organizationId, id], onDelete: Restrict)
+  reportedByUser User                     @relation("ComplaintReportedBy", fields: [reportedByUserId], references: [id], onDelete: Restrict)
+  resolvedByUser User?                    @relation("ComplaintResolvedBy", fields: [resolvedByUserId], references: [id], onDelete: Restrict)
+  comments       ComplaintComment[]
+  attachments    ComplaintAttachment[]
+  statusHistory  ComplaintStatusHistory[]
+
+  @@unique([organizationId, id], map: "complaints_org_id_key")
+  @@unique([organizationId, complaintCode], map: "complaints_org_code_key")
+  @@index([organizationId, status, createdAt(sort: Desc)], map: "idx_complaints_org_status_created")
+  @@index([organizationId, category, priority, createdAt(sort: Desc)], map: "idx_complaints_org_cat_prio")
+  @@index([organizationId, reportedByUserId, createdAt(sort: Desc)], map: "idx_complaints_org_reporter")
+  @@map("complaints")
+}
+
+model ComplaintComment {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  complaintId    String   @map("complaint_id") @db.Uuid
+  authorUserId   String   @map("author_user_id") @db.Uuid
+  authorRole     String   @map("author_role") @db.VarChar(24)
+  commentText    String   @map("comment_text") @db.Text
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  complaint    Complaint    @relation(fields: [organizationId, complaintId], references: [organizationId, id], onDelete: Cascade)
+  authorUser   User         @relation("ComplaintCommentAuthor", fields: [authorUserId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, id], map: "complaint_comments_org_id_key")
+  @@index([organizationId, complaintId, createdAt(sort: Asc)], map: "idx_complaint_comments_comp_created")
+  @@map("complaint_comments")
+}
+
+model ComplaintAttachment {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId   String   @map("organization_id") @db.Uuid
+  complaintId      String   @map("complaint_id") @db.Uuid
+  uploadedByUserId String   @map("uploaded_by_user_id") @db.Uuid
+  fileName         String   @map("file_name") @db.VarChar(255)
+  mimeType         String   @map("mime_type") @db.VarChar(100)
+  sizeBytes        Int      @map("size_bytes")
+  storagePath      String   @map("storage_path") @db.Text
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  complaint      Complaint    @relation(fields: [organizationId, complaintId], references: [organizationId, id], onDelete: Cascade)
+  uploadedByUser User         @relation("ComplaintAttachmentUploader", fields: [uploadedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, id], map: "complaint_attachments_org_id_key")
+  @@index([organizationId, complaintId, createdAt(sort: Desc)], map: "idx_complaint_attachments_comp")
+  @@map("complaint_attachments")
+}
+
+model ComplaintStatusHistory {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
+  complaintId     String   @map("complaint_id") @db.Uuid
+  previousStatus  String?  @map("previous_status") @db.VarChar(24)
+  newStatus       String   @map("new_status") @db.VarChar(24)
+  changedByUserId String   @map("changed_by_user_id") @db.Uuid
+  note            String?  @db.Text
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization  Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  complaint     Complaint    @relation(fields: [organizationId, complaintId], references: [organizationId, id], onDelete: Cascade)
+  changedByUser User         @relation("ComplaintHistoryActor", fields: [changedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, complaintId, createdAt(sort: Asc)], map: "idx_complaint_history_comp_created")
+  @@map("complaint_status_history")
 }

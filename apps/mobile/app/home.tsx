@@ -196,10 +196,25 @@ export function HomeWorkspaceScreen({ client = mobileApiClient }: { client?: Roo
           </MobileCard>
 
           {isTenant ? (
-            <MobileErrorState
-              title={t('dashboard.tenantRestrictedTitle')}
-              description={t('dashboard.tenantRestrictedDesc')}
-            />
+            <>
+              <MobileErrorState
+                title={t('dashboard.tenantRestrictedTitle')}
+                description={t('dashboard.tenantRestrictedDesc')}
+              />
+              <MobileCard style={styles.apiCard}>
+                <Text style={[styles.cardTitle, { color: palette.textPrimary }]}>
+                  {t('tenantHub.title')}
+                </Text>
+                <Text style={{ fontSize: 13, color: palette.textSecondary }}>
+                  {t('tenantHub.subtitle')}
+                </Text>
+                <MobileButton
+                  testID="mobile-tenant-complaints-btn"
+                  label={t('tenantHub.openComplaintsCta')}
+                  onPress={() => router.push('/complaints')}
+                />
+              </MobileCard>
+            </>
           ) : null}
 
           {canViewOwnerDashboard ? (
@@ -396,6 +411,16 @@ export function HomeWorkspaceScreen({ client = mobileApiClient }: { client?: Roo
                         label={t('workspace.nav.reports')}
                         variant="outline"
                         onPress={() => router.push('/reports')}
+                      />
+                    ) : null}
+                    {hasPermission('complaints.view') ||
+                    hasPermission('complaints.create') ||
+                    hasPermission('complaints.manage') ? (
+                      <MobileButton
+                        testID="mobile-nav-complaints-btn"
+                        label={t('workspace.nav.complaints')}
+                        variant="outline"
+                        onPress={() => router.push('/complaints')}
                       />
                     ) : null}
                     {overview.availableQuickActions.includes('edit_business_profile') ? (

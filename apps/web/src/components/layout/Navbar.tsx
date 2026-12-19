@@ -169,27 +169,26 @@ export function Navbar() {
           </nav>
 
           <div className="mt-4 flex flex-col gap-3 border-t border-line-subtle pt-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+            <div className="flex items-center justify-between gap-3">
+              <label
+                htmlFor="mobile-navbar-language"
+                className="text-xs font-semibold uppercase tracking-wider text-ink-muted"
+              >
                 {t('common.language')}
-              </span>
-              <div className="flex gap-1.5">
+              </label>
+              <select
+                id="mobile-navbar-language"
+                aria-label={t('common.selectLanguage')}
+                value={locale}
+                onChange={(e) => switchLocale(e.target.value as SupportedLocale)}
+                className="max-w-[12rem] rounded-lg border border-line-strong bg-surface-card px-2.5 py-1.5 text-xs font-semibold text-ink-primary"
+              >
                 {SUPPORTED_LOCALES.map((item) => (
-                  <button
-                    key={item.code}
-                    type="button"
-                    onClick={() => switchLocale(item.code)}
-                    className={cn(
-                      'rounded-lg px-2.5 py-1 text-xs font-semibold border transition-colors',
-                      locale === item.code
-                        ? 'border-brand-600 bg-brand-50 text-brand-700 dark:bg-brand-900/40 dark:text-brand-200'
-                        : 'border-line-subtle text-ink-secondary',
-                    )}
-                  >
-                    {item.nativeLabel}
-                  </button>
+                  <option key={item.code} value={item.code}>
+                    {item.nativeLabel} ({item.code.toUpperCase()})
+                  </option>
                 ))}
-              </div>
+              </select>
             </div>
 
             <div className="grid grid-cols-2 gap-2">

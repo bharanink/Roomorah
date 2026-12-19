@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   DEFAULT_LOCALE,
   formatIndianCurrency,
+  getLocaleMetadata,
   resolveLocale,
   translate,
   type TranslationKey,
@@ -13,6 +14,7 @@ const MOBILE_LOCALE_KEY = 'roomorah-mobile-locale';
 
 interface MobileLocaleContextValue {
   locale: SupportedLocale;
+  dir: 'ltr' | 'rtl';
   setLocale: (next: SupportedLocale) => void;
   t: (key: TranslationKey, params?: Record<string, string | number>) => string;
   formatCurrency: (amount: number) => string;
@@ -61,8 +63,12 @@ export function MobileLocaleProvider({
     [locale],
   );
 
+  const localeMeta = getLocaleMetadata(locale);
+
   return (
-    <MobileLocaleContext.Provider value={{ locale, setLocale, t, formatCurrency }}>
+    <MobileLocaleContext.Provider
+      value={{ locale, dir: localeMeta.dir, setLocale, t, formatCurrency }}
+    >
       {children}
     </MobileLocaleContext.Provider>
   );

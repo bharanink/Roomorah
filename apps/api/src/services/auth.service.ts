@@ -9,6 +9,7 @@ import type {
   RegisterRequest,
   SupportedLocale,
   ThemeMode,
+  UpdateUserPreferencesInput,
 } from '@roomorah/shared-types';
 import type { AppEnv } from '../config/env.js';
 import type { EmailAdapter } from '../lib/email.js';
@@ -818,5 +819,44 @@ export class AuthService {
     if (targetUser) {
       await this.sendVerificationEmail(targetUser.email, targetUser.fullName, rawToken);
     }
+  }
+
+  async updateUserPreferences(
+    userId: string,
+    activeOrganizationId: string | null,
+    input: UpdateUserPreferencesInput,
+    meta: RequestMetadata,
+  ): Promise<AuthSessionData> {
+    return withSystemAuthContext(
+      this.prisma,
+      this.env.DB_APP_ROLE,
+      async (tx) => {
+        await tx.user.update({
+          where: { id: userId },
+          data: {
+            ...(input.preferredLanguage !== undefined
+              ? { preferredLanguage: input.preferredLanguage }
+              : {}),
+            ...(input.preferredTheme !== undefined ? { preferredTheme: input.preferredTheme } : {}),
+          },
+        });
+
+        await writeAuditLog(tx, {
+          actorUserId: userId,
+          organizationId: activeOrganizationId,
+          action: 'AUTH_PREFERENCES_UPDATED',
+          targetType: 'user',
+          targetId: userId,
+          ipAddress: meta.ipAddress,
+          metadata: {
+            ...(input.preferredLanguage ? { preferredLanguage: input.preferredLanguage } : {}),
+            ...(input.preferredTheme ? { preferredTheme: input.preferredTheme } : {}),
+          },
+        });
+
+        return buildAuthSessionData(tx, userId, activeOrganizationId);
+      },
+      userId,
+    );
   }
 }

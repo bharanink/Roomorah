@@ -1,3 +1,4 @@
+import { ALL_SUPPORTED_LOCALES } from '@roomorah/shared-types';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
@@ -33,6 +34,8 @@ import { BillingConfigPage } from './pages/workspace/BillingConfigPage';
 import { BillingHubPage } from './pages/workspace/BillingHubPage';
 import { BusinessProfilePage } from './pages/workspace/BusinessProfilePage';
 import { ChargesUtilitiesPage } from './pages/workspace/ChargesUtilitiesPage';
+import { ComplaintDetailPage } from './pages/workspace/ComplaintDetailPage';
+import { ComplaintsHubPage } from './pages/workspace/ComplaintsHubPage';
 import { DashboardPage } from './pages/workspace/DashboardPage';
 import { ExpenseDetailPage } from './pages/workspace/ExpenseDetailPage';
 import { ExpensesHubPage } from './pages/workspace/ExpensesHubPage';
@@ -47,6 +50,7 @@ import { PropertiesListPage } from './pages/workspace/PropertiesListPage';
 import { PropertyDetailsPage } from './pages/workspace/PropertyDetailsPage';
 import { PropertyFormPage } from './pages/workspace/PropertyFormPage';
 import { PropertySettingsPage } from './pages/workspace/PropertySettingsPage';
+import { QuickSetupPage } from './pages/workspace/QuickSetupPage';
 import { ReportsHubPage } from './pages/workspace/ReportsHubPage';
 import { RoomDetailsPage } from './pages/workspace/RoomDetailsPage';
 import { RoomFormPage } from './pages/workspace/RoomFormPage';
@@ -587,6 +591,30 @@ function renderLocalizedRoutes(prefix = '') {
           </ProtectedRoute>
         }
       />
+      <Route
+        path={path('/app/complaints')}
+        element={
+          <ProtectedRoute requiredPermission="complaints.view">
+            <ComplaintsHubPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/complaints/:complaintId')}
+        element={
+          <ProtectedRoute requiredPermission="complaints.view">
+            <ComplaintDetailPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/quick-setup')}
+        element={
+          <ProtectedRoute requiredPermission="onboarding.view">
+            <QuickSetupPage />
+          </ProtectedRoute>
+        }
+      />
       <Route path={path('/app/settings')} element={<AccountSettingsPage />} />
     </Route>,
   ];
@@ -596,8 +624,9 @@ export function AppRoutes() {
   return (
     <Routes>
       {renderLocalizedRoutes('')}
-      {renderLocalizedRoutes('/ta')}
-      {renderLocalizedRoutes('/hi')}
+      {ALL_SUPPORTED_LOCALES.filter((code) => code !== 'en').map((code) =>
+        renderLocalizedRoutes(`/${code}`),
+      )}
       <Route path="/en" element={<Navigate to="/" replace />} />
       <Route path="/en/*" element={<Navigate to="/" replace />} />
       <Route

@@ -254,6 +254,10 @@ async function cmdVerify() {
     'staff_documents',
     'staff_performance_notes',
     'staff_activity_logs',
+    'complaints',
+    'complaint_comments',
+    'complaint_attachments',
+    'complaint_status_history',
   ];
 
   await withPgClient(async (client) => {
@@ -358,6 +362,10 @@ async function cmdVerify() {
       'staff_documents',
       'staff_performance_notes',
       'staff_activity_logs',
+      'complaints',
+      'complaint_comments',
+      'complaint_attachments',
+      'complaint_status_history',
     ];
     for (const table of rlsRequired) {
       if (!tableMap.get(table)) {

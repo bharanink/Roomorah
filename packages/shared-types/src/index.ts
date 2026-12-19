@@ -1,6 +1,29 @@
 export type ThemeMode = 'light' | 'dark';
 
-export type SupportedLocale = 'en' | 'ta' | 'hi';
+export const ALL_SUPPORTED_LOCALES = [
+  'en',
+  'ta',
+  'hi',
+  'te',
+  'kn',
+  'ml',
+  'bn',
+  'mr',
+  'gu',
+  'pa',
+  'ur',
+  'or',
+  'as',
+  'es',
+  'fr',
+  'de',
+  'pt',
+  'ar',
+  'zh',
+  'ja',
+] as const;
+
+export type SupportedLocale = (typeof ALL_SUPPORTED_LOCALES)[number];
 
 export interface ApiMeta {
   requestId: string;
@@ -212,6 +235,7 @@ export const ALL_PERMISSION_KEYS = [
   'staff.payroll.manage',
   'staff.documents.manage',
   'complaints.view',
+  'complaints.create',
   'complaints.manage',
   'reports.view',
   'reports.export',
@@ -751,6 +775,7 @@ export interface DashboardOverviewPayload {
   paymentSummary?: PaymentReportsSummaryData | null;
   accountingSummary?: AccountingSummaryReportData | null;
   staffSummary?: StaffDashboardSummaryData | null;
+  complaintSummary?: ComplaintSummaryData | null;
 }
 
 export type PublicRouteId =
@@ -4265,4 +4290,138 @@ export interface BiStaffReportsData {
   limit: number;
   total: number;
   totalPages: number;
+}
+
+// =============================================================================
+// Phase 16: Complaints Management & Profile Preferences Contracts
+// =============================================================================
+
+export interface UpdateUserPreferencesInput {
+  preferredLanguage?: SupportedLocale;
+  preferredTheme?: ThemeMode;
+}
+
+export type ComplaintCategory =
+  | 'water_problems'
+  | 'electricity_problems'
+  | 'wifi_internet'
+  | 'food_quality'
+  | 'room_cleaning'
+  | 'bathroom_plumbing'
+  | 'maintenance'
+  | 'security'
+  | 'other';
+
+export type ComplaintPriority = 'low' | 'medium' | 'high' | 'urgent';
+
+export type ComplaintStatus =
+  'submitted' | 'acknowledged' | 'in_progress' | 'resolved' | 'reopened';
+
+export interface ComplaintSummaryData {
+  totalComplaints: number;
+  submittedCount: number;
+  acknowledgedCount: number;
+  inProgressCount: number;
+  resolvedCount: number;
+  reopenedCount: number;
+  openComplaintsCount: number;
+  urgentOpenCount: number;
+}
+
+export interface ComplaintData {
+  id: string;
+  organizationId: string;
+  propertyId: string | null;
+  propertyName: string | null;
+  roomId: string | null;
+  bedId: string | null;
+  tenantId: string | null;
+  tenantName: string | null;
+  reportedByUserId: string;
+  reportedByName: string;
+  complaintCode: string;
+  category: ComplaintCategory;
+  title: string;
+  description: string;
+  priority: ComplaintPriority;
+  status: ComplaintStatus;
+  ownerResponse: string | null;
+  resolvedAt: string | null;
+  resolvedByUserId: string | null;
+  reopenedCount: number;
+  commentsCount: number;
+  attachmentsCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ComplaintCommentData {
+  id: string;
+  complaintId: string;
+  authorUserId: string;
+  authorName: string;
+  authorRole: 'tenant' | 'owner_staff';
+  commentText: string;
+  createdAt: string;
+}
+
+export interface ComplaintAttachmentData {
+  id: string;
+  complaintId: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  createdAt: string;
+}
+
+export interface ComplaintStatusHistoryData {
+  id: string;
+  complaintId: string;
+  previousStatus: ComplaintStatus | null;
+  newStatus: ComplaintStatus;
+  changedByUserId: string;
+  changedByName: string;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface ComplaintDetailData extends ComplaintData {
+  comments: readonly ComplaintCommentData[];
+  attachments: readonly ComplaintAttachmentData[];
+  statusHistory: readonly ComplaintStatusHistoryData[];
+}
+
+export interface ComplaintListPayload {
+  summary: ComplaintSummaryData;
+  items: readonly ComplaintData[];
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface CreateComplaintInput {
+  propertyId?: string;
+  tenantId?: string;
+  roomId?: string;
+  bedId?: string;
+  category: ComplaintCategory;
+  title: string;
+  description: string;
+  priority?: ComplaintPriority;
+}
+
+export interface UpdateComplaintInput {
+  status?: ComplaintStatus;
+  priority?: ComplaintPriority;
+  ownerResponse?: string | null;
+  note?: string;
+}
+
+export interface ReopenComplaintInput {
+  reason: string;
+}
+
+export interface CreateComplaintCommentInput {
+  commentText: string;
 }

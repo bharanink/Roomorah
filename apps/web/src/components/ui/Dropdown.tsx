@@ -78,8 +78,8 @@ export function Dropdown({
           id={menuId}
           role="menu"
           className={cn(
-            'absolute z-50 mt-2 w-44 rounded-xl border border-line-subtle bg-surface-elevated p-1.5 shadow-elevated',
-            align === 'right' ? 'right-0' : 'left-0',
+            'absolute z-50 mt-2 max-h-80 w-60 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border border-line-subtle bg-surface-elevated p-1.5 shadow-elevated',
+            align === 'right' ? 'end-0' : 'start-0',
           )}
         >
           {options.map((opt) => {

@@ -4,6 +4,7 @@ import type {
   BillingReportsSummaryData,
   AccommodationGenderType,
   BusinessProfileData,
+  ComplaintSummaryData,
   DashboardActivityItem,
   DashboardActivityPayload,
   DashboardAnalyticsData,
@@ -43,6 +44,7 @@ import { computeLiveOccupancySummary } from './room-inventory.service.js';
 import { computeLiveTenantSummary } from './tenant.service.js';
 import { computeLiveAllocationSummary } from './allocation.service.js';
 import { BillingService } from './billing.service.js';
+import { ComplaintService } from './complaint.service.js';
 import { ExpenseService } from './expense.service.js';
 import { PaymentService } from './payment.service.js';
 import { StaffService } from './staff.service.js';
@@ -539,32 +541,41 @@ export class DashboardService {
       });
     }
 
-    const [overdueInvoiceCount, pendingLeaveCount, overdueExpenseCount] = await Promise.all([
-      permissions.includes('billing.view')
-        ? tx.invoice.count({
-            where: {
-              organizationId,
-              status: { in: ['issued', 'partially_paid', 'overdue'] },
-              dueDate: { lt: new Date() },
-            },
-          })
-        : Promise.resolve(0),
-      permissions.includes('staff.manage') || permissions.includes('staff.view')
-        ? tx.staffLeaveRequest.count({
-            where: { organizationId, status: 'pending' },
-          })
-        : Promise.resolve(0),
-      permissions.includes('expenses.view')
-        ? tx.expense.count({
-            where: {
-              organizationId,
-              isArchived: false,
-              status: { in: ['approved', 'partially_paid', 'overdue'] },
-              dueDate: { lt: new Date() },
-            },
-          })
-        : Promise.resolve(0),
-    ]);
+    const [overdueInvoiceCount, pendingLeaveCount, overdueExpenseCount, openComplaintsCount] =
+      await Promise.all([
+        permissions.includes('billing.view')
+          ? tx.invoice.count({
+              where: {
+                organizationId,
+                status: { in: ['issued', 'partially_paid', 'overdue'] },
+                dueDate: { lt: new Date() },
+              },
+            })
+          : Promise.resolve(0),
+        permissions.includes('staff.manage') || permissions.includes('staff.view')
+          ? tx.staffLeaveRequest.count({
+              where: { organizationId, status: 'pending' },
+            })
+          : Promise.resolve(0),
+        permissions.includes('expenses.view')
+          ? tx.expense.count({
+              where: {
+                organizationId,
+                isArchived: false,
+                status: { in: ['approved', 'partially_paid', 'overdue'] },
+                dueDate: { lt: new Date() },
+              },
+            })
+          : Promise.resolve(0),
+        permissions.includes('complaints.manage') || permissions.includes('complaints.view')
+          ? tx.complaint.count({
+              where: {
+                organizationId,
+                status: { in: ['submitted', 'reopened'] },
+              },
+            })
+          : Promise.resolve(0),
+      ]);
 
     if (overdueInvoiceCount > 0) {
       desired.push({
@@ -608,6 +619,20 @@ export class DashboardService {
       });
     }
 
+    if (openComplaintsCount > 0) {
+      desired.push({
+        notificationKey: 'OPEN_COMPLAINTS',
+        userId: null,
+        propertyId: null,
+        category: 'complaint',
+        severity: 'warning',
+        title: `${openComplaintsCount} open tenant complaint${openComplaintsCount === 1 ? '' : 's'}`,
+        message: 'Review submitted or reopened PG complaints and respond promptly.',
+        actionPath: '/app/complaints',
+        metadata: { openComplaintsCount },
+      });
+    }
+
     const desiredKeys = new Set(desired.map((d) => d.notificationKey));
     const activeRows = await tx.notification.findMany({
       where: {
@@ -632,6 +657,7 @@ export class DashboardService {
           row.notificationKey === 'OVERDUE_RENT_INVOICES' ||
           row.notificationKey === 'PENDING_STAFF_LEAVES' ||
           row.notificationKey === 'OVERDUE_EXPENSES' ||
+          row.notificationKey === 'OPEN_COMPLAINTS' ||
           row.notificationKey.startsWith('PROPERTY_INACTIVE:') ||
           row.notificationKey.startsWith('EMAIL_UNVERIFIED:');
         if (isManagedAlert && !desiredKeys.has(row.notificationKey)) {
@@ -908,6 +934,9 @@ export class DashboardService {
         const canViewStaffPayroll =
           ctx.permissions.includes('staff.payroll.view') ||
           ctx.permissions.includes('staff.payroll.manage');
+        const canViewComplaints =
+          ctx.permissions.includes('complaints.view') ||
+          ctx.permissions.includes('complaints.manage');
 
         const billingHelper = new BillingService(this.prisma, this.env);
         const paymentHelper = new PaymentService(
@@ -922,6 +951,11 @@ export class DashboardService {
           createLogoStorageAdapter(this.env),
         );
         const staffHelper = new StaffService(
+          this.prisma,
+          this.env,
+          createLogoStorageAdapter(this.env),
+        );
+        const complaintHelper = new ComplaintService(
           this.prisma,
           this.env,
           createLogoStorageAdapter(this.env),
@@ -946,6 +980,7 @@ export class DashboardService {
           tenantSummary,
           allocationSummary,
           staffSummary,
+          complaintSummary,
         ] = await Promise.all([
           this.buildFinancialSummary(
             tx,
@@ -976,6 +1011,13 @@ export class DashboardService {
                 includePayrollAmounts: canViewStaffPayroll,
               })
             : null,
+          canViewComplaints
+            ? complaintHelper.getComplaintSummaryInTx(
+                tx,
+                organizationId,
+                scoped.selectedPropertyId ?? undefined,
+              )
+            : (null as ComplaintSummaryData | null),
         ]);
 
         const notifications = await this.syncAndFetchNotifications(
@@ -1047,6 +1089,7 @@ export class DashboardService {
           paymentSummary,
           accountingSummary,
           staffSummary,
+          complaintSummary,
         };
       },
     );

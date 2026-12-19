@@ -126,7 +126,38 @@ export const updateMemberRoleSchema = z.object({
 
 export const uuidParamSchema = z.string().uuid();
 
-export const localeSchema = z.enum(['en', 'ta', 'hi']);
+export const localeSchema = z.enum([
+  'en',
+  'ta',
+  'hi',
+  'te',
+  'kn',
+  'ml',
+  'bn',
+  'mr',
+  'gu',
+  'pa',
+  'ur',
+  'or',
+  'as',
+  'es',
+  'fr',
+  'de',
+  'pt',
+  'ar',
+  'zh',
+  'ja',
+]);
+
+export const updateUserPreferencesSchema = z
+  .object({
+    preferredLanguage: localeSchema.optional(),
+    preferredTheme: z.enum(['light', 'dark']).optional(),
+  })
+  .refine(
+    (val) => val.preferredLanguage !== undefined || val.preferredTheme !== undefined,
+    'validation.atLeastOneField',
+  );
 export const themeModeSchema = z.enum(['light', 'dark']);
 
 // =============================================================================
@@ -2353,3 +2384,83 @@ export const biExportQuerySchema = biBaseFilterObject
     granularity: biReportGranularitySchema.optional().default('monthly'),
   })
   .superRefine(validateBiDateBounds);
+
+// ============================================================================
+// Phase 16 Validation: Complaints Management
+// ============================================================================
+
+export const complaintCategorySchema = z.enum([
+  'water_problems',
+  'electricity_problems',
+  'wifi_internet',
+  'food_quality',
+  'room_cleaning',
+  'bathroom_plumbing',
+  'maintenance',
+  'security',
+  'other',
+]);
+
+export const complaintPrioritySchema = z.enum(['low', 'medium', 'high', 'urgent']);
+
+export const complaintStatusSchema = z.enum([
+  'submitted',
+  'acknowledged',
+  'in_progress',
+  'resolved',
+  'reopened',
+]);
+
+export const createComplaintSchema = z.object({
+  propertyId: z.string().uuid().optional(),
+  tenantId: z.string().uuid().optional(),
+  roomId: z.string().uuid().optional(),
+  bedId: z.string().uuid().optional(),
+  category: complaintCategorySchema,
+  title: z.string().trim().min(3, 'validation.complaintTitleMin').max(180),
+  description: z.string().trim().min(5, 'validation.complaintDescMin').max(3000),
+  priority: complaintPrioritySchema.optional().default('medium'),
+});
+
+export const updateComplaintSchema = z
+  .object({
+    status: complaintStatusSchema.optional(),
+    priority: complaintPrioritySchema.optional(),
+    ownerResponse: z
+      .string()
+      .trim()
+      .max(2000)
+      .nullable()
+      .optional()
+      .transform((val) => (val === '' ? null : val)),
+    note: z.string().trim().max(500).optional(),
+  })
+  .refine(
+    (val) =>
+      val.status !== undefined ||
+      val.priority !== undefined ||
+      val.ownerResponse !== undefined ||
+      val.note !== undefined,
+    'validation.atLeastOneField',
+  );
+
+export const reopenComplaintSchema = z.object({
+  reason: z.string().trim().min(3, 'validation.complaintReopenReasonMin').max(1000),
+});
+
+export const createComplaintCommentSchema = z.object({
+  commentText: z.string().trim().min(1, 'validation.complaintCommentMin').max(2000),
+});
+
+export const complaintListQuerySchema = z.object({
+  status: complaintStatusSchema.optional(),
+  category: complaintCategorySchema.optional(),
+  priority: complaintPrioritySchema.optional(),
+  propertyId: z.string().uuid().optional(),
+  tenantId: z.string().uuid().optional(),
+  fromDate: optionalIsoDaySchema,
+  toDate: optionalIsoDaySchema,
+  search: z.string().trim().max(120).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});

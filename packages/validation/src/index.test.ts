@@ -171,11 +171,14 @@ describe('@roomorah/validation', () => {
     ).toBe(true);
   });
 
-  it('allows only supported locales and two theme modes', () => {
+  it('allows only supported locales (all 20) and two theme modes', () => {
     expect(localeSchema.safeParse('en').success).toBe(true);
     expect(localeSchema.safeParse('ta').success).toBe(true);
     expect(localeSchema.safeParse('hi').success).toBe(true);
-    expect(localeSchema.safeParse('fr').success).toBe(false);
+    expect(localeSchema.safeParse('fr').success).toBe(true);
+    expect(localeSchema.safeParse('ar').success).toBe(true);
+    expect(localeSchema.safeParse('ja').success).toBe(true);
+    expect(localeSchema.safeParse('xx').success).toBe(false);
 
     expect(themeModeSchema.safeParse('light').success).toBe(true);
     expect(themeModeSchema.safeParse('dark').success).toBe(true);

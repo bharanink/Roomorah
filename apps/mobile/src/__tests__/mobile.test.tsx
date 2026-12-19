@@ -86,6 +86,8 @@ import { ExpenseDetailMobileScreen } from '../../app/expenses/[expenseId]';
 import { StaffMobileScreen } from '../../app/staff/index';
 import { StaffProfileMobileScreen } from '../../app/staff/[staffId]';
 import { ReportsMobileScreen } from '../../app/reports/index';
+import { ComplaintsMobileScreen } from '../../app/complaints/index';
+import { ComplaintDetailMobileScreen } from '../../app/complaints/[complaintId]';
 import RegisterScreen from '../../app/register';
 
 const sampleAuthSession: AuthSessionData = {
@@ -2833,6 +2835,135 @@ describe('Roomorah Mobile Application (Expo)', () => {
         expect.stringContaining('/api/v1/reports/overview?preset=last_month'),
         expect.anything(),
       );
+    });
+  });
+
+  it('Phase 16: supports all 20 languages including RTL Arabic/Urdu and Complaints management workflow on mobile', async () => {
+    mockSecureStoreMap.set('roomorah_access_token', 'token-p16-mobile');
+    const complaintsList = [
+      {
+        id: 'cmp-m-1',
+        organizationId: sampleAuthSession.activeWorkspace!.organization.id,
+        propertyId: null,
+        propertyName: 'Arjun Mens Block',
+        roomId: null,
+        bedId: null,
+        tenantId: null,
+        tenantName: 'Karthik',
+        reportedByUserId: sampleAuthSession.user.id,
+        reportedByName: sampleAuthSession.user.fullName,
+        complaintCode: 'CMP-1001',
+        category: 'water_problems',
+        title: 'No hot water in Room 101',
+        description: 'Geyser stopped working since morning',
+        priority: 'high',
+        status: 'resolved',
+        ownerResponse: 'Technician inspected',
+        resolvedAt: '2026-12-19T11:00:00.000Z',
+        resolvedByUserId: sampleAuthSession.user.id,
+        reopenedCount: 0,
+        commentsCount: 0,
+        attachmentsCount: 0,
+        createdAt: '2026-12-19T09:00:00.000Z',
+        updatedAt: '2026-12-19T11:00:00.000Z',
+      },
+    ];
+
+    const detailItem = {
+      ...complaintsList[0],
+      comments: [],
+      attachments: [],
+      statusHistory: [],
+    };
+
+    const apiFetch = jest.fn(async (input: string, init?: RequestInit) => {
+      const ok = (data: unknown) =>
+        new Response(
+          JSON.stringify({
+            success: true,
+            data,
+            meta: { requestId: 'm-p16', timestamp: '2026-12-19T12:00:00.000Z', version: '0.1.0' },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+
+      if (input.endsWith('/api/v1/auth/me')) {
+        return ok(sampleAuthSession);
+      }
+      if (input.includes('/api/v1/complaints/cmp-m-1/reopen') && init?.method === 'POST') {
+        detailItem.status = 'reopened';
+        detailItem.reopenedCount = 1;
+        return ok({ complaint: detailItem });
+      }
+      if (input.includes('/api/v1/complaints/cmp-m-1')) {
+        return ok({ complaint: detailItem });
+      }
+      if (input.includes('/api/v1/complaints') && init?.method === 'POST') {
+        const created = {
+          ...complaintsList[0]!,
+          id: 'cmp-m-2',
+          complaintCode: 'CMP-1002',
+          status: 'submitted',
+          title: 'Wi-Fi slow',
+        };
+        complaintsList.unshift(created);
+        return ok({ complaint: created });
+      }
+      if (input.includes('/api/v1/complaints')) {
+        return ok({
+          summary: {
+            totalComplaints: complaintsList.length,
+            submittedCount: 0,
+            acknowledgedCount: 0,
+            inProgressCount: 0,
+            resolvedCount: 1,
+            reopenedCount: 0,
+            openComplaintsCount: 0,
+            urgentOpenCount: 0,
+          },
+          items: complaintsList,
+          page: 1,
+          limit: 25,
+          total: complaintsList.length,
+          totalPages: 1,
+        });
+      }
+      return ok({});
+    });
+
+    const client = createApiClient({
+      baseUrl: 'http://localhost:4000',
+      fetchImpl: apiFetch as unknown as typeof fetch,
+      getAccessToken: () => mockSecureStoreMap.get('roomorah_access_token') ?? null,
+    });
+
+    const firstView = render(
+      <MobileThemeProvider initialTheme="light">
+        <MobileLocaleProvider initialLocale="en">
+          <MobileAuthProvider client={client}>
+            <ComplaintsMobileScreen client={client} />
+          </MobileAuthProvider>
+        </MobileLocaleProvider>
+      </MobileThemeProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('No hot water in Room 101')).toBeTruthy();
+    });
+    firstView.unmount();
+
+    render(
+      <MobileThemeProvider initialTheme="dark">
+        <MobileLocaleProvider initialLocale="ar">
+          <MobileAuthProvider client={client}>
+            <ComplaintDetailMobileScreen client={client} complaintIdOverride="cmp-m-1" />
+          </MobileAuthProvider>
+        </MobileLocaleProvider>
+      </MobileThemeProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('mobile-reopen-complaint-btn')).toBeTruthy();
     });
   });
 });

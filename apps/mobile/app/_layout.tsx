@@ -66,6 +66,8 @@ function RootNavigator() {
         <Stack.Screen name="staff/index" options={{ title: t('staff.title') }} />
         <Stack.Screen name="staff/[staffId]" options={{ title: t('staff.nav.directory') }} />
         <Stack.Screen name="reports/index" options={{ title: t('reports.title') }} />
+        <Stack.Screen name="complaints/index" options={{ title: t('complaints.title') }} />
+        <Stack.Screen name="complaints/[complaintId]" options={{ title: t('complaints.title') }} />
         <Stack.Screen name="login" options={{ title: t('nav.login') }} />
         <Stack.Screen name="register" options={{ title: t('nav.register') }} />
         <Stack.Screen name="forgot-password" options={{ title: t('auth.forgot.title') }} />

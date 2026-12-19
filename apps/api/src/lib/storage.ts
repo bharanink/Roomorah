@@ -187,6 +187,23 @@ export function buildPaymentProofPath(
   return `organizations/${organizationId}/payment-proofs/${paymentId}/${randomUUID()}.${ext}`;
 }
 
+export function buildComplaintAttachmentObjectPath(
+  organizationId: string,
+  complaintId: string,
+  attachmentId: string,
+  extension: string,
+): string {
+  if (
+    !/^[0-9a-f-]{36}$/i.test(organizationId) ||
+    !/^[0-9a-f-]{36}$/i.test(complaintId) ||
+    !/^[0-9a-f-]{36}$/i.test(attachmentId)
+  ) {
+    throw badRequest('Invalid complaint identifier for storage path');
+  }
+  const safeExt = extension.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'bin';
+  return `organizations/${organizationId}/complaints/${complaintId}/${attachmentId}.${safeExt}`;
+}
+
 export function assertPaymentProofPath(organizationId: string, objectPath: string): void {
   const expectedPrefix = `organizations/${organizationId}/payment-proofs/`;
   if (!objectPath.startsWith(expectedPrefix) || objectPath.includes('..')) {

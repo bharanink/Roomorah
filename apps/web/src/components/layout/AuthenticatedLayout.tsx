@@ -10,6 +10,7 @@ import {
   CreditCard,
   FileBarChart2,
   Globe,
+  HelpCircle,
   Home,
   IndianRupee,
   LayoutDashboard,
@@ -35,12 +36,8 @@ import { useLocale } from '../../contexts/LocaleContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useWorkspaceFilter } from '../../contexts/WorkspaceFilterContext';
 import { apiClient } from '../../lib/api';
-import { AppErrorBoundary, Badge, Dropdown, Spinner, Tooltip, cn, useToast } from '../ui';
+import { AppErrorBoundary, Dropdown, Spinner, Tooltip, cn, useToast } from '../ui';
 import { BrandLogo } from './BrandLogo';
-
-const FUTURE_NAV_ITEMS = [
-  { labelKey: 'workspace.nav.complaints', icon: MessageSquareWarning, phase: 13 },
-] as const;
 
 export function AuthenticatedLayout({ children }: { children: ReactNode }) {
   const {
@@ -49,6 +46,7 @@ export function AuthenticatedLayout({ children }: { children: ReactNode }) {
     activeWorkspace,
     hasPermission,
     switchOrganization,
+    updatePreferences,
     logout,
     logoutAll,
   } = useAuth();
@@ -68,8 +66,6 @@ export function AuthenticatedLayout({ children }: { children: ReactNode }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifDrawerOpen, setNotifDrawerOpen] = useState(false);
   const [notifLoading, setNotifLoading] = useState(false);
-
-  const isTenant = activeWorkspace?.role.name === 'TENANT';
 
   const navItems = [
     {
@@ -122,6 +118,16 @@ export function AuthenticatedLayout({ children }: { children: ReactNode }) {
       end: false,
     },
     {
+      label: t('workspace.nav.complaints'),
+      to: localizedPath('/app/complaints'),
+      icon: MessageSquareWarning,
+      visible:
+        hasPermission('complaints.view') ||
+        hasPermission('complaints.create') ||
+        hasPermission('complaints.manage'),
+      end: false,
+    },
+    {
       label: t('workspace.nav.expenses'),
       to: localizedPath('/app/expenses'),
       icon: Wallet,
@@ -140,6 +146,13 @@ export function AuthenticatedLayout({ children }: { children: ReactNode }) {
       to: localizedPath('/app/reports'),
       icon: FileBarChart2,
       visible: hasPermission('reports.view'),
+      end: false,
+    },
+    {
+      label: t('workspace.nav.quickSetup'),
+      to: localizedPath('/app/quick-setup'),
+      icon: Sparkles,
+      visible: hasPermission('onboarding.view'),
       end: false,
     },
     {
@@ -181,6 +194,20 @@ export function AuthenticatedLayout({ children }: { children: ReactNode }) {
       label: t('workspace.nav.settings'),
       to: localizedPath('/app/settings'),
       icon: Settings,
+      visible: true,
+      end: false,
+    },
+    {
+      label: t('workspace.nav.publicWebsite'),
+      to: localizedPath('/'),
+      icon: Globe,
+      visible: true,
+      end: true,
+    },
+    {
+      label: t('workspace.nav.helpSupport'),
+      to: localizedPath('/help'),
+      icon: HelpCircle,
       visible: true,
       end: false,
     },
@@ -351,7 +378,7 @@ export function AuthenticatedLayout({ children }: { children: ReactNode }) {
             {hasPermission('owner_dashboard.view') && (
               <div className="relative hidden md:block">
                 <Search
-                  className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-ink-muted"
+                  className="pointer-events-none absolute start-2.5 top-2.5 h-4 w-4 text-ink-muted"
                   aria-hidden="true"
                 />
                 <input
@@ -360,7 +387,7 @@ export function AuthenticatedLayout({ children }: { children: ReactNode }) {
                   placeholder={t('dashboard.topNav.searchPlaceholder')}
                   value={globalSearch}
                   onChange={(e) => setGlobalSearch(e.target.value)}
-                  className="h-9 w-48 rounded-lg border border-line-subtle bg-surface-card pl-8 pr-3 text-xs text-ink-primary placeholder:text-ink-muted focus:border-brand-500"
+                  className="h-9 w-48 rounded-lg border border-line-subtle bg-surface-card ps-8 pe-3 text-xs text-ink-primary placeholder:text-ink-muted focus:border-brand-500"
                 />
               </div>
             )}
@@ -384,7 +411,7 @@ export function AuthenticatedLayout({ children }: { children: ReactNode }) {
                 {unreadCount > 0 && (
                   <span
                     data-testid="navbar-unread-badge"
-                    className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold text-white"
+                    className="absolute -end-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold text-white"
                   >
                     {unreadCount}
                   </span>
@@ -394,7 +421,7 @@ export function AuthenticatedLayout({ children }: { children: ReactNode }) {
               {notifDrawerOpen && (
                 <div
                   data-testid="navbar-notifications-drawer"
-                  className="absolute right-0 z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-line-subtle bg-surface-elevated p-4 shadow-elevated"
+                  className="absolute end-0 z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-line-subtle bg-surface-elevated p-4 shadow-elevated"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-sm font-semibold text-ink-primary">
@@ -484,14 +511,26 @@ export function AuthenticatedLayout({ children }: { children: ReactNode }) {
               ariaLabel={t('common.selectLanguage')}
               value={locale}
               options={localeOptions}
-              onSelect={(val) => switchLocale(val as SupportedLocale)}
+              onSelect={(val) => {
+                const next = val as SupportedLocale;
+                switchLocale(next);
+                if (user) {
+                  void updatePreferences({ preferredLanguage: next }).catch(() => undefined);
+                }
+              }}
               icon={<Globe className="h-4 w-4 text-ink-muted" aria-hidden="true" />}
             />
 
             <Tooltip content={theme === 'dark' ? t('common.lightMode') : t('common.darkMode')}>
               <button
                 type="button"
-                onClick={toggleTheme}
+                onClick={() => {
+                  const nextTheme = theme === 'dark' ? 'light' : 'dark';
+                  toggleTheme();
+                  if (user) {
+                    void updatePreferences({ preferredTheme: nextTheme }).catch(() => undefined);
+                  }
+                }}
                 aria-label={t('common.toggleTheme')}
                 data-testid="workspace-theme-toggle"
                 className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-line-subtle bg-surface-card text-ink-primary hover:bg-surface-subtle transition-colors"
@@ -540,32 +579,6 @@ export function AuthenticatedLayout({ children }: { children: ReactNode }) {
                 </NavLink>
               );
             })}
-
-            {!isTenant && (
-              <div className="mt-3 border-t border-line-subtle pt-3 space-y-1">
-                {FUTURE_NAV_ITEMS.map((future) => {
-                  const Icon = future.icon;
-                  return (
-                    <div
-                      key={future.labelKey}
-                      aria-disabled="true"
-                      title={t('workspace.nav.futureModuleDisabled', { phase: future.phase })}
-                      className="flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-medium text-ink-muted/80 select-none"
-                    >
-                      <span className="flex items-center gap-2.5 truncate">
-                        <Icon className="h-4 w-4 shrink-0 opacity-60" aria-hidden="true" />
-                        <span className="truncate">
-                          {t(future.labelKey as Parameters<typeof t>[0])}
-                        </span>
-                      </span>
-                      <Badge variant="neutral">
-                        {t('workspace.nav.futurePhaseBadge', { phase: future.phase })}
-                      </Badge>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
           </div>
 
           {user && (
@@ -589,7 +602,7 @@ export function AuthenticatedLayout({ children }: { children: ReactNode }) {
         </aside>
 
         {mobileMenuOpen && (
-          <div className="fixed inset-x-0 top-16 z-30 border-b border-line-subtle bg-surface-card p-4 shadow-elevated lg:hidden">
+          <div className="fixed inset-x-0 top-16 z-30 max-h-[calc(100vh-4rem)] overflow-y-auto border-b border-line-subtle bg-surface-card p-4 shadow-elevated lg:hidden">
             {orgOptions.length > 0 && activeWorkspace && (
               <div className="mb-3 sm:hidden">
                 <Dropdown

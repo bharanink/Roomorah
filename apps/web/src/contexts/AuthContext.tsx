@@ -9,6 +9,7 @@ import type {
   OrganizationSummary,
   PermissionKey,
   RegisterRequest,
+  UpdateUserPreferencesInput,
 } from '@roomorah/shared-types';
 import {
   createContext,
@@ -20,6 +21,7 @@ import {
   type ReactNode,
 } from 'react';
 import { apiClient, setInMemoryCsrfToken } from '../lib/api';
+import { LocaleContext } from './LocaleContext';
 
 export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
 
@@ -36,6 +38,7 @@ interface AuthContextValue {
   logoutAll: () => Promise<void>;
   switchOrganization: (organizationId: string) => Promise<void>;
   createOrganization: (input: CreateOrganizationRequest) => Promise<void>;
+  updatePreferences: (input: UpdateUserPreferencesInput) => Promise<AuthSessionData>;
   restoreSession: () => Promise<void>;
   clearSessionExpired: () => void;
 }
@@ -81,18 +84,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void restoreSession();
   }, [restoreSession]);
 
+  const localeCtx = useContext(LocaleContext);
+
   const login = useCallback(
     async (input: LoginRequest) => {
       const res = await apiClient.login(input);
+      applySession(res.data);
+      if (
+        localeCtx &&
+        res.data.user.preferredLanguage &&
+        res.data.user.preferredLanguage !== 'en' &&
+        res.data.user.preferredLanguage !== localeCtx.locale
+      ) {
+        localeCtx.switchLocale(res.data.user.preferredLanguage);
+      }
+      return res.data;
+    },
+    [applySession, localeCtx],
+  );
+
+  const register = useCallback(
+    async (input: RegisterRequest) => {
+      const res = await apiClient.register(input);
       applySession(res.data);
       return res.data;
     },
     [applySession],
   );
 
-  const register = useCallback(
-    async (input: RegisterRequest) => {
-      const res = await apiClient.register(input);
+  const updatePreferences = useCallback(
+    async (input: UpdateUserPreferencesInput) => {
+      const res = await apiClient.updateProfilePreferences(input);
       applySession(res.data);
       return res.data;
     },
@@ -176,6 +198,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logoutAll,
       switchOrganization,
       createOrganization,
+      updatePreferences,
       restoreSession,
       clearSessionExpired,
     }),
@@ -192,6 +215,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       sessionExpired,
       status,
       switchOrganization,
+      updatePreferences,
     ],
   );
 
