@@ -8,7 +8,6 @@ import {
   ArrowLeft,
   CheckCircle2,
   Download,
-  FileText,
   Printer,
   Share2,
   SlidersHorizontal,
@@ -16,8 +15,8 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { SignatureDocumentShell } from '../../components/billing/SignatureDocumentShell';
 import {
-  Badge,
   Button,
   Card,
   CardContent,
@@ -276,150 +275,174 @@ export function InvoiceDetailPage() {
 
         {!loading && !error && invoice && (
           <>
-            <Card>
-              <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <FileText className="h-5 w-5 text-brand-600" aria-hidden="true" />
-                    <h1 className="font-mono text-2xl font-extrabold text-ink-primary">
-                      {invoice.invoiceNumber}
-                    </h1>
-                    <Badge variant={STATUS_BADGE[invoice.status]}>
-                      {t(`billing.invoices.status.${invoice.status}` as Parameters<typeof t>[0])}
-                    </Badge>
-                  </div>
-                  <p className="mt-1 text-sm text-ink-secondary">
-                    {invoice.organizationNameSnapshot} · {invoice.propertyNameSnapshot} (
-                    {invoice.propertyAddressSnapshot})
+            <SignatureDocumentShell
+              docKind="INV"
+              docPill="RENT INVOICE"
+              docNumber={invoice.invoiceNumber}
+              sealDate={invoice.invoiceDate}
+              brandTitle={invoice.organizationNameSnapshot}
+              brandSubtitle={`${invoice.propertyNameSnapshot} · ${invoice.propertyAddressSnapshot}`}
+              statusLabel={t(
+                `billing.invoices.status.${invoice.status}` as Parameters<typeof t>[0],
+              )}
+              statusVariant={STATUS_BADGE[invoice.status]}
+              heroMetricLabel={t('billing.invoices.balanceDue')}
+              heroMetricValue={formatCurrency(Number(invoice.balanceDue))}
+              heroMetricSub={`${t('billing.invoices.total')}: ${formatCurrency(Number(invoice.totalAmount))}`}
+              accentTone="indigo"
+              leftCard={{
+                eyebrow: 'Issued By / Property',
+                accent: 'brand',
+                title: invoice.organizationNameSnapshot,
+                subtitle: invoice.propertyNameSnapshot,
+                rows: [
+                  {
+                    label: 'Address',
+                    value: invoice.propertyAddressSnapshot,
+                  },
+                  {
+                    label: t('billing.invoices.period'),
+                    value: `${formatDate(invoice.periodStart)} – ${formatDate(invoice.periodEnd)}`,
+                  },
+                  { label: 'Billing Cycle', value: invoice.billingPeriodKey },
+                ],
+              }}
+              rightCard={{
+                eyebrow: 'Billed To / Resident',
+                accent: 'teal',
+                title: (
+                  <Link
+                    to={localizedPath(`/app/tenants/${invoice.tenantId}`)}
+                    className="text-brand-600 hover:underline dark:text-brand-400"
+                  >
+                    {invoice.tenantNameSnapshot} ({invoice.tenantCodeSnapshot})
+                  </Link>
+                ),
+                subtitle: `${t('rooms.details.overview')}: Room ${invoice.roomNumberSnapshot} · ${invoice.bedLabelSnapshot}`,
+                rows: [
+                  { label: 'Invoice Date', value: formatDate(invoice.invoiceDate) },
+                  { label: t('billing.invoices.dueDate'), value: formatDate(invoice.dueDate) },
+                  {
+                    label: 'Amount Paid',
+                    value: formatCurrency(Number(invoice.amountPaid)),
+                  },
+                ],
+              }}
+              footerNote={t('billing.invoices.snapshotNote')}
+            >
+              {invoice.prorationDetails.isProrated && (
+                <div className="rounded-xl border border-amber-300/70 bg-amber-50/70 p-4 dark:border-amber-800 dark:bg-amber-950/30">
+                  <p className="text-xs font-extrabold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                    {t('billing.invoices.prorationNote')} ({invoice.prorationDetails.method})
+                  </p>
+                  <p className="mt-1 text-sm text-ink-primary">
+                    {invoice.prorationDetails.eligibleDays} /{' '}
+                    {invoice.prorationDetails.totalDaysInPeriod} days prorated from agreed monthly
+                    rent {formatCurrency(Number(invoice.baseMonthlyRent))}.
                   </p>
                 </div>
-                <div className="text-left sm:text-right">
-                  <p className="text-xs font-medium uppercase text-ink-muted">
-                    {t('billing.invoices.balanceDue')}
+              )}
+
+              <Table
+                caption={invoice.invoiceNumber}
+                rows={invoice.items}
+                rowKey={(item) => item.id}
+                columns={[
+                  {
+                    key: 'desc',
+                    header: t('billing.charges.description'),
+                    render: (item) => <span className="font-medium">{item.description}</span>,
+                  },
+                  {
+                    key: 'qty',
+                    header: 'Qty',
+                    align: 'right',
+                    render: (item) => <span className="font-mono text-xs">{item.quantity}</span>,
+                  },
+                  {
+                    key: 'amt',
+                    header: t('billing.charges.amount'),
+                    align: 'right',
+                    render: (item) => (
+                      <span className="font-semibold">{formatCurrency(Number(item.amount))}</span>
+                    ),
+                  },
+                ]}
+              />
+
+              <div className="grid gap-6 border-t border-line-subtle pt-5 lg:grid-cols-2">
+                {/* Agreement & Ledger Reference Card */}
+                <div className="rounded-xl border border-border-default border-l-4 border-l-teal-500 bg-surface-subtle/50 p-4 text-xs space-y-2">
+                  <p className="font-extrabold uppercase tracking-wider text-teal-700 dark:text-teal-300">
+                    Agreement & Snapshot Summary
                   </p>
-                  <p className="text-2xl font-extrabold text-brand-700 dark:text-brand-300">
-                    {formatCurrency(Number(invoice.balanceDue))}
-                  </p>
-                  <p className="text-xs text-ink-muted">
-                    {t('billing.invoices.total')}: {formatCurrency(Number(invoice.totalAmount))}
-                  </p>
+                  <div className="flex justify-between">
+                    <span className="text-ink-muted">{t('billing.invoices.baseRent')}</span>
+                    <span className="font-semibold text-ink-primary">
+                      {formatCurrency(Number(invoice.baseMonthlyRent))}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-ink-muted">{t('billing.invoices.proratedRent')}</span>
+                    <span className="font-semibold text-ink-primary">
+                      {formatCurrency(Number(invoice.proratedRent))}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-ink-muted">
+                      {t('billing.invoices.previousBalanceRef')}
+                    </span>
+                    <span className="font-semibold text-ink-primary">
+                      {formatCurrency(Number(invoice.previousOutstandingReference))}
+                    </span>
+                  </div>
                 </div>
-              </CardHeader>
 
-              <CardContent className="space-y-6">
-                <div className="grid gap-4 rounded-xl border border-line-subtle bg-surface-subtle/40 p-4 sm:grid-cols-2 lg:grid-cols-4">
-                  <div>
-                    <p className="text-xs text-ink-muted">{t('billing.invoices.tenant')}</p>
-                    <Link
-                      to={localizedPath(`/app/tenants/${invoice.tenantId}`)}
-                      className="text-sm font-bold text-brand-600 hover:underline"
-                    >
-                      {invoice.tenantNameSnapshot} ({invoice.tenantCodeSnapshot})
-                    </Link>
-                  </div>
-                  <div>
-                    <p className="text-xs text-ink-muted">{t('rooms.details.overview')}</p>
-                    <p className="text-sm font-semibold text-ink-primary">
-                      Room {invoice.roomNumberSnapshot} · {invoice.bedLabelSnapshot}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-ink-muted">{t('billing.invoices.period')}</p>
-                    <p className="text-sm font-semibold text-ink-primary">
-                      {formatDate(invoice.periodStart)} – {formatDate(invoice.periodEnd)}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-ink-muted">{t('billing.invoices.dueDate')}</p>
-                    <p className="text-sm font-semibold text-ink-primary">
-                      {formatDate(invoice.dueDate)}
-                    </p>
-                  </div>
-                </div>
-
-                {invoice.prorationDetails.isProrated && (
-                  <div className="rounded-xl border border-amber-300/60 bg-amber-50/60 p-4 dark:border-amber-800 dark:bg-amber-950/30">
-                    <p className="text-xs font-bold uppercase tracking-wide text-amber-800 dark:text-amber-300">
-                      {t('billing.invoices.prorationNote')} ({invoice.prorationDetails.method})
-                    </p>
-                    <p className="mt-1 text-sm text-ink-primary">
-                      {invoice.prorationDetails.eligibleDays} /{' '}
-                      {invoice.prorationDetails.totalDaysInPeriod} days prorated from agreed monthly
-                      rent {formatCurrency(Number(invoice.baseMonthlyRent))}.
-                    </p>
-                  </div>
-                )}
-
-                <Table
-                  caption={invoice.invoiceNumber}
-                  rows={invoice.items}
-                  rowKey={(item) => item.id}
-                  columns={[
-                    {
-                      key: 'desc',
-                      header: t('billing.charges.description'),
-                      render: (item) => <span className="font-medium">{item.description}</span>,
-                    },
-                    {
-                      key: 'qty',
-                      header: 'Qty',
-                      align: 'right',
-                      render: (item) => <span className="font-mono text-xs">{item.quantity}</span>,
-                    },
-                    {
-                      key: 'amt',
-                      header: t('billing.charges.amount'),
-                      align: 'right',
-                      render: (item) => (
-                        <span className="font-semibold">{formatCurrency(Number(item.amount))}</span>
-                      ),
-                    },
-                  ]}
-                />
-
-                <div className="flex flex-col justify-between gap-4 border-t border-line-subtle pt-4 sm:flex-row">
-                  <p className="max-w-lg text-xs text-ink-muted">
-                    {t('billing.invoices.snapshotNote')}
-                  </p>
-                  <div className="min-w-[260px] space-y-1.5 text-sm">
-                    <div className="flex justify-between">
-                      <span className="text-ink-muted">{t('billing.invoices.baseRent')}</span>
-                      <span>{formatCurrency(Number(invoice.baseMonthlyRent))}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-ink-muted">{t('billing.invoices.proratedRent')}</span>
-                      <span>{formatCurrency(Number(invoice.proratedRent))}</span>
-                    </div>
+                {/* High-Contrast Total & Balance Breakdown Block */}
+                <div className="overflow-hidden rounded-xl border border-border-default bg-surface-elevated">
+                  <div className="space-y-2 p-4 text-sm">
                     <div className="flex justify-between">
                       <span className="text-ink-muted">{t('billing.invoices.charges')}</span>
-                      <span>{formatCurrency(Number(invoice.additionalChargesTotal))}</span>
+                      <span className="font-medium text-ink-primary">
+                        {formatCurrency(Number(invoice.additionalChargesTotal))}
+                      </span>
                     </div>
-                    <div className="flex justify-between text-emerald-600">
+                    <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
                       <span>{t('billing.invoices.discounts')}</span>
-                      <span>-{formatCurrency(Number(invoice.discountTotal))}</span>
+                      <span className="font-semibold">
+                        -{formatCurrency(Number(invoice.discountTotal))}
+                      </span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-ink-muted">{t('billing.invoices.lateFees')}</span>
-                      <span>{formatCurrency(Number(invoice.lateFeeTotal))}</span>
+                      <span className="font-medium text-ink-primary">
+                        {formatCurrency(Number(invoice.lateFeeTotal))}
+                      </span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-ink-muted">
                         {invoice.taxLabel ?? t('billing.invoices.tax')} ({invoice.taxRatePercent}%)
                       </span>
-                      <span>{formatCurrency(Number(invoice.taxAmount))}</span>
+                      <span className="font-medium text-ink-primary">
+                        {formatCurrency(Number(invoice.taxAmount))}
+                      </span>
                     </div>
                     <div className="flex justify-between border-t border-line-subtle pt-2 font-bold text-ink-primary">
                       <span>{t('billing.invoices.total')}</span>
                       <span>{formatCurrency(Number(invoice.totalAmount))}</span>
                     </div>
-                    <div className="flex justify-between text-xs text-ink-muted">
-                      <span>{t('billing.invoices.previousBalanceRef')}</span>
-                      <span>{formatCurrency(Number(invoice.previousOutstandingReference))}</span>
-                    </div>
+                  </div>
+                  <div className="flex items-center justify-between bg-slate-950 px-4 py-3 text-white">
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-indigo-200">
+                      {t('billing.invoices.balanceDue')}
+                    </span>
+                    <span className="text-xl font-extrabold">
+                      {formatCurrency(Number(invoice.balanceDue))}
+                    </span>
                   </div>
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </SignatureDocumentShell>
 
             {/* Tenant Billing Ledger Card */}
             {ledger && (

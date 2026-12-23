@@ -4,6 +4,7 @@ import type {
   CreateSubscriptionCheckoutResult,
   OwnerSubscriptionDashboardPayload,
   SubscriptionBillingCycle,
+  SubscriptionInvoiceData,
   SubscriptionPlanData,
 } from '@roomorah/shared-types';
 import {
@@ -11,13 +12,16 @@ import {
   Check,
   CreditCard,
   Download,
+  Eye,
   FileText,
+  Printer,
   RefreshCw,
   ShieldCheck,
   Sparkles,
   Tag,
 } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { SignatureDocumentShell } from '../../components/billing/SignatureDocumentShell';
 import {
   Badge,
   Button,
@@ -101,6 +105,7 @@ export function OwnerSubscriptionPage() {
   // Cancel / Downgrade modal
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
+  const [previewInvoice, setPreviewInvoice] = useState<SubscriptionInvoiceData | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -742,6 +747,10 @@ export function OwnerSubscriptionPage() {
                       <Badge variant={inv.status === 'paid' ? 'success' : 'warning'}>
                         {inv.status}
                       </Badge>
+                      <Button size="sm" variant="ghost" onClick={() => setPreviewInvoice(inv)}>
+                        <Eye className="me-1 h-3.5 w-3.5" aria-hidden="true" />
+                        Preview
+                      </Button>
                       <Button
                         size="sm"
                         variant="outline"
@@ -912,6 +921,179 @@ export function OwnerSubscriptionPage() {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Branded GST Tax Invoice Preview Modal */}
+      <Modal
+        open={Boolean(previewInvoice)}
+        onClose={() => setPreviewInvoice(null)}
+        title={previewInvoice ? `GST Tax Invoice · ${previewInvoice.invoiceNumber}` : ''}
+        size="lg"
+      >
+        {previewInvoice && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-end gap-2 print:hidden">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => window.print()}
+                leftIcon={<Printer className="h-3.5 w-3.5" aria-hidden="true" />}
+              >
+                Print
+              </Button>
+              <Button
+                size="sm"
+                variant="primary"
+                loading={busyAction === `pdf:${previewInvoice.id}`}
+                onClick={() =>
+                  void handleDownloadPdf(previewInvoice.id, previewInvoice.invoiceNumber)
+                }
+                leftIcon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
+              >
+                Download PDF
+              </Button>
+            </div>
+
+            <SignatureDocumentShell
+              docKind="SUB"
+              docPill="GST TAX INVOICE"
+              docNumber={previewInvoice.invoiceNumber}
+              sealDate={previewInvoice.issuedAt.slice(0, 10)}
+              brandTitle="Roomorah Technologies"
+              brandSubtitle="PG Management SaaS Platform · SAC 998314 (Cloud Software)"
+              statusLabel={previewInvoice.status.toUpperCase()}
+              statusVariant={previewInvoice.status === 'paid' ? 'success' : 'warning'}
+              heroMetricLabel="Total Invoice (Incl. GST)"
+              heroMetricValue={formatCurrency(Number(previewInvoice.totalAmount))}
+              heroMetricSub={`Paid: ${formatCurrency(Number(previewInvoice.amountPaid))}`}
+              accentTone="indigo"
+              leftCard={{
+                eyebrow: 'Supplier / Platform',
+                accent: 'brand',
+                title: 'Roomorah Technologies (India)',
+                subtitle: 'SAC 998314 · Cloud Software & SaaS Platform',
+                rows: [
+                  {
+                    label: 'Subscription Plan',
+                    value: `${previewInvoice.planNameSnapshot} (${previewInvoice.billingCycle.toUpperCase()})`,
+                  },
+                  {
+                    label: 'Service Period',
+                    value: `${previewInvoice.periodStart.slice(0, 10)} to ${previewInvoice.periodEnd.slice(0, 10)}`,
+                  },
+                  {
+                    label: 'Gateway Reference',
+                    value: (
+                      <span className="font-mono">
+                        {previewInvoice.gatewayReference ?? 'Pending Verification'}
+                      </span>
+                    ),
+                  },
+                ],
+              }}
+              rightCard={{
+                eyebrow: 'Billed Subscriber',
+                accent: 'teal',
+                title: previewInvoice.customerNameSnapshot,
+                subtitle: previewInvoice.customerEmailSnapshot ?? 'Registered Workspace Owner',
+                rows: [
+                  {
+                    label: 'Customer GSTIN',
+                    value: previewInvoice.customerGstinSnapshot ?? 'Unregistered',
+                  },
+                  {
+                    label: 'Issued Date',
+                    value: previewInvoice.issuedAt.slice(0, 10),
+                  },
+                  {
+                    label: 'Due Date',
+                    value: previewInvoice.dueAt.slice(0, 10),
+                  },
+                ],
+              }}
+              footerNote="Computer-generated GST Tax Invoice under Indian SAC 998314. No physical signature required."
+            >
+              <div className="overflow-x-auto rounded-xl border border-border-default">
+                <table className="w-full text-left text-xs sm:text-sm">
+                  <thead className="bg-surface-subtle text-[11px] uppercase tracking-wider text-ink-muted">
+                    <tr>
+                      <th className="px-4 py-3 font-bold">Charges & GST Breakdown</th>
+                      <th className="px-4 py-3 text-right font-bold">Rate / Code</th>
+                      <th className="px-4 py-3 text-right font-bold">Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line-subtle">
+                    <tr>
+                      <td className="px-4 py-2.5 font-medium text-ink-primary">
+                        Roomorah {previewInvoice.planNameSnapshot} Subscription
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-mono text-xs text-ink-muted">
+                        {previewInvoice.billingCycle.toUpperCase()}
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-semibold">
+                        {formatCurrency(Number(previewInvoice.subtotalAmount))}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="px-4 py-2.5 text-emerald-700 dark:text-emerald-300">
+                        Promotional / Coupon Discount
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-mono text-xs text-ink-muted">
+                        CREDIT
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-semibold text-emerald-600 dark:text-emerald-400">
+                        -{formatCurrency(Number(previewInvoice.discountAmount))}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="px-4 py-2.5 font-medium text-ink-primary">Taxable Value</td>
+                      <td className="px-4 py-2.5 text-right font-mono text-xs text-ink-muted">
+                        SAC 998314
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-semibold">
+                        {formatCurrency(Number(previewInvoice.taxableAmount))}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="px-4 py-2.5 text-ink-secondary">Central GST (CGST)</td>
+                      <td className="px-4 py-2.5 text-right font-mono text-xs text-ink-muted">
+                        {previewInvoice.cgstRatePercent}%
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-semibold">
+                        {formatCurrency(Number(previewInvoice.cgstAmount))}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="px-4 py-2.5 text-ink-secondary">State GST (SGST)</td>
+                      <td className="px-4 py-2.5 text-right font-mono text-xs text-ink-muted">
+                        {previewInvoice.sgstRatePercent}%
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-semibold">
+                        {formatCurrency(Number(previewInvoice.sgstAmount))}
+                      </td>
+                    </tr>
+                  </tbody>
+                  <tfoot>
+                    <tr className="bg-slate-950 text-white">
+                      <td className="px-4 py-3 font-extrabold uppercase tracking-wider text-indigo-200">
+                        Total SaaS Tax Invoice
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono text-xs text-slate-300">
+                        GST{' '}
+                        {Number(previewInvoice.cgstRatePercent) +
+                          Number(previewInvoice.sgstRatePercent)}
+                        %
+                      </td>
+                      <td className="px-4 py-3 text-right text-base font-extrabold">
+                        {formatCurrency(Number(previewInvoice.totalAmount))}
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </SignatureDocumentShell>
+          </div>
+        )}
       </Modal>
     </div>
   );
