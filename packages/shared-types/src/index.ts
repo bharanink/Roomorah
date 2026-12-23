@@ -237,6 +237,13 @@ export const ALL_PERMISSION_KEYS = [
   'complaints.view',
   'complaints.create',
   'complaints.manage',
+  'marketplace.view',
+  'marketplace.manage',
+  'enquiries.view',
+  'enquiries.manage',
+  'reviews.create',
+  'referrals.manage',
+  'marketplace.admin',
   'reports.view',
   'reports.export',
   'reports.financial.view',
@@ -4424,4 +4431,390 @@ export interface ReopenComplaintInput {
 
 export interface CreateComplaintCommentInput {
   commentText: string;
+}
+
+// =============================================================================
+// Phase 17: PG Discovery Marketplace, SEO Growth, Enquiries, Reviews & Admin
+// =============================================================================
+
+export type PgMarketplaceType = 'boys' | 'girls' | 'co_living';
+export type PgListingStatus = 'draft' | 'pending_review' | 'published' | 'rejected' | 'suspended';
+export type MarketplaceRoomType = 'single' | 'double' | 'triple' | 'four_sharing' | 'dormitory';
+export type MarketplaceSortBy = 'relevance' | 'rent_asc' | 'rent_desc' | 'newest' | 'availability';
+export type EnquiryStatus =
+  | 'new'
+  | 'contacted'
+  | 'visit_scheduled'
+  | 'interested'
+  | 'converted'
+  | 'not_interested'
+  | 'closed';
+export type ListingReviewStatus = 'pending_moderation' | 'published' | 'rejected' | 'flagged';
+export type ReferralStatus = 'invited' | 'registered' | 'listing_published' | 'cancelled';
+
+export interface PgListingPhotoData {
+  id: string;
+  listingId: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  altText: string;
+  isCover: boolean;
+  sortOrder: number;
+  url: string;
+  createdAt: string;
+}
+
+export interface RoomAvailabilityBreakdownItem {
+  roomType: MarketplaceRoomType;
+  totalRooms: number;
+  totalBeds: number;
+  occupiedBeds: number;
+  availableBeds: number;
+  monthlyRentMin: number;
+  monthlyRentMax: number;
+}
+
+export interface PublicPgListingCardData {
+  id: string;
+  stateSlug: string;
+  citySlug: string;
+  localitySlug: string;
+  listingSlug: string;
+  fullSlug: string;
+  title: string;
+  tagline: string | null;
+  description: string;
+  pgType: PgMarketplaceType;
+  locality: string;
+  city: string;
+  state: string;
+  pincode: string;
+  landmark: string | null;
+  monthlyRentMin: number;
+  monthlyRentMax: number;
+  securityDeposit: number;
+  foodIncluded: boolean;
+  wifiAvailable: boolean;
+  laundryAvailable: boolean;
+  parkingAvailable: boolean;
+  acAvailable: boolean;
+  attachedBathroom: boolean;
+  availableRoomTypes: readonly MarketplaceRoomType[];
+  facilities: readonly string[];
+  totalBeds: number;
+  occupiedBeds: number;
+  availableBeds: number;
+  availabilityUpdatedAt: string;
+  averageRating: number;
+  reviewCount: number;
+  coverPhoto: PgListingPhotoData | null;
+  sourceLocale: SupportedLocale;
+  publishedAt: string | null;
+}
+
+export interface PublicPgListingDetailData extends PublicPgListingCardData {
+  addressLine: string;
+  googleMapsUrl: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  contactName: string;
+  contactPhone: string;
+  contactWhatsapp: string | null;
+  contactEmail: string | null;
+  rules: readonly string[];
+  roomAvailability: readonly RoomAvailabilityBreakdownItem[];
+  photos: readonly PgListingPhotoData[];
+  reviews: readonly PgListingReviewData[];
+  similarListings: readonly PublicPgListingCardData[];
+}
+
+export interface OwnerPgListingData extends PublicPgListingCardData {
+  organizationId: string;
+  propertyId: string;
+  propertyName: string;
+  addressLine: string;
+  googleMapsUrl: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  contactName: string;
+  contactPhone: string;
+  contactWhatsapp: string | null;
+  contactEmail: string | null;
+  rules: readonly string[];
+  roomAvailability: readonly RoomAvailabilityBreakdownItem[];
+  photos: readonly PgListingPhotoData[];
+  status: PgListingStatus;
+  moderationReason: string | null;
+  moderatedAt: string | null;
+  viewCount: number;
+  enquiryCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MarketplaceLocationData {
+  id: string;
+  stateName: string;
+  stateSlug: string;
+  cityName: string;
+  citySlug: string;
+  localityName: string | null;
+  localitySlug: string | null;
+  landmarkName: string | null;
+  landmarkType: 'it_park' | 'college' | 'metro' | 'hub';
+  seoTitle: string | null;
+  seoDescription: string | null;
+  listingCount: number;
+}
+
+export interface MarketplaceSearchQuery {
+  q?: string;
+  city?: string;
+  locality?: string;
+  state?: string;
+  pincode?: string;
+  landmark?: string;
+  pgType?: PgMarketplaceType;
+  maxRent?: number;
+  minRent?: number;
+  minAvailableBeds?: number;
+  foodIncluded?: boolean;
+  wifiAvailable?: boolean;
+  laundryAvailable?: boolean;
+  parkingAvailable?: boolean;
+  acAvailable?: boolean;
+  attachedBathroom?: boolean;
+  roomType?: MarketplaceRoomType;
+  sortBy?: MarketplaceSortBy;
+  page?: number;
+  limit?: number;
+}
+
+export interface MarketplaceSearchPayload {
+  items: readonly PublicPgListingCardData[];
+  activeLocation: MarketplaceLocationData | null;
+  availableCities: readonly {
+    cityName: string;
+    citySlug: string;
+    stateSlug: string;
+    count: number;
+  }[];
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface UpsertPgListingInput {
+  propertyId: string;
+  title: string;
+  tagline?: string | null;
+  description: string;
+  pgType: PgMarketplaceType;
+  addressLine: string;
+  locality: string;
+  city: string;
+  state: string;
+  pincode: string;
+  landmark?: string | null;
+  googleMapsUrl?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  contactName: string;
+  contactPhone: string;
+  contactWhatsapp?: string | null;
+  contactEmail?: string | null;
+  monthlyRentMin?: number;
+  monthlyRentMax?: number;
+  securityDeposit?: number;
+  foodIncluded?: boolean;
+  wifiAvailable?: boolean;
+  laundryAvailable?: boolean;
+  parkingAvailable?: boolean;
+  acAvailable?: boolean;
+  attachedBathroom?: boolean;
+  availableRoomTypes?: readonly MarketplaceRoomType[];
+  facilities?: readonly string[];
+  rules?: readonly string[];
+  sourceLocale?: SupportedLocale;
+}
+
+export interface MarketplaceEnquiryData {
+  id: string;
+  organizationId: string;
+  listingId: string;
+  listingTitle: string;
+  listingSlug: string;
+  propertyId: string;
+  enquiryCode: string;
+  visitorName: string;
+  visitorEmail: string;
+  visitorPhone: string;
+  preferredMoveInDate: string | null;
+  preferredRoomType: 'any' | MarketplaceRoomType;
+  occupantsCount: number;
+  message: string;
+  status: EnquiryStatus;
+  followUpNotes: string | null;
+  handledByUserId: string | null;
+  lastContactedAt: string | null;
+  sourceLocale: SupportedLocale;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateMarketplaceEnquiryInput {
+  visitorName: string;
+  visitorEmail: string;
+  visitorPhone: string;
+  preferredMoveInDate?: string | null;
+  preferredRoomType?: 'any' | MarketplaceRoomType;
+  occupantsCount?: number;
+  message: string;
+  sourceLocale?: SupportedLocale;
+}
+
+export interface UpdateMarketplaceEnquiryInput {
+  status?: EnquiryStatus;
+  followUpNotes?: string | null;
+}
+
+export interface PgListingReviewData {
+  id: string;
+  listingId: string;
+  listingTitle?: string;
+  reviewerName: string;
+  rating: number;
+  title: string;
+  commentText: string;
+  isVerifiedStay: boolean;
+  status: ListingReviewStatus;
+  ownerResponse: string | null;
+  ownerRespondedAt: string | null;
+  moderationNote: string | null;
+  reportCount: number;
+  editCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateListingReviewInput {
+  rating: number;
+  title: string;
+  commentText: string;
+}
+
+export interface UpdateListingReviewInput {
+  rating?: number;
+  title?: string;
+  commentText?: string;
+}
+
+export interface ReviewEligibilityPayload {
+  eligible: boolean;
+  reason?: string;
+  existingReview: PgListingReviewData | null;
+}
+
+export interface ModerateListingInput {
+  action: 'approve' | 'reject' | 'suspend' | 'reinstate';
+  reason?: string;
+}
+
+export interface ModerateReviewInput {
+  action: 'approve' | 'reject' | 'flag';
+  note?: string;
+}
+
+export interface ReportListingOrReviewInput {
+  reporterName: string;
+  reporterEmail: string;
+  reason: string;
+}
+
+export interface OwnerReferralData {
+  id: string;
+  referralCode: string;
+  referredName: string;
+  referredEmail: string;
+  referredPhone: string | null;
+  status: ReferralStatus;
+  completedAt: string | null;
+  createdAt: string;
+}
+
+export interface CreateOwnerReferralInput {
+  referredName: string;
+  referredEmail: string;
+  referredPhone?: string | null;
+}
+
+export interface PgListingReportItem {
+  id: string;
+  listingId: string;
+  listingTitle: string;
+  listingFullSlug: string;
+  reporterName: string;
+  reporterEmail: string;
+  reason: string;
+  status: 'open' | 'reviewed' | 'dismissed';
+  resolutionNote: string | null;
+  createdAt: string;
+}
+
+export interface CreateMarketplaceLocationInput {
+  stateName: string;
+  cityName: string;
+  localityName?: string | null;
+  landmarkName?: string | null;
+  landmarkType?: 'it_park' | 'college' | 'metro' | 'hub';
+  seoTitle?: string | null;
+  seoDescription?: string | null;
+}
+
+export interface MarketplaceOwnerAnalyticsData {
+  totalListings: number;
+  publishedListings: number;
+  pendingReviewListings: number;
+  totalViews: number;
+  totalEnquiries: number;
+  convertedEnquiries: number;
+  conversionRatePct: number;
+  topListings: readonly {
+    id: string;
+    title: string;
+    fullSlug: string;
+    status: PgListingStatus;
+    viewCount: number;
+    enquiryCount: number;
+    availableBeds: number;
+    averageRating: number;
+  }[];
+  dailyViews: readonly { date: string; views: number }[];
+}
+
+export interface MarketplaceAdminAnalyticsData {
+  totalPublishedListings: number;
+  pendingReviewListings: number;
+  suspendedListings: number;
+  totalRegisteredOwners: number;
+  totalPublicViews: number;
+  totalEnquiries: number;
+  openListingReports: number;
+  pendingModerationReviews: number;
+  cityDistribution: readonly {
+    city: string;
+    state: string;
+    citySlug: string;
+    stateSlug: string;
+    publishedCount: number;
+    totalAvailableBeds: number;
+  }[];
+}
+
+export interface MarketplaceSitemapEntry {
+  urlPath: string;
+  lastModified: string;
+  type: 'listing' | 'city' | 'locality';
 }

@@ -258,6 +258,15 @@ async function cmdVerify() {
     'complaint_comments',
     'complaint_attachments',
     'complaint_status_history',
+    'pg_listings',
+    'pg_listing_photos',
+    'marketplace_locations',
+    'pg_listing_reports',
+    'pg_listing_view_events',
+    'marketplace_enquiries',
+    'pg_listing_reviews',
+    'pg_review_reports',
+    'owner_referrals',
   ];
 
   await withPgClient(async (client) => {
@@ -366,6 +375,13 @@ async function cmdVerify() {
       'complaint_comments',
       'complaint_attachments',
       'complaint_status_history',
+      'pg_listings',
+      'pg_listing_photos',
+      'pg_listing_view_events',
+      'marketplace_enquiries',
+      'pg_listing_reviews',
+      'pg_review_reports',
+      'owner_referrals',
     ];
     for (const table of rlsRequired) {
       if (!tableMap.get(table)) {

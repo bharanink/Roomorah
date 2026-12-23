@@ -29,6 +29,7 @@ import { registerBillingRoutes } from './routes/v1/billing.routes.js';
 import { registerBusinessRoutes } from './routes/v1/business.routes.js';
 import { registerComplaintRoutes } from './routes/v1/complaints.routes.js';
 import { registerDashboardRoutes } from './routes/v1/dashboard.routes.js';
+import { registerMarketplaceRoutes } from './routes/v1/marketplace.routes.js';
 import { registerOrganizationRoutes } from './routes/v1/organization.routes.js';
 import { registerPaymentRoutes } from './routes/v1/payment.routes.js';
 import { registerReportsRoutes } from './routes/v1/reports.routes.js';
@@ -44,6 +45,7 @@ import { BusinessProfileService } from './services/business-profile.service.js';
 import { ComplaintService } from './services/complaint.service.js';
 import { DashboardService } from './services/dashboard.service.js';
 import { ExpenseService } from './services/expense.service.js';
+import { MarketplaceService } from './services/marketplace.service.js';
 import { OnboardingService } from './services/onboarding.service.js';
 import { OrganizationService } from './services/organization.service.js';
 import { PaymentService } from './services/payment.service.js';
@@ -339,6 +341,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
             description:
               'PG tenant & operational complaints, status workflow, priority tracking, comments, reopening & attachments',
           },
+          {
+            name: 'Marketplace',
+            description:
+              'Public PG discovery search, SEO pages, owner publishing, enquiries, verified reviews, referrals & admin console',
+          },
         ],
       },
     });
@@ -377,6 +384,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const staffService = new StaffService(prisma, env, logoStorage);
   const reportsService = new ReportsService(prisma, env);
   const complaintService = new ComplaintService(prisma, env, logoStorage);
+  const marketplaceService = new MarketplaceService(prisma, env, logoStorage);
   const billingScheduler = createBillingScheduler(
     billingService,
     app.log,
@@ -578,6 +586,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       await registerComplaintRoutes(v1, {
         env,
         complaintService,
+        authenticate,
+      });
+      await registerMarketplaceRoutes(v1, {
+        env,
+        marketplaceService,
         authenticate,
       });
     },

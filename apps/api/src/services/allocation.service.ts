@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Prisma, type PrismaClient } from '@prisma/client';
+import { syncMarketplaceListingAvailability } from '../lib/marketplace-sync.js';
 import type {
   AllocationDashboardSummaryData,
   AllocationHistoryItem,
@@ -1504,6 +1505,8 @@ export class AllocationService {
             ipAddress: meta.ipAddress,
           });
 
+          await syncMarketplaceListingAvailability(tx, organizationId, existing.propertyId);
+
           return this.fetchAllocationDetailTx(
             tx,
             organizationId,
@@ -1620,6 +1623,8 @@ export class AllocationService {
             },
             ipAddress: meta.ipAddress,
           });
+
+          await syncMarketplaceListingAvailability(tx, organizationId, existing.propertyId);
 
           return this.fetchAllocationDetailTx(
             tx,
@@ -1839,6 +1844,11 @@ export class AllocationService {
             },
             ipAddress: meta.ipAddress,
           });
+
+          await syncMarketplaceListingAvailability(tx, organizationId, existing.propertyId);
+          if (toBed.propertyId !== existing.propertyId) {
+            await syncMarketplaceListingAvailability(tx, organizationId, toBed.propertyId);
+          }
 
           const includeHistory = ctx.permissions.includes('allocations.history.view');
           const [previousAllocation, newAllocation] = await Promise.all([

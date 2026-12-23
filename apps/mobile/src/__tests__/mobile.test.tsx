@@ -88,6 +88,7 @@ import { StaffProfileMobileScreen } from '../../app/staff/[staffId]';
 import { ReportsMobileScreen } from '../../app/reports/index';
 import { ComplaintsMobileScreen } from '../../app/complaints/index';
 import { ComplaintDetailMobileScreen } from '../../app/complaints/[complaintId]';
+import { MarketplaceMobileScreen } from '../../app/marketplace/index';
 import RegisterScreen from '../../app/register';
 
 const sampleAuthSession: AuthSessionData = {
@@ -2964,6 +2965,106 @@ describe('Roomorah Mobile Application (Expo)', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('mobile-reopen-complaint-btn')).toBeTruthy();
+    });
+  });
+
+  it('Phase 17: discovers published PG listings on mobile Marketplace and submits a direct enquiry', async () => {
+    const apiFetch = jest.fn(async (input: string, init?: RequestInit) => {
+      const ok = (data: unknown) =>
+        new Response(
+          JSON.stringify({
+            success: true,
+            data,
+            meta: { requestId: 'm-p17', timestamp: '2026-12-19T12:00:00.000Z', version: '0.1.0' },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+
+      if (
+        input.includes('/api/v1/marketplace/listings/lst-m-1/enquiries') &&
+        init?.method === 'POST'
+      ) {
+        return ok({ enquiryCode: 'ENQ-MOB17', submittedAt: '2026-12-19T12:00:00.000Z' });
+      }
+      if (input.includes('/api/v1/marketplace/listings')) {
+        return ok({
+          items: [
+            {
+              id: 'lst-m-1',
+              stateSlug: 'tamil-nadu',
+              citySlug: 'chennai',
+              localitySlug: 'thoraipakkam',
+              listingSlug: 'omr-girls-pg',
+              fullSlug: 'tamil-nadu/chennai/thoraipakkam/omr-girls-pg',
+              title: 'OMR Sunrise Girls PG',
+              tagline: null,
+              description: 'Clean girls PG',
+              pgType: 'girls',
+              locality: 'Thoraipakkam',
+              city: 'Chennai',
+              state: 'Tamil Nadu',
+              pincode: '600097',
+              landmark: null,
+              monthlyRentMin: 8500,
+              monthlyRentMax: 10000,
+              securityDeposit: 10000,
+              foodIncluded: true,
+              wifiAvailable: true,
+              laundryAvailable: true,
+              parkingAvailable: false,
+              acAvailable: true,
+              attachedBathroom: true,
+              availableRoomTypes: ['double'],
+              facilities: [],
+              totalBeds: 10,
+              occupiedBeds: 7,
+              availableBeds: 3,
+              availabilityUpdatedAt: '2026-12-19T12:00:00.000Z',
+              averageRating: 4.9,
+              reviewCount: 2,
+              coverPhoto: null,
+              sourceLocale: 'en',
+              publishedAt: '2026-12-19T10:00:00.000Z',
+            },
+          ],
+          activeLocation: null,
+          availableCities: [],
+          page: 1,
+          limit: 20,
+          total: 1,
+          totalPages: 1,
+        });
+      }
+      return ok({});
+    });
+
+    const client = createApiClient({
+      baseUrl: 'http://localhost:4000',
+      fetchImpl: apiFetch as unknown as typeof fetch,
+    });
+
+    render(
+      <MobileThemeProvider initialTheme="light">
+        <MobileLocaleProvider initialLocale="en">
+          <MarketplaceMobileScreen client={client} />
+        </MobileLocaleProvider>
+      </MobileThemeProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('OMR Sunrise Girls PG')).toBeTruthy();
+      expect(screen.getByText('3 beds available')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByTestId('mobile-enquire-omr-girls-pg'));
+    fireEvent.changeText(screen.getByTestId('mobile-enq-name'), 'Priya');
+    fireEvent.changeText(screen.getByTestId('mobile-enq-email'), 'priya@gmail.com');
+    fireEvent.changeText(screen.getByTestId('mobile-enq-phone'), '9840012345');
+    fireEvent.changeText(screen.getByTestId('mobile-enq-message'), 'Looking for 2-sharing room.');
+    fireEvent.press(screen.getByTestId('mobile-submit-enq-btn'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('mobile-enquiry-receipt')).toBeTruthy();
     });
   });
 });

@@ -51,6 +51,30 @@ export function Footer() {
             <ul className="mt-4 space-y-2.5 text-sm">
               <li>
                 <Link
+                  to={localizedPath('/pgs')}
+                  className="text-ink-secondary hover:text-ink-primary"
+                >
+                  {t('nav.findPg')}
+                </Link>
+              </li>
+              <li>
+                <Link
+                  to={localizedPath('/for-pg-owners')}
+                  className="text-ink-secondary hover:text-ink-primary"
+                >
+                  {t('nav.forOwners')}
+                </Link>
+              </li>
+              <li>
+                <Link
+                  to={localizedPath('/for-tenants')}
+                  className="text-ink-secondary hover:text-ink-primary"
+                >
+                  {t('nav.forTenants')}
+                </Link>
+              </li>
+              <li>
+                <Link
                   to={localizedPath('/features')}
                   className="text-ink-secondary hover:text-ink-primary"
                 >

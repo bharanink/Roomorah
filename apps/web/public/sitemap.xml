@@ -189,4 +189,67 @@
     <xhtml:link rel="alternate" hreflang="hi" href="https://roomorah.in/hi/terms" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://roomorah.in/terms" />
   </url>
+  <url>
+    <loc>https://roomorah.in/pgs</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://roomorah.in/pgs" />
+    <xhtml:link rel="alternate" hreflang="ta" href="https://roomorah.in/ta/pgs" />
+    <xhtml:link rel="alternate" hreflang="hi" href="https://roomorah.in/hi/pgs" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://roomorah.in/pgs" />
+  </url>
+  <url>
+    <loc>https://roomorah.in/ta/pgs</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://roomorah.in/pgs" />
+    <xhtml:link rel="alternate" hreflang="ta" href="https://roomorah.in/ta/pgs" />
+    <xhtml:link rel="alternate" hreflang="hi" href="https://roomorah.in/hi/pgs" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://roomorah.in/pgs" />
+  </url>
+  <url>
+    <loc>https://roomorah.in/hi/pgs</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://roomorah.in/pgs" />
+    <xhtml:link rel="alternate" hreflang="ta" href="https://roomorah.in/ta/pgs" />
+    <xhtml:link rel="alternate" hreflang="hi" href="https://roomorah.in/hi/pgs" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://roomorah.in/pgs" />
+  </url>
+  <url>
+    <loc>https://roomorah.in/for-pg-owners</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://roomorah.in/for-pg-owners" />
+    <xhtml:link rel="alternate" hreflang="ta" href="https://roomorah.in/ta/for-pg-owners" />
+    <xhtml:link rel="alternate" hreflang="hi" href="https://roomorah.in/hi/for-pg-owners" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://roomorah.in/for-pg-owners" />
+  </url>
+  <url>
+    <loc>https://roomorah.in/ta/for-pg-owners</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://roomorah.in/for-pg-owners" />
+    <xhtml:link rel="alternate" hreflang="ta" href="https://roomorah.in/ta/for-pg-owners" />
+    <xhtml:link rel="alternate" hreflang="hi" href="https://roomorah.in/hi/for-pg-owners" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://roomorah.in/for-pg-owners" />
+  </url>
+  <url>
+    <loc>https://roomorah.in/hi/for-pg-owners</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://roomorah.in/for-pg-owners" />
+    <xhtml:link rel="alternate" hreflang="ta" href="https://roomorah.in/ta/for-pg-owners" />
+    <xhtml:link rel="alternate" hreflang="hi" href="https://roomorah.in/hi/for-pg-owners" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://roomorah.in/for-pg-owners" />
+  </url>
+  <url>
+    <loc>https://roomorah.in/for-tenants</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://roomorah.in/for-tenants" />
+    <xhtml:link rel="alternate" hreflang="ta" href="https://roomorah.in/ta/for-tenants" />
+    <xhtml:link rel="alternate" hreflang="hi" href="https://roomorah.in/hi/for-tenants" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://roomorah.in/for-tenants" />
+  </url>
+  <url>
+    <loc>https://roomorah.in/ta/for-tenants</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://roomorah.in/for-tenants" />
+    <xhtml:link rel="alternate" hreflang="ta" href="https://roomorah.in/ta/for-tenants" />
+    <xhtml:link rel="alternate" hreflang="hi" href="https://roomorah.in/hi/for-tenants" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://roomorah.in/for-tenants" />
+  </url>
+  <url>
+    <loc>https://roomorah.in/hi/for-tenants</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://roomorah.in/for-tenants" />
+    <xhtml:link rel="alternate" hreflang="ta" href="https://roomorah.in/ta/for-tenants" />
+    <xhtml:link rel="alternate" hreflang="hi" href="https://roomorah.in/hi/for-tenants" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://roomorah.in/for-tenants" />
+  </url>
 </urlset>

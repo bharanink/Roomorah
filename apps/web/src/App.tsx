@@ -37,6 +37,13 @@ import { ChargesUtilitiesPage } from './pages/workspace/ChargesUtilitiesPage';
 import { ComplaintDetailPage } from './pages/workspace/ComplaintDetailPage';
 import { ComplaintsHubPage } from './pages/workspace/ComplaintsHubPage';
 import { DashboardPage } from './pages/workspace/DashboardPage';
+import { MarketplaceAdminPage } from './pages/workspace/MarketplaceAdminPage';
+import { OwnerEnquiriesPage } from './pages/workspace/OwnerEnquiriesPage';
+import { OwnerMarketplacePage } from './pages/workspace/OwnerMarketplacePage';
+import { ForPgOwnersPage } from './pages/marketplace/ForPgOwnersPage';
+import { ForTenantsPage } from './pages/marketplace/ForTenantsPage';
+import { MarketplaceSearchPage } from './pages/marketplace/MarketplaceSearchPage';
+import { PgListingDetailPage } from './pages/marketplace/PgListingDetailPage';
 import { ExpenseDetailPage } from './pages/workspace/ExpenseDetailPage';
 import { ExpensesHubPage } from './pages/workspace/ExpensesHubPage';
 import { InvoiceDetailPage } from './pages/workspace/InvoiceDetailPage';
@@ -101,6 +108,18 @@ function renderLocalizedRoutes(prefix = '') {
   return [
     <Route key={`${prefix}-public`} element={<PublicOutlet />}>
       <Route path={path('/')} element={<HomePage />} />
+      <Route path={path('/pgs')} element={<MarketplaceSearchPage />} />
+      <Route path={path('/pgs/in/:stateSlug/:citySlug')} element={<MarketplaceSearchPage />} />
+      <Route
+        path={path('/pgs/in/:stateSlug/:citySlug/:localitySlug')}
+        element={<MarketplaceSearchPage />}
+      />
+      <Route
+        path={path('/pg/:stateSlug/:citySlug/:localitySlug/:listingSlug')}
+        element={<PgListingDetailPage />}
+      />
+      <Route path={path('/for-pg-owners')} element={<ForPgOwnersPage />} />
+      <Route path={path('/for-tenants')} element={<ForTenantsPage />} />
       <Route path={path('/features')} element={<FeaturesPage />} />
       <Route path={path('/pg-management')} element={<PgManagementPage />} />
       <Route path={path('/pricing')} element={<PricingPage />} />
@@ -612,6 +631,38 @@ function renderLocalizedRoutes(prefix = '') {
         element={
           <ProtectedRoute requiredPermission="onboarding.view">
             <QuickSetupPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/marketplace')}
+        element={
+          <ProtectedRoute requiredPermission="marketplace.view">
+            <OwnerMarketplacePage initialTab="listings" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/marketplace/referrals')}
+        element={
+          <ProtectedRoute requiredPermission="referrals.manage">
+            <OwnerMarketplacePage initialTab="referrals" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/marketplace/enquiries')}
+        element={
+          <ProtectedRoute requiredPermission="enquiries.view">
+            <OwnerEnquiriesPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/marketplace/admin')}
+        element={
+          <ProtectedRoute requiredPermission="marketplace.admin">
+            <MarketplaceAdminPage />
           </ProtectedRoute>
         }
       />

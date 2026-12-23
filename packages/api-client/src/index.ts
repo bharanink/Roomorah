@@ -246,9 +246,36 @@ import type {
   ComplaintSummaryData,
   CreateComplaintCommentInput,
   CreateComplaintInput,
+  CreateListingReviewInput,
+  CreateMarketplaceEnquiryInput,
+  CreateMarketplaceLocationInput,
+  CreateOwnerReferralInput,
+  EnquiryStatus,
+  ListingReviewStatus,
+  MarketplaceAdminAnalyticsData,
+  MarketplaceEnquiryData,
+  MarketplaceLocationData,
+  MarketplaceOwnerAnalyticsData,
+  MarketplaceSearchPayload,
+  MarketplaceSearchQuery,
+  MarketplaceSitemapEntry,
+  ModerateListingInput,
+  ModerateReviewInput,
+  OwnerPgListingData,
+  OwnerReferralData,
+  PgListingPhotoData,
+  PgListingReportItem,
+  PgListingReviewData,
+  PgListingStatus,
+  PublicPgListingDetailData,
   ReopenComplaintInput,
+  ReportListingOrReviewInput,
+  ReviewEligibilityPayload,
   UpdateComplaintInput,
+  UpdateListingReviewInput,
+  UpdateMarketplaceEnquiryInput,
   UpdateUserPreferencesInput,
+  UpsertPgListingInput,
 } from '@roomorah/shared-types';
 
 export type ApiClientErrorKind = 'network' | 'timeout' | 'http' | 'parse';
@@ -2833,6 +2860,315 @@ export class RoomorahApiClient {
 
   getComplaintAttachmentDownloadUrl(complaintId: string, attachmentId: string): string {
     return `${this.baseUrl}/api/v1/complaints/${complaintId}/attachments/${attachmentId}/download`;
+  }
+
+  // =========================================================================
+  // Phase 17: PG Discovery Marketplace, Enquiries, Reviews, Referrals & Admin
+  // =========================================================================
+
+  searchMarketplaceListings(
+    params?: MarketplaceSearchQuery,
+  ): Promise<ApiSuccessResponse<MarketplaceSearchPayload>> {
+    return this.request(`/api/v1/marketplace/listings${this.buildQueryString(params)}`);
+  }
+
+  getPublicListingDetail(
+    stateSlug: string,
+    citySlug: string,
+    localitySlug: string,
+    listingSlug: string,
+  ): Promise<ApiSuccessResponse<{ listing: PublicPgListingDetailData }>> {
+    return this.request(
+      `/api/v1/marketplace/pg/${encodeURIComponent(stateSlug)}/${encodeURIComponent(citySlug)}/${encodeURIComponent(localitySlug)}/${encodeURIComponent(listingSlug)}`,
+    );
+  }
+
+  getMarketplaceLocations(): Promise<
+    ApiSuccessResponse<{ locations: readonly MarketplaceLocationData[] }>
+  > {
+    return this.request('/api/v1/marketplace/locations');
+  }
+
+  getMarketplaceSitemapEntries(): Promise<
+    ApiSuccessResponse<{ entries: readonly MarketplaceSitemapEntry[] }>
+  > {
+    return this.request('/api/v1/marketplace/sitemap');
+  }
+
+  submitPublicEnquiry(
+    listingId: string,
+    input: CreateMarketplaceEnquiryInput,
+  ): Promise<ApiSuccessResponse<{ enquiryCode: string; submittedAt: string }>> {
+    return this.request(`/api/v1/marketplace/listings/${listingId}/enquiries`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  reportPublicListing(
+    listingId: string,
+    input: ReportListingOrReviewInput,
+  ): Promise<ApiSuccessResponse<{ reported: boolean }>> {
+    return this.request(`/api/v1/marketplace/listings/${listingId}/report`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  getListingPhotoUrl(listingId: string, photoId: string): string {
+    return `${this.baseUrl}/api/v1/marketplace/listings/${listingId}/photos/${photoId}`;
+  }
+
+  // Owner Marketplace Publishing & Analytics
+  listOwnerListings(): Promise<ApiSuccessResponse<{ listings: readonly OwnerPgListingData[] }>> {
+    return this.request('/api/v1/marketplace/owner/listings');
+  }
+
+  upsertOwnerListing(
+    input: UpsertPgListingInput,
+  ): Promise<ApiSuccessResponse<{ listing: OwnerPgListingData }>> {
+    return this.request('/api/v1/marketplace/owner/listings', {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
+  }
+
+  publishOwnerListing(
+    listingId: string,
+  ): Promise<ApiSuccessResponse<{ listing: OwnerPgListingData }>> {
+    return this.request(`/api/v1/marketplace/owner/listings/${listingId}/publish`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  }
+
+  unpublishOwnerListing(
+    listingId: string,
+  ): Promise<ApiSuccessResponse<{ listing: OwnerPgListingData }>> {
+    return this.request(`/api/v1/marketplace/owner/listings/${listingId}/unpublish`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  }
+
+  uploadListingPhoto(
+    listingId: string,
+    file: File,
+    altText?: string,
+    isCover = false,
+  ): Promise<ApiSuccessResponse<{ photo: PgListingPhotoData }>> {
+    const form = new FormData();
+    form.append('file', file);
+    if (altText) form.append('altText', altText);
+    form.append('isCover', isCover ? 'true' : 'false');
+    return this.request(`/api/v1/marketplace/owner/listings/${listingId}/photos`, {
+      method: 'POST',
+      body: form,
+    });
+  }
+
+  deleteListingPhoto(
+    listingId: string,
+    photoId: string,
+  ): Promise<ApiSuccessResponse<{ deleted: boolean }>> {
+    return this.request(`/api/v1/marketplace/owner/listings/${listingId}/photos/${photoId}`, {
+      method: 'DELETE',
+    });
+  }
+
+  syncOwnerListingAvailability(
+    listingId: string,
+  ): Promise<ApiSuccessResponse<{ listing: OwnerPgListingData }>> {
+    return this.request(`/api/v1/marketplace/owner/listings/${listingId}/sync-availability`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  }
+
+  getMarketplaceOwnerAnalytics(): Promise<
+    ApiSuccessResponse<{ analytics: MarketplaceOwnerAnalyticsData }>
+  > {
+    return this.request('/api/v1/marketplace/owner/analytics');
+  }
+
+  // Owner Enquiry Management
+  listOwnerEnquiries(params?: {
+    status?: EnquiryStatus;
+    listingId?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<
+    ApiSuccessResponse<{
+      items: readonly MarketplaceEnquiryData[];
+      summary: Record<EnquiryStatus, number> & { total: number };
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
+    }>
+  > {
+    return this.request(`/api/v1/marketplace/owner/enquiries${this.buildQueryString(params)}`);
+  }
+
+  updateOwnerEnquiry(
+    enquiryId: string,
+    input: UpdateMarketplaceEnquiryInput,
+  ): Promise<ApiSuccessResponse<{ enquiry: MarketplaceEnquiryData }>> {
+    return this.request(`/api/v1/marketplace/owner/enquiries/${enquiryId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  }
+
+  // Verified Tenant Reviews & Owner Responses
+  getReviewEligibility(listingId: string): Promise<ApiSuccessResponse<ReviewEligibilityPayload>> {
+    return this.request(`/api/v1/marketplace/listings/${listingId}/reviews/eligibility`);
+  }
+
+  createListingReview(
+    listingId: string,
+    input: CreateListingReviewInput,
+  ): Promise<ApiSuccessResponse<{ review: PgListingReviewData }>> {
+    return this.request(`/api/v1/marketplace/listings/${listingId}/reviews`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  updateListingReview(
+    reviewId: string,
+    input: UpdateListingReviewInput,
+  ): Promise<ApiSuccessResponse<{ review: PgListingReviewData }>> {
+    return this.request(`/api/v1/marketplace/reviews/${reviewId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  }
+
+  replyToListingReview(
+    reviewId: string,
+    ownerResponse: string,
+  ): Promise<ApiSuccessResponse<{ review: PgListingReviewData }>> {
+    return this.request(`/api/v1/marketplace/owner/reviews/${reviewId}/reply`, {
+      method: 'POST',
+      body: JSON.stringify({ ownerResponse }),
+    });
+  }
+
+  reportListingReview(
+    reviewId: string,
+    reason: string,
+  ): Promise<ApiSuccessResponse<{ reported: boolean }>> {
+    return this.request(`/api/v1/marketplace/reviews/${reviewId}/report`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    });
+  }
+
+  // Owner Referrals
+  listOwnerReferrals(): Promise<
+    ApiSuccessResponse<{
+      referralCode: string;
+      referrals: readonly OwnerReferralData[];
+    }>
+  > {
+    return this.request('/api/v1/marketplace/owner/referrals');
+  }
+
+  createOwnerReferral(
+    input: CreateOwnerReferralInput,
+  ): Promise<ApiSuccessResponse<{ referral: OwnerReferralData }>> {
+    return this.request('/api/v1/marketplace/owner/referrals', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  // Marketplace Admin Operations
+  listAdminListings(params?: {
+    status?: PgListingStatus;
+    city?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<
+    ApiSuccessResponse<{
+      items: readonly OwnerPgListingData[];
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
+    }>
+  > {
+    return this.request(`/api/v1/marketplace/admin/listings${this.buildQueryString(params)}`);
+  }
+
+  moderateAdminListing(
+    listingId: string,
+    input: ModerateListingInput,
+  ): Promise<ApiSuccessResponse<{ listing: OwnerPgListingData }>> {
+    return this.request(`/api/v1/marketplace/admin/listings/${listingId}/moderate`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  listAdminReviews(params?: {
+    status?: ListingReviewStatus;
+    page?: number;
+    limit?: number;
+  }): Promise<
+    ApiSuccessResponse<{
+      items: readonly PgListingReviewData[];
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
+    }>
+  > {
+    return this.request(`/api/v1/marketplace/admin/reviews${this.buildQueryString(params)}`);
+  }
+
+  moderateAdminReview(
+    reviewId: string,
+    input: ModerateReviewInput,
+  ): Promise<ApiSuccessResponse<{ review: PgListingReviewData }>> {
+    return this.request(`/api/v1/marketplace/admin/reviews/${reviewId}/moderate`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  listAdminListingReports(): Promise<
+    ApiSuccessResponse<{ reports: readonly PgListingReportItem[] }>
+  > {
+    return this.request('/api/v1/marketplace/admin/reports');
+  }
+
+  resolveAdminListingReport(
+    reportId: string,
+    status: 'reviewed' | 'dismissed',
+    resolutionNote?: string,
+  ): Promise<ApiSuccessResponse<{ resolved: boolean }>> {
+    return this.request(`/api/v1/marketplace/admin/reports/${reportId}/resolve`, {
+      method: 'POST',
+      body: JSON.stringify({ status, resolutionNote }),
+    });
+  }
+
+  createAdminMarketplaceLocation(
+    input: CreateMarketplaceLocationInput,
+  ): Promise<ApiSuccessResponse<{ location: MarketplaceLocationData }>> {
+    return this.request('/api/v1/marketplace/admin/locations', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  getMarketplaceAdminAnalytics(): Promise<
+    ApiSuccessResponse<{ analytics: MarketplaceAdminAnalyticsData }>
+  > {
+    return this.request('/api/v1/marketplace/admin/analytics');
   }
 
   // Helper type references used in public API signatures

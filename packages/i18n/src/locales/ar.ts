@@ -132,4 +132,10 @@ export const ar: TranslationDictionary = {
   'complaints.detail.saveUpdate': 'تحديث الشكوى',
   'settings.languageTitle': 'لغة العرض واتجاه النص',
   'settings.saveLanguage': 'حفظ اللغة المفضلة',
+  'nav.findPg': 'ابحث عن سكن PG',
+  'nav.forOwners': 'أدرج سكنك',
+  'nav.forTenants': 'للطلاب والمحترفين',
+  'marketplace.title': 'اكتشف مساكن PG موثوقة في الهند',
+  'marketplace.searchBtn': 'ابحث الآن',
+  'marketplace.card.enquireNow': 'استفسر الآن',
 };

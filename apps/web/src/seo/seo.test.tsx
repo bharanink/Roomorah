@@ -74,7 +74,8 @@ describe('Roomorah SEO Quality Checks', () => {
       for (const anchor of anchors) {
         const href = anchor.getAttribute('href') ?? '';
         if (href.startsWith('#') || href.startsWith('http')) continue;
-        const parsed = extractLocaleFromPathname(href);
+        const pathnameOnly = href.split('?')[0]?.split('#')[0] ?? href;
+        const parsed = extractLocaleFromPathname(pathnameOnly);
         expect(
           validBasePaths.has(parsed.basePath),
           `Broken internal link "${href}" found on ${route.path}`,

@@ -423,6 +423,12 @@ export function HomeWorkspaceScreen({ client = mobileApiClient }: { client?: Roo
                         onPress={() => router.push('/complaints')}
                       />
                     ) : null}
+                    <MobileButton
+                      testID="mobile-nav-marketplace-btn"
+                      label={t('nav.findPg')}
+                      variant="outline"
+                      onPress={() => router.push('/marketplace')}
+                    />
                     {overview.availableQuickActions.includes('edit_business_profile') ? (
                       <MobileButton
                         testID="mobile-nav-business-btn"

@@ -43,6 +43,12 @@ export default function WelcomeScreen() {
             {user ? `${user.fullName} (${user.email})` : t('brand.subtitle')}
           </Text>
           <View style={styles.actions}>
+            <MobileButton
+              testID="welcome-marketplace-btn"
+              label={t('nav.findPg')}
+              variant="outline"
+              onPress={() => router.push('/marketplace')}
+            />
             {status === 'authenticated' ? (
               <MobileButton
                 testID="welcome-home-btn"

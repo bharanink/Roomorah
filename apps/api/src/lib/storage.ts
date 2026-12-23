@@ -204,6 +204,23 @@ export function buildComplaintAttachmentObjectPath(
   return `organizations/${organizationId}/complaints/${complaintId}/${attachmentId}.${safeExt}`;
 }
 
+export function buildListingPhotoObjectPath(
+  organizationId: string,
+  listingId: string,
+  photoId: string,
+  mimeType: AllowedLogoMime,
+): string {
+  if (
+    !/^[0-9a-f-]{36}$/i.test(organizationId) ||
+    !/^[0-9a-f-]{36}$/i.test(listingId) ||
+    !/^[0-9a-f-]{36}$/i.test(photoId)
+  ) {
+    throw badRequest('Invalid marketplace listing identifier for storage path');
+  }
+  const ext = MIME_TO_EXT[mimeType];
+  return `organizations/${organizationId}/marketplace/${listingId}/${photoId}.${ext}`;
+}
+
 export function assertPaymentProofPath(organizationId: string, objectPath: string): void {
   const expectedPrefix = `organizations/${organizationId}/payment-proofs/`;
   if (!objectPath.startsWith(expectedPrefix) || objectPath.includes('..')) {

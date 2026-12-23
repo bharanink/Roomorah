@@ -21,8 +21,9 @@ export function Navbar() {
   }, [location.pathname]);
 
   const navItems = [
+    { label: t('nav.findPg'), to: localizedPath('/pgs') },
+    { label: t('nav.forOwners'), to: localizedPath('/for-pg-owners') },
     { label: t('nav.features'), to: localizedPath('/features') },
-    { label: t('nav.pgManagement'), to: localizedPath('/pg-management') },
     { label: t('nav.pricing'), to: localizedPath('/pricing') },
     { label: t('nav.help'), to: localizedPath('/help') },
     { label: t('nav.contact'), to: localizedPath('/contact') },

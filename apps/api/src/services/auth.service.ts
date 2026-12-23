@@ -261,6 +261,15 @@ export class AuthService {
         ipAddress: meta.ipAddress,
       });
 
+      await tx.ownerReferral.updateMany({
+        where: { referredEmail: normalized, status: 'invited' },
+        data: {
+          referredUserId: user.id,
+          referredOrganizationId: organization.id,
+          status: 'registered',
+        },
+      });
+
       const sessionData = await buildAuthSessionData(tx, user.id, organization.id);
       return {
         user,

@@ -9,6 +9,7 @@ import {
   type RoomPricingHistory,
   type RoomTypePricingDefault,
 } from '@prisma/client';
+import { syncMarketplaceListingAvailability } from '../lib/marketplace-sync.js';
 import type {
   BedData,
   BedListPayload,
@@ -1050,6 +1051,8 @@ export class RoomInventoryService {
             ipAddress: meta.ipAddress,
           });
 
+          await syncMarketplaceListingAvailability(tx, organizationId, room.propertyId);
+
           return room.id;
         },
       );
@@ -1579,6 +1582,8 @@ export class RoomInventoryService {
             ipAddress: meta.ipAddress,
           });
 
+          await syncMarketplaceListingAvailability(tx, organizationId, created.propertyId);
+
           return mapBed(created);
         },
       );
@@ -1784,6 +1789,8 @@ export class RoomInventoryService {
             },
             ipAddress: meta.ipAddress,
           });
+
+          await syncMarketplaceListingAvailability(tx, organizationId, updated.propertyId);
 
           return mapBed(updated);
         },

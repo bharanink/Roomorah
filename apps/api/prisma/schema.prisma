@@ -134,6 +134,16 @@ model User {
   complaintComments          ComplaintComment[]          @relation("ComplaintCommentAuthor")
   uploadedComplaintFiles     ComplaintAttachment[]       @relation("ComplaintAttachmentUploader")
   complaintStatusChanges     ComplaintStatusHistory[]    @relation("ComplaintHistoryActor")
+  createdPgListings          PgListing[]                 @relation("ListingCreatedBy")
+  moderatedPgListings        PgListing[]                 @relation("ListingModeratedBy")
+  resolvedListingReports     PgListingReport[]           @relation("ListingReportResolvedBy")
+  handledEnquiries           MarketplaceEnquiry[]        @relation("EnquiryHandledBy")
+  authoredListingReviews     PgListingReview[]           @relation("ReviewAuthor")
+  moderatedListingReviews    PgListingReview[]           @relation("ReviewModeratedBy")
+  submittedReviewReports     PgReviewReport[]            @relation("ReviewReportedBy")
+  resolvedReviewReports      PgReviewReport[]            @relation("ReviewReportResolvedBy")
+  referralsInitiated         OwnerReferral[]             @relation("ReferralInitiator")
+  referralsAccepted          OwnerReferral[]             @relation("ReferralAcceptedUser")
 
   @@index([status], map: "idx_users_status")
   @@map("users")
@@ -239,6 +249,14 @@ model Organization {
   complaintComments           ComplaintComment[]
   complaintAttachments        ComplaintAttachment[]
   complaintStatusHistory      ComplaintStatusHistory[]
+  pgListings                  PgListing[]
+  pgListingPhotos             PgListingPhoto[]
+  pgListingViewEvents         PgListingViewEvent[]
+  marketplaceEnquiries        MarketplaceEnquiry[]
+  pgListingReviews            PgListingReview[]
+  pgReviewReports             PgReviewReport[]
+  referralsSent               OwnerReferral[]          @relation("ReferralOrg")
+  referralsConverted          OwnerReferral[]          @relation("ReferralConvertedOrg")
 
   @@index([ownerId, status], map: "idx_organizations_owner")
   @@map("organizations")
@@ -457,6 +475,9 @@ model Property {
   staffPayrolls           StaffPayroll[]
   staffSalaryPayments     StaffSalaryPayment[]
   complaints              Complaint[]
+  pgListings              PgListing[]
+  marketplaceEnquiries    MarketplaceEnquiry[]
+  pgListingReviews        PgListingReview[]
 
   @@unique([organizationId, propertyCode], map: "properties_org_code_key")
   @@unique([organizationId, id], map: "properties_org_id_composite_key")
@@ -784,6 +805,7 @@ model Tenant {
   lateFeeRecords    LateFeeRecord[]
   billingLedger     TenantBillingLedger?
   complaints        Complaint[]
+  pgListingReviews  PgListingReview[]
   payments          Payment[]
   paymentGatewayOrders PaymentGatewayOrder[]
   paymentReceipts   PaymentReceipt[]
@@ -2862,4 +2884,263 @@ model ComplaintStatusHistory {
 
   @@index([organizationId, complaintId, createdAt(sort: Asc)], map: "idx_complaint_history_comp_created")
   @@map("complaint_status_history")
+}
+
+model PgListing {
+  id                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId        String    @map("organization_id") @db.Uuid
+  propertyId            String    @map("property_id") @db.Uuid
+  stateSlug             String    @map("state_slug") @db.VarChar(100)
+  citySlug              String    @map("city_slug") @db.VarChar(100)
+  localitySlug          String    @map("locality_slug") @db.VarChar(120)
+  listingSlug           String    @map("listing_slug") @db.VarChar(160)
+  fullSlug              String    @unique(map: "pg_listings_full_slug_key") @map("full_slug") @db.VarChar(500)
+  title                 String    @db.VarChar(180)
+  tagline               String?   @db.VarChar(220)
+  description           String    @db.Text
+  pgType                String    @default("co_living") @map("pg_type") @db.VarChar(24)
+  addressLine           String    @map("address_line") @db.VarChar(300)
+  locality              String    @db.VarChar(120)
+  city                  String    @db.VarChar(100)
+  state                 String    @db.VarChar(100)
+  pincode               String    @db.VarChar(20)
+  landmark              String?   @db.VarChar(160)
+  googleMapsUrl         String?   @map("google_maps_url") @db.VarChar(512)
+  latitude              Decimal?  @db.Decimal(9, 6)
+  longitude             Decimal?  @db.Decimal(9, 6)
+  contactName           String    @map("contact_name") @db.VarChar(120)
+  contactPhone          String    @map("contact_phone") @db.VarChar(32)
+  contactWhatsapp       String?   @map("contact_whatsapp") @db.VarChar(32)
+  contactEmail          String?   @map("contact_email") @db.VarChar(255)
+  monthlyRentMin        Decimal   @default(0.00) @map("monthly_rent_min") @db.Decimal(12, 2)
+  monthlyRentMax        Decimal   @default(0.00) @map("monthly_rent_max") @db.Decimal(12, 2)
+  securityDeposit       Decimal   @default(0.00) @map("security_deposit") @db.Decimal(12, 2)
+  foodIncluded          Boolean   @default(false) @map("food_included")
+  wifiAvailable         Boolean   @default(true) @map("wifi_available")
+  laundryAvailable      Boolean   @default(false) @map("laundry_available")
+  parkingAvailable      Boolean   @default(false) @map("parking_available")
+  acAvailable           Boolean   @default(false) @map("ac_available")
+  attachedBathroom      Boolean   @default(false) @map("attached_bathroom")
+  availableRoomTypes    String[]  @default([]) @map("available_room_types")
+  facilities            String[]  @default([])
+  rules                 String[]  @default([])
+  totalBeds             Int       @default(0) @map("total_beds")
+  occupiedBeds          Int       @default(0) @map("occupied_beds")
+  availableBeds         Int       @default(0) @map("available_beds")
+  roomAvailabilityJson  Json      @default("[]") @map("room_availability_json")
+  availabilityUpdatedAt DateTime  @default(now()) @map("availability_updated_at") @db.Timestamptz(3)
+  status                String    @default("draft") @db.VarChar(24)
+  moderationReason      String?   @map("moderation_reason") @db.Text
+  moderatedByUserId     String?   @map("moderated_by_user_id") @db.Uuid
+  moderatedAt           DateTime? @map("moderated_at") @db.Timestamptz(3)
+  publishedAt           DateTime? @map("published_at") @db.Timestamptz(3)
+  viewCount             Int       @default(0) @map("view_count")
+  enquiryCount          Int       @default(0) @map("enquiry_count")
+  averageRating         Decimal   @default(0.00) @map("average_rating") @db.Decimal(3, 2)
+  reviewCount           Int       @default(0) @map("review_count")
+  sourceLocale          String    @default("en") @map("source_locale") @db.VarChar(10)
+  createdByUserId       String    @map("created_by_user_id") @db.Uuid
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization    Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  property        Property             @relation(fields: [organizationId, propertyId], references: [organizationId, id], onDelete: Restrict)
+  createdByUser   User                 @relation("ListingCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  moderatedByUser User?                @relation("ListingModeratedBy", fields: [moderatedByUserId], references: [id], onDelete: SetNull)
+  photos          PgListingPhoto[]
+  reports         PgListingReport[]
+  viewEvents      PgListingViewEvent[]
+  enquiries       MarketplaceEnquiry[]
+  reviews         PgListingReview[]
+
+  @@unique([organizationId, propertyId], map: "pg_listings_org_prop_key")
+  @@unique([organizationId, id], map: "pg_listings_org_id_key")
+  @@index([status, citySlug, pgType, monthlyRentMin], map: "idx_pg_listings_status_city_type")
+  @@index([status, stateSlug, citySlug, localitySlug], map: "idx_pg_listings_status_locality")
+  @@map("pg_listings")
+}
+
+model PgListingPhoto {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  listingId      String   @map("listing_id") @db.Uuid
+  fileName       String   @map("file_name") @db.VarChar(255)
+  mimeType       String   @map("mime_type") @db.VarChar(100)
+  sizeBytes      Int      @map("size_bytes")
+  storagePath    String   @map("storage_path") @db.Text
+  altText        String   @map("alt_text") @db.VarChar(200)
+  isCover        Boolean  @default(false) @map("is_cover")
+  sortOrder      Int      @default(0) @map("sort_order") @db.SmallInt
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  listing      PgListing    @relation(fields: [organizationId, listingId], references: [organizationId, id], onDelete: Cascade)
+
+  @@index([listingId, isCover, sortOrder], map: "idx_pg_listing_photos_listing_order")
+  @@map("pg_listing_photos")
+}
+
+model MarketplaceLocation {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  stateName      String   @map("state_name") @db.VarChar(100)
+  stateSlug      String   @map("state_slug") @db.VarChar(100)
+  cityName       String   @map("city_name") @db.VarChar(100)
+  citySlug       String   @map("city_slug") @db.VarChar(100)
+  localityName   String?  @map("locality_name") @db.VarChar(120)
+  localitySlug   String?  @map("locality_slug") @db.VarChar(120)
+  landmarkName   String?  @map("landmark_name") @db.VarChar(160)
+  landmarkType   String   @default("hub") @map("landmark_type") @db.VarChar(24)
+  seoTitle       String?  @map("seo_title") @db.VarChar(180)
+  seoDescription String?  @map("seo_description") @db.VarChar(320)
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([stateSlug, citySlug, localitySlug, landmarkName], map: "marketplace_locations_slug_key")
+  @@map("marketplace_locations")
+}
+
+model PgListingReport {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  listingId        String   @map("listing_id") @db.Uuid
+  reporterName     String   @map("reporter_name") @db.VarChar(120)
+  reporterEmail    String   @map("reporter_email") @db.VarChar(255)
+  reason           String   @db.Text
+  status           String   @default("open") @db.VarChar(24)
+  resolutionNote   String?  @map("resolution_note") @db.Text
+  resolvedByUserId String?  @map("resolved_by_user_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  listing        PgListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  resolvedByUser User?     @relation("ListingReportResolvedBy", fields: [resolvedByUserId], references: [id], onDelete: SetNull)
+
+  @@map("pg_listing_reports")
+}
+
+model PgListingViewEvent {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  listingId      String   @map("listing_id") @db.Uuid
+  viewDate       DateTime @map("view_date") @db.Date
+  viewCount      Int      @default(1) @map("view_count")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  listing      PgListing    @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@unique([listingId, viewDate], map: "pg_listing_view_events_day_key")
+  @@index([organizationId, viewDate], map: "idx_pg_listing_view_events_org_date")
+  @@map("pg_listing_view_events")
+}
+
+model MarketplaceEnquiry {
+  id                  String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId      String    @map("organization_id") @db.Uuid
+  listingId           String    @map("listing_id") @db.Uuid
+  propertyId          String    @map("property_id") @db.Uuid
+  enquiryCode         String    @map("enquiry_code") @db.VarChar(40)
+  visitorName         String    @map("visitor_name") @db.VarChar(120)
+  visitorEmail        String    @map("visitor_email") @db.VarChar(255)
+  visitorPhone        String    @map("visitor_phone") @db.VarChar(32)
+  preferredMoveInDate DateTime? @map("preferred_move_in_date") @db.Date
+  preferredRoomType   String    @default("any") @map("preferred_room_type") @db.VarChar(24)
+  occupantsCount      Int       @default(1) @map("occupants_count") @db.SmallInt
+  message             String    @db.Text
+  status              String    @default("new") @db.VarChar(24)
+  followUpNotes       String?   @map("follow_up_notes") @db.Text
+  handledByUserId     String?   @map("handled_by_user_id") @db.Uuid
+  lastContactedAt     DateTime? @map("last_contacted_at") @db.Timestamptz(3)
+  sourceLocale        String    @default("en") @map("source_locale") @db.VarChar(10)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization  Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  listing       PgListing    @relation(fields: [organizationId, listingId], references: [organizationId, id], onDelete: Cascade)
+  property      Property     @relation(fields: [organizationId, propertyId], references: [organizationId, id], onDelete: Restrict)
+  handledByUser User?        @relation("EnquiryHandledBy", fields: [handledByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, enquiryCode], map: "marketplace_enquiries_org_code_key")
+  @@index([organizationId, status, createdAt(sort: Desc)], map: "idx_enquiries_org_status_created")
+  @@index([listingId, createdAt(sort: Desc)], map: "idx_enquiries_listing_created")
+  @@map("marketplace_enquiries")
+}
+
+model PgListingReview {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId    String    @map("organization_id") @db.Uuid
+  listingId         String    @map("listing_id") @db.Uuid
+  propertyId        String    @map("property_id") @db.Uuid
+  tenantId          String    @map("tenant_id") @db.Uuid
+  authorUserId      String    @map("author_user_id") @db.Uuid
+  reviewerName      String    @map("reviewer_name") @db.VarChar(120)
+  rating            Int       @db.SmallInt
+  title             String    @db.VarChar(160)
+  commentText       String    @map("comment_text") @db.Text
+  isVerifiedStay    Boolean   @default(true) @map("is_verified_stay")
+  status            String    @default("pending_moderation") @db.VarChar(24)
+  ownerResponse     String?   @map("owner_response") @db.Text
+  ownerRespondedAt  DateTime? @map("owner_responded_at") @db.Timestamptz(3)
+  moderatedByUserId String?   @map("moderated_by_user_id") @db.Uuid
+  moderationNote    String?   @map("moderation_note") @db.Text
+  moderatedAt       DateTime? @map("moderated_at") @db.Timestamptz(3)
+  reportCount       Int       @default(0) @map("report_count")
+  editCount         Int       @default(0) @map("edit_count")
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  listing         PgListing        @relation(fields: [organizationId, listingId], references: [organizationId, id], onDelete: Cascade)
+  property        Property         @relation(fields: [organizationId, propertyId], references: [organizationId, id], onDelete: Restrict)
+  tenant          Tenant           @relation(fields: [organizationId, tenantId], references: [organizationId, id], onDelete: Restrict)
+  authorUser      User             @relation("ReviewAuthor", fields: [authorUserId], references: [id], onDelete: Restrict)
+  moderatedByUser User?            @relation("ReviewModeratedBy", fields: [moderatedByUserId], references: [id], onDelete: SetNull)
+  reports         PgReviewReport[]
+
+  @@unique([listingId, tenantId], map: "pg_reviews_listing_tenant_key")
+  @@unique([listingId, authorUserId], map: "pg_reviews_listing_user_key")
+  @@index([listingId, status, createdAt(sort: Desc)], map: "idx_reviews_listing_status_created")
+  @@map("pg_listing_reviews")
+}
+
+model PgReviewReport {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId   String   @map("organization_id") @db.Uuid
+  reviewId         String   @map("review_id") @db.Uuid
+  reportedByUserId String?  @map("reported_by_user_id") @db.Uuid
+  reason           String   @db.Text
+  status           String   @default("open") @db.VarChar(24)
+  resolvedByUserId String?  @map("resolved_by_user_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  review         PgListingReview @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  reportedByUser User?           @relation("ReviewReportedBy", fields: [reportedByUserId], references: [id], onDelete: SetNull)
+  resolvedByUser User?           @relation("ReviewReportResolvedBy", fields: [resolvedByUserId], references: [id], onDelete: SetNull)
+
+  @@map("pg_review_reports")
+}
+
+model OwnerReferral {
+  id                     String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  referrerOrganizationId String    @map("referrer_organization_id") @db.Uuid
+  referrerUserId         String    @map("referrer_user_id") @db.Uuid
+  referralCode           String    @map("referral_code") @db.VarChar(40)
+  referredName           String    @map("referred_name") @db.VarChar(120)
+  referredEmail          String    @map("referred_email") @db.VarChar(255)
+  referredPhone          String?   @map("referred_phone") @db.VarChar(32)
+  referredUserId         String?   @map("referred_user_id") @db.Uuid
+  referredOrganizationId String?   @map("referred_organization_id") @db.Uuid
+  status                 String    @default("invited") @db.VarChar(24)
+  completedAt            DateTime? @map("completed_at") @db.Timestamptz(3)
+  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  referrerOrganization Organization  @relation("ReferralOrg", fields: [referrerOrganizationId], references: [id], onDelete: Restrict)
+  referrerUser         User          @relation("ReferralInitiator", fields: [referrerUserId], references: [id], onDelete: Restrict)
+  referredUser         User?         @relation("ReferralAcceptedUser", fields: [referredUserId], references: [id], onDelete: SetNull)
+  referredOrganization Organization? @relation("ReferralConvertedOrg", fields: [referredOrganizationId], references: [id], onDelete: SetNull)
+
+  @@unique([referralCode, referredEmail], map: "owner_referrals_code_email_key")
+  @@index([referrerOrganizationId, createdAt(sort: Desc)], map: "idx_referrals_org_created")
+  @@map("owner_referrals")
 }

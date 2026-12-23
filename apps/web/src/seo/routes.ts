@@ -4,6 +4,9 @@ import { isSupportedLocale } from '@roomorah/i18n';
 export interface PublicRouteConfig {
   id:
     | 'home'
+    | 'pgs'
+    | 'for-pg-owners'
+    | 'for-tenants'
     | 'features'
     | 'pg-management'
     | 'pricing'
@@ -20,6 +23,9 @@ export interface PublicRouteConfig {
   path: string;
   titleKey:
     | 'seo.home.title'
+    | 'seo.marketplace.title'
+    | 'seo.forOwners.title'
+    | 'seo.forTenants.title'
     | 'seo.features.title'
     | 'seo.pgManagement.title'
     | 'seo.pricing.title'
@@ -35,6 +41,9 @@ export interface PublicRouteConfig {
     | 'seo.terms.title';
   descriptionKey:
     | 'seo.home.description'
+    | 'seo.marketplace.description'
+    | 'seo.forOwners.description'
+    | 'seo.forTenants.description'
     | 'seo.features.description'
     | 'seo.pgManagement.description'
     | 'seo.pricing.description'
@@ -58,6 +67,30 @@ export const PUBLIC_ROUTES: readonly PublicRouteConfig[] = [
     path: '/',
     titleKey: 'seo.home.title',
     descriptionKey: 'seo.home.description',
+    indexable: true,
+    includeInSitemap: true,
+  },
+  {
+    id: 'pgs',
+    path: '/pgs',
+    titleKey: 'seo.marketplace.title',
+    descriptionKey: 'seo.marketplace.description',
+    indexable: true,
+    includeInSitemap: true,
+  },
+  {
+    id: 'for-pg-owners',
+    path: '/for-pg-owners',
+    titleKey: 'seo.forOwners.title',
+    descriptionKey: 'seo.forOwners.description',
+    indexable: true,
+    includeInSitemap: true,
+  },
+  {
+    id: 'for-tenants',
+    path: '/for-tenants',
+    titleKey: 'seo.forTenants.title',
+    descriptionKey: 'seo.forTenants.description',
     indexable: true,
     includeInSitemap: true,
   },

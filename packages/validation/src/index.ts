@@ -2464,3 +2464,192 @@ export const complaintListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
+
+// =============================================================================
+// Phase 17: PG Discovery Marketplace, Enquiries, Reviews, Referrals & Admin
+// =============================================================================
+
+export const pgMarketplaceTypeSchema = z.enum(['boys', 'girls', 'co_living']);
+
+export const pgListingStatusSchema = z.enum([
+  'draft',
+  'pending_review',
+  'published',
+  'rejected',
+  'suspended',
+]);
+
+export const marketplaceRoomTypeSchema = z.enum([
+  'single',
+  'double',
+  'triple',
+  'four_sharing',
+  'dormitory',
+]);
+
+export const marketplaceSortBySchema = z.enum([
+  'relevance',
+  'rent_asc',
+  'rent_desc',
+  'newest',
+  'availability',
+]);
+
+export const enquiryStatusSchema = z.enum([
+  'new',
+  'contacted',
+  'visit_scheduled',
+  'interested',
+  'converted',
+  'not_interested',
+  'closed',
+]);
+
+export const upsertPgListingSchema = z.object({
+  propertyId: z.string().uuid('validation.propertyIdInvalid'),
+  title: z.string().trim().min(3, 'validation.listingTitleMin').max(180),
+  tagline: optionalTrimmedString(220),
+  description: z.string().trim().min(15, 'validation.listingDescMin').max(4000),
+  pgType: pgMarketplaceTypeSchema,
+  addressLine: z.string().trim().min(5, 'validation.addressMin').max(300),
+  locality: z.string().trim().min(2, 'validation.localityMin').max(120),
+  city: z.string().trim().min(2, 'validation.cityMin').max(100),
+  state: z.string().trim().min(2, 'validation.stateMin').max(100),
+  pincode: z
+    .string()
+    .trim()
+    .regex(/^\d{4,10}$/, 'validation.postalCodeInvalid'),
+  landmark: optionalTrimmedString(160),
+  googleMapsUrl: optionalWebsiteString,
+  latitude: z.coerce.number().min(-90).max(90).nullish(),
+  longitude: z.coerce.number().min(-180).max(180).nullish(),
+  contactName: z.string().trim().min(2, 'validation.fullNameMin').max(120),
+  contactPhone: z.string().trim().regex(indianPhoneRegex, 'validation.phoneInvalid'),
+  contactWhatsapp: optionalPhoneString,
+  contactEmail: optionalEmailSchema,
+  monthlyRentMin: z.coerce.number().min(0).max(500000).optional(),
+  monthlyRentMax: z.coerce.number().min(0).max(500000).optional(),
+  securityDeposit: z.coerce.number().min(0).max(1000000).optional(),
+  foodIncluded: z.boolean().default(false),
+  wifiAvailable: z.boolean().default(true),
+  laundryAvailable: z.boolean().default(false),
+  parkingAvailable: z.boolean().default(false),
+  acAvailable: z.boolean().default(false),
+  attachedBathroom: z.boolean().default(false),
+  availableRoomTypes: z.array(marketplaceRoomTypeSchema).max(5).default([]),
+  facilities: z.array(z.string().trim().min(1).max(60)).max(30).default([]),
+  rules: z.array(z.string().trim().min(2).max(200)).max(30).default([]),
+  sourceLocale: localeSchema.default('en'),
+});
+
+export const marketplaceSearchQuerySchema = z.object({
+  q: z.string().trim().max(120).optional(),
+  city: z.string().trim().max(100).optional(),
+  locality: z.string().trim().max(120).optional(),
+  state: z.string().trim().max(100).optional(),
+  pincode: z.string().trim().max(20).optional(),
+  landmark: z.string().trim().max(160).optional(),
+  pgType: pgMarketplaceTypeSchema.optional(),
+  minRent: z.coerce.number().min(0).max(500000).optional(),
+  maxRent: z.coerce.number().min(0).max(500000).optional(),
+  minAvailableBeds: z.coerce.number().int().min(1).max(100).optional(),
+  foodIncluded: z.preprocess(
+    (v) => (v === 'true' ? true : v === 'false' ? false : v),
+    z.boolean().optional(),
+  ),
+  wifiAvailable: z.preprocess(
+    (v) => (v === 'true' ? true : v === 'false' ? false : v),
+    z.boolean().optional(),
+  ),
+  laundryAvailable: z.preprocess(
+    (v) => (v === 'true' ? true : v === 'false' ? false : v),
+    z.boolean().optional(),
+  ),
+  parkingAvailable: z.preprocess(
+    (v) => (v === 'true' ? true : v === 'false' ? false : v),
+    z.boolean().optional(),
+  ),
+  acAvailable: z.preprocess(
+    (v) => (v === 'true' ? true : v === 'false' ? false : v),
+    z.boolean().optional(),
+  ),
+  attachedBathroom: z.preprocess(
+    (v) => (v === 'true' ? true : v === 'false' ? false : v),
+    z.boolean().optional(),
+  ),
+  roomType: marketplaceRoomTypeSchema.optional(),
+  sortBy: marketplaceSortBySchema.default('relevance'),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(12),
+});
+
+export const createMarketplaceEnquirySchema = z.object({
+  visitorName: z.string().trim().min(2, 'validation.fullNameMin').max(120),
+  visitorEmail: z.string().trim().email('validation.emailInvalid').max(255),
+  visitorPhone: z.string().trim().regex(indianPhoneRegex, 'validation.phoneInvalid'),
+  preferredMoveInDate: optionalIsoDaySchema,
+  preferredRoomType: z
+    .enum(['any', 'single', 'double', 'triple', 'four_sharing', 'dormitory'])
+    .default('any'),
+  occupantsCount: z.coerce.number().int().min(1).max(20).default(1),
+  message: z.string().trim().min(5, 'validation.enquiryMessageMin').max(1500),
+  sourceLocale: localeSchema.default('en'),
+});
+
+export const updateMarketplaceEnquirySchema = z
+  .object({
+    status: enquiryStatusSchema.optional(),
+    followUpNotes: patchableTrimmedString(2000),
+  })
+  .refine((val) => val.status !== undefined || val.followUpNotes !== undefined, {
+    message: 'validation.atLeastOneField',
+  });
+
+export const createListingReviewSchema = z.object({
+  rating: z.coerce.number().int().min(1).max(5),
+  title: z.string().trim().min(3, 'validation.reviewTitleMin').max(160),
+  commentText: z.string().trim().min(10, 'validation.reviewCommentMin').max(2000),
+});
+
+export const updateListingReviewSchema = z
+  .object({
+    rating: z.coerce.number().int().min(1).max(5).optional(),
+    title: z.string().trim().min(3, 'validation.reviewTitleMin').max(160).optional(),
+    commentText: z.string().trim().min(10, 'validation.reviewCommentMin').max(2000).optional(),
+  })
+  .refine(
+    (val) => val.rating !== undefined || val.title !== undefined || val.commentText !== undefined,
+    { message: 'validation.atLeastOneField' },
+  );
+
+export const moderateListingSchema = z.object({
+  action: z.enum(['approve', 'reject', 'suspend', 'reinstate']),
+  reason: z.string().trim().max(1000).optional(),
+});
+
+export const moderateReviewSchema = z.object({
+  action: z.enum(['approve', 'reject', 'flag']),
+  note: z.string().trim().max(1000).optional(),
+});
+
+export const reportContentSchema = z.object({
+  reporterName: z.string().trim().min(2).max(120),
+  reporterEmail: z.string().trim().email('validation.emailInvalid').max(255),
+  reason: z.string().trim().min(5).max(1000),
+});
+
+export const createOwnerReferralSchema = z.object({
+  referredName: z.string().trim().min(2, 'validation.fullNameMin').max(120),
+  referredEmail: z.string().trim().email('validation.emailInvalid').max(255),
+  referredPhone: optionalPhoneString,
+});
+
+export const createMarketplaceLocationSchema = z.object({
+  stateName: z.string().trim().min(2).max(100),
+  cityName: z.string().trim().min(2).max(100),
+  localityName: optionalTrimmedString(120),
+  landmarkName: optionalTrimmedString(160),
+  landmarkType: z.enum(['it_park', 'college', 'metro', 'hub']).default('hub'),
+  seoTitle: optionalTrimmedString(180),
+  seoDescription: optionalTrimmedString(320),
+});

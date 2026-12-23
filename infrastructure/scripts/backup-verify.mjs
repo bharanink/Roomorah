@@ -117,9 +117,9 @@ async function runVerification() {
   };
 
   if (
-    result.restoredTables < 99 ||
+    result.restoredTables < 108 ||
     result.restoredViews !== 4 ||
-    result.restoredPermissions !== 117 ||
+    result.restoredPermissions !== 124 ||
     result.restoredSampleUser !== 'backup-owner@roomorah.in'
   ) {
     throw new Error(`Backup restore verification failed: ${JSON.stringify(result)}`);

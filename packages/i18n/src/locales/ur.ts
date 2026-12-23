@@ -133,4 +133,10 @@ export const ur: TranslationDictionary = {
   'complaints.detail.saveUpdate': 'شکایت اپ ڈیٹ کریں',
   'settings.languageTitle': 'زبان اور رسم الخط',
   'settings.saveLanguage': 'زبان محفوظ کریں',
+  'nav.findPg': 'PG تلاش کریں',
+  'nav.forOwners': 'اپنا PG شامل کریں',
+  'nav.forTenants': 'طلبہ اور ملازمین کے لیے',
+  'marketplace.title': 'پورے بھارت میں تصدیق شدہ PG تلاش کریں',
+  'marketplace.searchBtn': 'PG تلاش کریں',
+  'marketplace.card.enquireNow': 'ابھی رابطہ کریں',
 };
