@@ -54,6 +54,7 @@ import {
 import { useAuth } from '../../contexts/AuthContext';
 import { useLocale } from '../../contexts/LocaleContext';
 import { apiClient } from '../../lib/api';
+import { isLocalSandboxOrder, openRazorpayStandardPopup } from '../../lib/razorpay-checkout';
 import { SeoHead } from '../../seo/SeoHead';
 
 export type PaymentsHubTab =
@@ -347,8 +348,74 @@ export function PaymentsHubPage({ initialTab = 'dashboard' }: { initialTab?: Pay
         amount: collectAmount || undefined,
         notes: collectNotes.trim() || null,
       });
-      setActiveOrder(res.data.order);
-      pushToast({ type: 'success', title: `Order ${res.data.order.gatewayOrderId} created` });
+      const order = res.data.order;
+      setActiveOrder(order);
+      pushToast({ type: 'success', title: `Order ${order.gatewayOrderId} created` });
+
+      if (!isLocalSandboxOrder(order.keyId, order.gatewayOrderId) && order.keyId) {
+        const opened = await openRazorpayStandardPopup({
+          keyId: order.keyId,
+          amountPaise: Math.round(Number(order.amount) * 100),
+          currency: order.currency,
+          orderId: order.gatewayOrderId,
+          title: 'Roomorah Rent Payment',
+          description: `PG Invoice Settlement (${order.gatewayOrderId})`,
+          onSuccess: (rzpRes) => {
+            void (async () => {
+              setBusy(true);
+              try {
+                await apiClient.verifyRazorpayPayment({
+                  razorpayOrderId: rzpRes.razorpay_order_id,
+                  razorpayPaymentId: rzpRes.razorpay_payment_id,
+                  razorpaySignature: rzpRes.razorpay_signature,
+                });
+                pushToast({ type: 'success', title: t('payments.collect.successToast') });
+                setActiveOrder(null);
+                setRzpPaymentId('');
+                setRzpSignature('');
+                setActiveTab('history');
+                await loadData();
+              } catch (err) {
+                pushToast({
+                  type: 'error',
+                  title: err instanceof Error ? err.message : t('common.error'),
+                });
+              } finally {
+                setBusy(false);
+              }
+            })();
+          },
+        });
+        if (!opened) {
+          pushToast({
+            type: 'info',
+            title: 'Razorpay popup blocked or offline — verify signature below.',
+          });
+        }
+      }
+    } catch (err) {
+      pushToast({
+        type: 'error',
+        title: err instanceof Error ? err.message : t('common.error'),
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSimulateSandboxPayment = async () => {
+    if (!activeOrder) return;
+    setBusy(true);
+    try {
+      await apiClient.simulateSandboxRazorpayPayment({
+        razorpayOrderId: activeOrder.gatewayOrderId,
+      });
+      pushToast({ type: 'success', title: t('payments.collect.successToast') });
+      setActiveOrder(null);
+      setRzpPaymentId('');
+      setRzpSignature('');
+      setActiveTab('history');
+      await loadData();
     } catch (err) {
       pushToast({
         type: 'error',
@@ -945,6 +1012,30 @@ export function PaymentsHubPage({ initialTab = 'dashboard' }: { initialTab?: Pay
                         Order: {activeOrder.gatewayOrderId} · Mode: {activeOrder.mode} · Amount:{' '}
                         {formatCurrency(Number(activeOrder.amount))}
                       </p>
+
+                      {isLocalSandboxOrder(activeOrder.keyId, activeOrder.gatewayOrderId) && (
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-300/70 bg-emerald-50/70 p-3 dark:border-emerald-800 dark:bg-emerald-950/30">
+                          <div className="text-xs">
+                            <p className="font-bold text-emerald-800 dark:text-emerald-300">
+                              Local Sandbox Mode Ready
+                            </p>
+                            <p className="text-emerald-700 dark:text-emerald-400">
+                              Simulate an instant HMAC-verified Razorpay payment & issue official
+                              receipt without live keys.
+                            </p>
+                          </div>
+                          <Button
+                            type="button"
+                            variant="primary"
+                            size="sm"
+                            loading={busy}
+                            onClick={() => void handleSimulateSandboxPayment()}
+                          >
+                            One-Click Sandbox Pay &amp; Issue Receipt
+                          </Button>
+                        </div>
+                      )}
+
                       <div className="grid gap-3 md:grid-cols-2">
                         <Input
                           required

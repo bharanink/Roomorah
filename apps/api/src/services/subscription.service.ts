@@ -30,7 +30,7 @@ import type { AppEnv } from '../config/env.js';
 import type { EmailAdapter } from '../lib/email.js';
 import { badRequest, conflict, forbidden, notFound, unauthorized } from '../lib/errors.js';
 import { type DbClient, withSystemAuthContext, withTenantContext } from '../lib/prisma.js';
-import type { RazorpayAdapter } from '../lib/razorpay.js';
+import { TestRazorpayAdapter, type RazorpayAdapter } from '../lib/razorpay.js';
 import { buildSubscriptionInvoicePdf } from '../lib/subscription-pdf.js';
 import { writeAuditLog } from './audit.service.js';
 import type { RequestMetadata } from './auth.service.js';
@@ -1392,6 +1392,38 @@ export class SubscriptionService {
         };
       },
       userId,
+    );
+  }
+
+  async simulateSandboxSubscriptionPayment(
+    userId: string,
+    organizationId: string,
+    input: {
+      razorpayOrderId: string;
+      paymentMethod?: 'upi' | 'card' | 'netbanking' | 'wallet';
+    },
+    meta: RequestMetadata,
+  ): Promise<{
+    subscription: OwnerSubscriptionSummaryData;
+    transaction: SaasPaymentTransactionData;
+    invoice: SubscriptionInvoiceData;
+    duplicate: boolean;
+  }> {
+    if (this.env.NODE_ENV === 'production' || !(this.razorpay instanceof TestRazorpayAdapter)) {
+      throw forbidden('Sandbox payment simulation is disabled in production or live Razorpay mode');
+    }
+    const sandboxPaymentId = `pay_sub_${randomBytes(6).toString('hex')}`;
+    const signature = this.razorpay.signTestPayment(input.razorpayOrderId, sandboxPaymentId);
+    return this.verifySubscriptionPayment(
+      userId,
+      organizationId,
+      {
+        razorpayOrderId: input.razorpayOrderId,
+        razorpayPaymentId: sandboxPaymentId,
+        razorpaySignature: signature,
+        paymentMethod: input.paymentMethod ?? 'upi',
+      },
+      meta,
     );
   }
 

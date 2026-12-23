@@ -38,7 +38,7 @@ import { addDaysIso, fromPaise, toPaise, todayIstIsoDate } from '../lib/billing-
 import type { EmailAdapter } from '../lib/email.js';
 import { badRequest, conflict, forbidden, notFound, unauthorized } from '../lib/errors.js';
 import { withSystemAuthContext, withTenantContext, type DbClient } from '../lib/prisma.js';
-import type { RazorpayAdapter } from '../lib/razorpay.js';
+import { TestRazorpayAdapter, type RazorpayAdapter } from '../lib/razorpay.js';
 import { buildPaymentReceiptPdf } from '../lib/receipt-pdf.js';
 import {
   assertPaymentProofPath,
@@ -1539,6 +1539,29 @@ export class PaymentService {
         });
         return this.fetchPaymentDetailInTx(tx, organizationId, confirmed.paymentId);
       },
+    );
+  }
+
+  async simulateSandboxPayment(
+    actorUserId: string,
+    organizationId: string,
+    razorpayOrderId: string,
+    meta: RequestMetadata,
+  ): Promise<PaymentDetailData> {
+    if (this.env.NODE_ENV === 'production' || !(this.razorpay instanceof TestRazorpayAdapter)) {
+      throw forbidden('Sandbox payment simulation is disabled in production or live Razorpay mode');
+    }
+    const sandboxPaymentId = `pay_sandbox_${randomBytes(6).toString('hex')}`;
+    const signature = this.razorpay.signTestPayment(razorpayOrderId, sandboxPaymentId);
+    return this.verifyRazorpayPayment(
+      actorUserId,
+      organizationId,
+      {
+        razorpayOrderId,
+        razorpayPaymentId: sandboxPaymentId,
+        razorpaySignature: signature,
+      },
+      meta,
     );
   }
 

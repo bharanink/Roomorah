@@ -41,6 +41,7 @@ import {
 import { useAuth } from '../../contexts/AuthContext';
 import { useLocale } from '../../contexts/LocaleContext';
 import { apiClient } from '../../lib/api';
+import { isLocalSandboxOrder, openRazorpayStandardPopup } from '../../lib/razorpay-checkout';
 import { SeoHead } from '../../seo/SeoHead';
 
 const STATUS_BADGE_VARIANT: Record<string, 'success' | 'warning' | 'error' | 'neutral' | 'brand'> =
@@ -162,14 +163,81 @@ export function OwnerSubscriptionPage() {
         couponCode: couponCode.trim() || undefined,
         preferredMethod,
       });
-      setActiveCheckout(res.data);
+      const checkout = res.data;
+      setActiveCheckout(checkout);
       setRazorpayPaymentIdInput(`pay_rzp_${Date.now()}`);
       setRazorpaySignatureInput('');
       pushToast({
         title: 'Razorpay order created',
-        description: `Order ${res.data.razorpayOrder.orderId} ready for payment verification.`,
+        description: `Order ${checkout.razorpayOrder.orderId} ready for payment verification.`,
         type: 'info',
       });
+
+      if (
+        !isLocalSandboxOrder(checkout.razorpayOrder.keyId, checkout.razorpayOrder.orderId) &&
+        checkout.razorpayOrder.keyId
+      ) {
+        await openRazorpayStandardPopup({
+          keyId: checkout.razorpayOrder.keyId,
+          amountPaise: checkout.razorpayOrder.amountPaise,
+          currency: checkout.razorpayOrder.currency,
+          orderId: checkout.razorpayOrder.orderId,
+          title: 'Roomorah SaaS Subscription',
+          description: `${plan.name} (${billingCycle})`,
+          onSuccess: (rzpRes) => {
+            void (async () => {
+              setBusyAction('verify');
+              try {
+                const verifyRes = await apiClient.verifySubscriptionPayment({
+                  razorpayOrderId: rzpRes.razorpay_order_id,
+                  razorpayPaymentId: rzpRes.razorpay_payment_id,
+                  razorpaySignature: rzpRes.razorpay_signature,
+                  paymentMethod: preferredMethod,
+                });
+                pushToast({
+                  title: `${verifyRes.data.subscription.plan.name} activated`,
+                  type: 'success',
+                });
+                setActiveCheckout(null);
+                setCouponPreview(null);
+                await loadData();
+              } catch (err) {
+                pushToast({
+                  title: err instanceof ApiClientError ? err.message : t('contact.form.errorDesc'),
+                  type: 'error',
+                });
+              } finally {
+                setBusyAction(null);
+              }
+            })();
+          },
+        });
+      }
+    } catch (error) {
+      pushToast({
+        title: error instanceof ApiClientError ? error.message : t('contact.form.errorDesc'),
+        type: 'error',
+      });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleSimulateSandboxSubscription = async () => {
+    if (!activeCheckout) return;
+    setBusyAction('sandbox');
+    try {
+      const res = await apiClient.simulateSandboxSubscriptionPayment({
+        razorpayOrderId: activeCheckout.razorpayOrder.orderId,
+        paymentMethod: preferredMethod,
+      });
+      pushToast({
+        title: `${res.data.subscription.plan.name} activated`,
+        type: 'success',
+      });
+      setActiveCheckout(null);
+      setCouponPreview(null);
+      await loadData();
     } catch (error) {
       pushToast({
         title: error instanceof ApiClientError ? error.message : t('contact.form.errorDesc'),
@@ -841,6 +909,33 @@ export function OwnerSubscriptionPage() {
                 {preferredMethod.toUpperCase()}
               </p>
             </div>
+
+            {isLocalSandboxOrder(
+              activeCheckout.razorpayOrder.keyId,
+              activeCheckout.razorpayOrder.orderId,
+            ) && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-300/70 bg-emerald-50/70 p-3 dark:border-emerald-800 dark:bg-emerald-950/30">
+                <div className="text-xs">
+                  <p className="font-bold text-emerald-800 dark:text-emerald-300">
+                    Local Sandbox Mode Ready
+                  </p>
+                  <p className="text-emerald-700 dark:text-emerald-400">
+                    Click once to complete HMAC-verified sandbox payment, activate the plan, and
+                    issue your GST Tax Invoice.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  loading={busyAction === 'sandbox'}
+                  onClick={() => void handleSimulateSandboxSubscription()}
+                >
+                  One-Click Sandbox Pay &amp; Activate Plan
+                </Button>
+              </div>
+            )}
+
             <div>
               <label
                 htmlFor="rzp-pay-id"

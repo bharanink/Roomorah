@@ -1877,6 +1877,15 @@ export class RoomorahApiClient {
     });
   }
 
+  simulateSandboxRazorpayPayment(input: {
+    razorpayOrderId: string;
+  }): Promise<ApiSuccessResponse<{ payment: PaymentDetailData }>> {
+    return this.request('/api/v1/payments/razorpay/simulate-sandbox', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
   getPaymentReceipt(
     paymentId: string,
   ): Promise<ApiSuccessResponse<{ receipt: PaymentReceiptData }>> {
@@ -3235,6 +3244,23 @@ export class RoomorahApiClient {
     }>
   > {
     return this.request('/api/v1/subscriptions/payments/verify', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  simulateSandboxSubscriptionPayment(input: {
+    razorpayOrderId: string;
+    paymentMethod?: 'upi' | 'card' | 'netbanking' | 'wallet';
+  }): Promise<
+    ApiSuccessResponse<{
+      subscription: OwnerSubscriptionSummaryData;
+      transaction: SaasPaymentTransactionData;
+      invoice: SubscriptionInvoiceData;
+      duplicate: boolean;
+    }>
+  > {
+    return this.request('/api/v1/subscriptions/payments/simulate-sandbox', {
       method: 'POST',
       body: JSON.stringify(input),
     });

@@ -176,6 +176,33 @@ export async function registerPaymentRoutes(
     },
   );
 
+  fastify.post(
+    '/payments/razorpay/simulate-sandbox',
+    {
+      preHandler: [authenticate],
+      schema: {
+        tags: ['Payments'],
+        summary: 'Local dev-only sandbox payment helper using TestRazorpayAdapter HMAC signing',
+      },
+    },
+    async (request) => {
+      verifyCsrfIfCookieAuth(request);
+      const orgId = requireActiveOrganizationId(request);
+      const body = parseSchema(
+        z.object({ razorpayOrderId: z.string().trim().min(4).max(128) }),
+        request.body,
+        'Razorpay sandbox simulation payload invalid',
+      );
+      const payment = await paymentService.simulateSandboxPayment(
+        request.auth!.userId,
+        orgId,
+        body.razorpayOrderId,
+        { ipAddress: request.ip },
+      );
+      return buildSuccessResponse({ payment }, request.id, env.API_VERSION);
+    },
+  );
+
   // ---------------------------------------------------------------------------
   // Reconciliation & Unmatched Transactions
   // ---------------------------------------------------------------------------

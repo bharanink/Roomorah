@@ -187,6 +187,33 @@ export async function registerSubscriptionRoutes(
     },
   );
 
+  fastify.post(
+    '/subscriptions/payments/simulate-sandbox',
+    {
+      preHandler: [authenticate],
+      config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+    },
+    async (request) => {
+      verifyCsrfIfCookieAuth(request);
+      const orgId = requireOrg(request);
+      const bodySchema = z.object({
+        razorpayOrderId: z.string().trim().min(4).max(128),
+        paymentMethod: z.enum(['upi', 'card', 'netbanking', 'wallet']).optional(),
+      });
+      const parsed = bodySchema.safeParse(request.body);
+      if (!parsed.success) {
+        throw badRequest('Invalid sandbox simulation payload');
+      }
+      const result = await subscriptionService.simulateSandboxSubscriptionPayment(
+        request.auth!.userId,
+        orgId,
+        parsed.data,
+        { ipAddress: request.ip },
+      );
+      return buildSuccessResponse(result, request.id, env.API_VERSION);
+    },
+  );
+
   fastify.post('/subscriptions/payments/fail', { preHandler: [authenticate] }, async (request) => {
     verifyCsrfIfCookieAuth(request);
     const orgId = requireOrg(request);
