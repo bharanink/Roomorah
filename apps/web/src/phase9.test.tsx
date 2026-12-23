@@ -321,10 +321,14 @@ describe('Phase 9 Web Frontend: Payments Dashboard, Collection, Receipts, Refund
         return jsonResponse({ properties: [sampleProperty] });
       }
       if (url.includes('/api/v1/tenants')) {
+        const limitParam = new URL(url, 'http://localhost').searchParams.get('limit');
+        if (limitParam && Number(limitParam) > 50) {
+          return jsonResponse({ code: 'BAD_REQUEST', message: 'Tenant list query invalid' }, 400);
+        }
         return jsonResponse({
           items: [sampleTenant],
           page: 1,
-          limit: 100,
+          limit: 50,
           total: 1,
           totalPages: 1,
         });

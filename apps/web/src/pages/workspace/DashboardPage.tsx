@@ -523,7 +523,7 @@ export function DashboardPage() {
               {/* Everyday PG Owner Snapshot & Simple Quick Actions */}
               <div className="grid gap-4 lg:grid-cols-3">
                 <Card>
-                  <CardContent className="flex items-center justify-between p-5">
+                  <CardContent className="flex flex-wrap items-center justify-between gap-3 p-5">
                     <div>
                       <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
                         {t('dashboard.simple.newComplaints')}
@@ -543,7 +543,7 @@ export function DashboardPage() {
                 </Card>
 
                 <Card>
-                  <CardContent className="flex items-center justify-between p-5">
+                  <CardContent className="flex flex-wrap items-center justify-between gap-3 p-5">
                     <div>
                       <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
                         {t('dashboard.simple.vacantRooms')}

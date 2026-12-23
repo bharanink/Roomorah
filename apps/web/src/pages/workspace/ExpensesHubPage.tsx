@@ -358,9 +358,7 @@ export function ExpensesHubPage({ initialTab = 'dashboard' }: { initialTab?: Exp
           apiClient.listMaintenanceRequests({
             propertyId: filterPropId || undefined,
           }),
-          hasPermission('rooms.view')
-            ? apiClient.listRooms({ limit: 100 }).catch(() => null)
-            : null,
+          hasPermission('rooms.view') ? apiClient.listRooms({ limit: 50 }).catch(() => null) : null,
         ]);
         setMaintenanceList(mntRes.data.requests);
         if (roomRes) setRooms(roomRes.data.items);

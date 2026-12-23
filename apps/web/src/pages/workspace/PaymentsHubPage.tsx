@@ -186,7 +186,7 @@ export function PaymentsHubPage({ initialTab = 'dashboard' }: { initialTab?: Pay
         remHistRes,
       ] = await Promise.all([
         apiClient.listProperties(),
-        apiClient.listTenants({ status: 'active', limit: 100 }),
+        apiClient.listTenants({ status: 'active', limit: 50 }),
         apiClient.getPaymentReportsSummary({
           propertyId: propertyFilter || undefined,
           fromDate: fromDate || undefined,

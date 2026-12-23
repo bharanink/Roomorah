@@ -40,7 +40,7 @@ export function buttonClassName({
   className?: string;
 }): string {
   return cn(
-    'inline-flex items-center justify-center font-semibold transition-all duration-150 select-none cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed',
+    'inline-flex items-center justify-center whitespace-nowrap shrink-0 font-semibold transition-all duration-150 select-none cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed [&_svg]:shrink-0',
     variantClasses[variant],
     sizeClasses[size],
     className,
@@ -71,7 +71,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       {...rest}
     >
       {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : leftIcon}
-      <span>{children}</span>
+      {children}
       {!loading && rightIcon}
     </button>
   );

@@ -106,8 +106,8 @@ export function ChargesUtilitiesPage() {
     try {
       const [propRes, roomRes, tenRes, chgRes, readRes] = await Promise.all([
         apiClient.listProperties(),
-        apiClient.listRooms({ propertyId: selectedPropertyId || undefined, limit: 100 }),
-        apiClient.listTenants({ status: 'active', limit: 100 }),
+        apiClient.listRooms({ propertyId: selectedPropertyId || undefined, limit: 50 }),
+        apiClient.listTenants({ status: 'active', limit: 50 }),
         apiClient.listAdditionalCharges({ propertyId: selectedPropertyId || undefined }),
         apiClient.listUtilityReadings({ propertyId: selectedPropertyId || undefined }),
       ]);

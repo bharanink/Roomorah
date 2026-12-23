@@ -103,7 +103,7 @@ export function BillingConfigPage() {
     try {
       const [propsRes, tenRes, settingsRes, discRes, lfRes] = await Promise.all([
         apiClient.listProperties(),
-        apiClient.listTenants({ status: 'active', limit: 100 }),
+        apiClient.listTenants({ status: 'active', limit: 50 }),
         apiClient.getRentSettings({ scopeType }),
         apiClient.listBillingDiscounts(),
         apiClient.listLateFees(),
