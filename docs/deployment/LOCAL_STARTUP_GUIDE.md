@@ -71,7 +71,7 @@ node infrastructure/scripts/local-pg.mjs
 
 ```powershell
 # Point this terminal session at the local PGlite PostgreSQL server (no SSL needed locally)
-$env:DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:5433/postgres?schema=public&sslmode=disable&connection_limit=1"
+$env:DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:5433/postgres?schema=public&sslmode=disable&connection_limit=1&pgbouncer=true"
 $env:DIRECT_URL=$env:DATABASE_URL
 
 # Apply all pending SQL migrations (0001..0074), seed platform metadata, and verify RLS + indexes

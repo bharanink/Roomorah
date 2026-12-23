@@ -31,11 +31,32 @@ export function configureDbReliability(config: Partial<DbReliabilityConfig>): vo
   }
 }
 
+export function normalizePrismaDatabaseUrl(databaseUrl: string): string {
+  try {
+    const parsed = new URL(databaseUrl);
+    const isLocalPglite =
+      (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost') &&
+      parsed.port === '5433';
+    const isSupabasePooler = parsed.hostname.includes('pooler.supabase.com');
+
+    if ((isLocalPglite || isSupabasePooler) && !parsed.searchParams.has('pgbouncer')) {
+      parsed.searchParams.set('pgbouncer', 'true');
+    }
+    if (isLocalPglite && !parsed.searchParams.has('connection_limit')) {
+      parsed.searchParams.set('connection_limit', '1');
+    }
+    return parsed.toString();
+  } catch {
+    return databaseUrl;
+  }
+}
+
 export function createPrismaClient(databaseUrl: string): PrismaClient {
+  const effectiveUrl = normalizePrismaDatabaseUrl(databaseUrl);
   return new PrismaClient({
     datasources: {
       db: {
-        url: databaseUrl,
+        url: effectiveUrl,
       },
     },
     log: process.env.NODE_ENV === 'development' ? ['warn', 'error'] : ['error'],

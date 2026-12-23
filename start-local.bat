@@ -68,7 +68,7 @@ if errorlevel 1 goto :failed
 call pnpm db:generate
 if errorlevel 1 goto :failed
 
-set "DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5433/postgres?schema=public&sslmode=disable&connection_limit=1"
+set "DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5433/postgres?schema=public&sslmode=disable&connection_limit=1&pgbouncer=true"
 set "DIRECT_URL=%DATABASE_URL%"
 
 echo [4/6] Checking local PostgreSQL ^(127.0.0.1:5433^)...
