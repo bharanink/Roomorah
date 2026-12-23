@@ -225,9 +225,10 @@ async function installPhase16Routes(page: Page) {
           availableFromExpensesPhase: 10,
         },
         propertyDistribution: {
-          byStatus: [{ label: 'active', count: 1, percentage: 100 }],
-          byType: [{ label: 'co_ed', count: 1, percentage: 100 }],
-          byCity: [{ label: 'Chennai', count: 1, percentage: 100 }],
+          totalProperties: 1,
+          byStatus: [{ key: 'active', count: 1, percentage: 100 }],
+          byAccommodationType: [{ key: 'co_ed', count: 1, percentage: 100 }],
+          byCity: [{ city: 'Chennai', count: 1, percentage: 100 }],
         },
         recentActivities: [],
         notifications: { items: [], unreadCount: 0 },

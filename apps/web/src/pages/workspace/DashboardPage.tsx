@@ -435,7 +435,7 @@ export function DashboardPage() {
 
             <div className="flex flex-wrap items-center gap-3">
               {overview && overview.allPropertiesSummary.length > 0 && (
-                <div className="w-56">
+                <div className="w-full sm:w-56">
                   <Select
                     aria-label={t('dashboard.topNav.propertyFilter')}
                     value={selectedPropertyId}

@@ -17,7 +17,7 @@ export function Card({
   return (
     <div
       className={cn(
-        'rounded-2xl border border-line-subtle bg-surface-card transition-all duration-150',
+        'min-w-0 max-w-full rounded-2xl border border-line-subtle bg-surface-card transition-all duration-150',
         elevated ? 'shadow-elevated' : 'shadow-card',
         interactive && 'hover:-translate-y-0.5 hover:border-brand-500/40',
         className,

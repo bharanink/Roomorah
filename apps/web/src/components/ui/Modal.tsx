@@ -41,7 +41,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm"
       role="presentation"
       onClick={onClose}
     >
@@ -52,11 +52,11 @@ export function Modal({
         aria-describedby={description ? descriptionId : undefined}
         onClick={(e) => e.stopPropagation()}
         className={cn(
-          'w-full rounded-2xl border border-line-subtle bg-surface-elevated shadow-elevated',
+          'flex max-h-[calc(100vh-2rem)] w-full flex-col overflow-hidden rounded-2xl border border-line-subtle bg-surface-elevated shadow-elevated',
           size === 'lg' ? 'max-w-2xl' : 'max-w-lg',
         )}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-line-subtle p-6">
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-line-subtle p-5 sm:p-6">
           <div>
             <h2 id={titleId} className="text-lg font-semibold text-ink-primary">
               {title}
@@ -71,16 +71,16 @@ export function Modal({
             type="button"
             onClick={onClose}
             aria-label={closeLabel}
-            className="rounded-lg p-1.5 text-ink-muted hover:bg-surface-subtle hover:text-ink-primary transition-colors"
+            className="shrink-0 rounded-lg p-1.5 text-ink-muted hover:bg-surface-subtle hover:text-ink-primary transition-colors"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
-        <div className="p-6">{children}</div>
+        <div className="flex-1 overflow-y-auto p-5 sm:p-6">{children}</div>
 
         {footer && (
-          <div className="flex items-center justify-end gap-3 border-t border-line-subtle px-6 py-4">
+          <div className="flex shrink-0 items-center justify-end gap-3 border-t border-line-subtle px-6 py-4">
             {footer}
           </div>
         )}

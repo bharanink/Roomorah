@@ -37,12 +37,12 @@ export function NotificationsCard({
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-center justify-between gap-2">
+      <CardHeader className="flex flex-wrap items-center justify-between gap-2">
         <CardTitle className="flex items-center gap-2 text-lg">
           <Bell className="h-5 w-5 text-amber-500" aria-hidden="true" />
           <span>{t('dashboard.notifications.title')}</span>
         </CardTitle>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {notifications.unreadCount > 0 && (
             <>
               <Badge variant="warning">

@@ -496,8 +496,29 @@ export function StaffHubPage({ initialTab = 'dashboard' }: { initialTab?: StaffH
 
   const handleAddStaff = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newStaffName.trim() || !newStaffPhone.trim() || newStaffPropIds.length === 0) return;
+    if (!newStaffName.trim() || !newStaffPhone.trim()) {
+      pushToast({
+        title: 'Please enter staff full name and phone number',
+        type: 'error',
+      });
+      return;
+    }
+    if (newStaffPropIds.length === 0) {
+      pushToast({
+        title: 'Please select at least one assigned property',
+        type: 'error',
+      });
+      return;
+    }
     setSubmitting(true);
+    const hasBankDetails =
+      canManagePayroll &&
+      Boolean(
+        newStaffBankName.trim() ||
+        newStaffBankAcc.trim() ||
+        newStaffIfsc.trim() ||
+        newStaffUpi.trim(),
+      );
     try {
       await apiClient.createStaff({
         fullName: newStaffName.trim(),
@@ -511,8 +532,10 @@ export function StaffHubPage({ initialTab = 'dashboard' }: { initialTab?: StaffH
         staffRoleId: newStaffRoleId || undefined,
         designation: newStaffDesignation.trim() || 'Warden',
         propertyIds: newStaffPropIds,
-        primaryPropertyId: newStaffPrimaryPropId || newStaffPropIds[0],
-        bankDetails: canManagePayroll
+        primaryPropertyId: newStaffPropIds.includes(newStaffPrimaryPropId)
+          ? newStaffPrimaryPropId
+          : newStaffPropIds[0],
+        bankDetails: hasBankDetails
           ? {
               bankAccountName: newStaffBankName.trim() || undefined,
               bankAccountNumber: newStaffBankAcc.trim() || undefined,
@@ -535,7 +558,14 @@ export function StaffHubPage({ initialTab = 'dashboard' }: { initialTab?: StaffH
       setNewStaffName('');
       setNewStaffPhone('');
       setNewStaffEmail('');
+      setNewStaffAddress('');
+      setNewStaffEmergencyName('');
+      setNewStaffEmergencyPhone('');
       setNewStaffBasicSalary('');
+      setNewStaffBankName('');
+      setNewStaffBankAcc('');
+      setNewStaffIfsc('');
+      setNewStaffUpi('');
       await loadAll();
     } catch (err) {
       pushToast({
@@ -2449,6 +2479,7 @@ export function StaffHubPage({ initialTab = 'dashboard' }: { initialTab?: StaffH
         open={addStaffModalOpen}
         onClose={() => setAddStaffModalOpen(false)}
         title={t('staff.actions.addStaff')}
+        size="lg"
       >
         <form onSubmit={handleAddStaff} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
