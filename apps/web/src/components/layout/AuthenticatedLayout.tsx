@@ -181,6 +181,20 @@ export function AuthenticatedLayout({ children }: { children: ReactNode }) {
       end: false,
     },
     {
+      label: t('workspace.nav.subscription'),
+      to: localizedPath('/app/subscription'),
+      icon: Sparkles,
+      visible: hasPermission('subscriptions.view'),
+      end: false,
+    },
+    {
+      label: t('workspace.nav.adminSubscriptions'),
+      to: localizedPath('/app/admin/subscriptions'),
+      icon: IndianRupee,
+      visible: hasPermission('subscriptions.admin'),
+      end: false,
+    },
+    {
       label: t('workspace.nav.quickSetup'),
       to: localizedPath('/app/quick-setup'),
       icon: Sparkles,

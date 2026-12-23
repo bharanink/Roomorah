@@ -144,6 +144,9 @@ model User {
   resolvedReviewReports      PgReviewReport[]            @relation("ReviewReportResolvedBy")
   referralsInitiated         OwnerReferral[]             @relation("ReferralInitiator")
   referralsAccepted          OwnerReferral[]             @relation("ReferralAcceptedUser")
+  createdCoupons             PromotionalCoupon[]         @relation("CouponCreatedBy")
+  initiatedSaaSTransactions  SaasPaymentTransaction[]    @relation("SaasTxInitiator")
+  subscriptionEvents         SubscriptionEvent[]         @relation("SubscriptionEventActor")
 
   @@index([status], map: "idx_users_status")
   @@map("users")
@@ -257,6 +260,11 @@ model Organization {
   pgReviewReports             PgReviewReport[]
   referralsSent               OwnerReferral[]          @relation("ReferralOrg")
   referralsConverted          OwnerReferral[]          @relation("ReferralConvertedOrg")
+  ownerSubscription           OwnerSubscription?
+  subscriptionInvoices        SubscriptionInvoice[]
+  saasPaymentTransactions     SaasPaymentTransaction[]
+  subscriptionUsage           SubscriptionUsage?
+  subscriptionEvents          SubscriptionEvent[]
 
   @@index([ownerId, status], map: "idx_organizations_owner")
   @@map("organizations")
@@ -3143,4 +3151,220 @@ model OwnerReferral {
   @@unique([referralCode, referredEmail], map: "owner_referrals_code_email_key")
   @@index([referrerOrganizationId, createdAt(sort: Desc)], map: "idx_referrals_org_created")
   @@map("owner_referrals")
+}
+
+model SubscriptionPlan {
+  id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code                String   @unique(map: "subscription_plans_code_unique")
+  name                String
+  tagline             String   @default("")
+  description         String   @default("") @db.Text
+  billingCycleDefault String   @default("monthly") @map("billing_cycle_default")
+  monthlyPriceInr     Decimal  @default(0.00) @map("monthly_price_inr") @db.Decimal(12, 2)
+  yearlyPriceInr      Decimal  @default(0.00) @map("yearly_price_inr") @db.Decimal(12, 2)
+  taxRatePercent      Decimal  @default(18.00) @map("tax_rate_percent") @db.Decimal(5, 2)
+  maxProperties       Int?     @map("max_properties")
+  maxRooms            Int?     @map("max_rooms")
+  maxBeds             Int?     @map("max_beds")
+  maxTenants          Int?     @map("max_tenants")
+  maxStaffAccounts    Int?     @map("max_staff_accounts")
+  featureFlags        Json     @default("{}") @map("feature_flags")
+  gracePeriodDays     Int      @default(7) @map("grace_period_days")
+  trialDays           Int      @default(0) @map("trial_days")
+  sortOrder           Int      @default(0) @map("sort_order")
+  isDefaultFree       Boolean  @default(false) @map("is_default_free")
+  isActive            Boolean  @default(true) @map("is_active")
+  isPublic            Boolean  @default(true) @map("is_public")
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  activeSubscriptions  OwnerSubscription[]      @relation("SubscriptionActivePlan")
+  pendingSubscriptions OwnerSubscription[]      @relation("SubscriptionPendingPlan")
+  invoices             SubscriptionInvoice[]
+  transactions         SaasPaymentTransaction[]
+
+  @@index([isActive, isPublic, sortOrder], map: "idx_subscription_plans_active_sort")
+  @@map("subscription_plans")
+}
+
+model PromotionalCoupon {
+  id                  String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code                String    @unique(map: "promotional_coupons_code_unique")
+  description         String    @default("") @db.Text
+  discountType        String    @map("discount_type")
+  discountValue       Decimal   @map("discount_value") @db.Decimal(12, 2)
+  maxDiscountInr      Decimal?  @map("max_discount_inr") @db.Decimal(12, 2)
+  minAmountInr        Decimal   @default(0.00) @map("min_amount_inr") @db.Decimal(12, 2)
+  applicablePlanCodes String[]  @map("applicable_plan_codes")
+  maxRedemptions      Int?      @map("max_redemptions")
+  redemptionCount     Int       @default(0) @map("redemption_count")
+  validFrom           DateTime  @default(now()) @map("valid_from") @db.Timestamptz(6)
+  validUntil          DateTime? @map("valid_until") @db.Timestamptz(6)
+  isActive            Boolean   @default(true) @map("is_active")
+  createdByUserId     String?   @map("created_by_user_id") @db.Uuid
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  createdByUser User?                    @relation("CouponCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  invoices      SubscriptionInvoice[]
+  transactions  SaasPaymentTransaction[]
+
+  @@index([isActive, validFrom, validUntil], map: "idx_promotional_coupons_active")
+  @@map("promotional_coupons")
+}
+
+model OwnerSubscription {
+  id                  String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId      String    @unique(map: "owner_subscriptions_org_unique") @map("organization_id") @db.Uuid
+  planId              String    @map("plan_id") @db.Uuid
+  billingCycle        String    @default("monthly") @map("billing_cycle")
+  status              String    @default("active")
+  autoRenew           Boolean   @default(false) @map("auto_renew")
+  currentPeriodStart  DateTime  @default(now()) @map("current_period_start") @db.Timestamptz(6)
+  currentPeriodEnd    DateTime? @map("current_period_end") @db.Timestamptz(6)
+  gracePeriodEndsAt   DateTime? @map("grace_period_ends_at") @db.Timestamptz(6)
+  cancelAtPeriodEnd   Boolean   @default(false) @map("cancel_at_period_end")
+  cancelledAt         DateTime? @map("cancelled_at") @db.Timestamptz(6)
+  cancellationReason  String?   @map("cancellation_reason") @db.Text
+  pendingPlanId       String?   @map("pending_plan_id") @db.Uuid
+  pendingBillingCycle String?   @map("pending_billing_cycle")
+  lastReminderStage   String?   @map("last_reminder_stage")
+  lastReminderSentAt  DateTime? @map("last_reminder_sent_at") @db.Timestamptz(6)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  plan         SubscriptionPlan         @relation("SubscriptionActivePlan", fields: [planId], references: [id], onDelete: Restrict)
+  pendingPlan  SubscriptionPlan?        @relation("SubscriptionPendingPlan", fields: [pendingPlanId], references: [id], onDelete: SetNull)
+  invoices     SubscriptionInvoice[]
+  transactions SaasPaymentTransaction[]
+  events       SubscriptionEvent[]
+
+  @@index([status, currentPeriodEnd, gracePeriodEndsAt], map: "idx_owner_subscriptions_status_end")
+  @@index([planId], map: "idx_owner_subscriptions_plan")
+  @@map("owner_subscriptions")
+}
+
+model SubscriptionInvoice {
+  id                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId        String    @map("organization_id") @db.Uuid
+  subscriptionId        String    @map("subscription_id") @db.Uuid
+  planId                String    @map("plan_id") @db.Uuid
+  couponId              String?   @map("coupon_id") @db.Uuid
+  invoiceNumber         String    @unique(map: "subscription_invoices_number_unique") @map("invoice_number")
+  billingCycle          String    @default("monthly") @map("billing_cycle")
+  periodStart           DateTime  @map("period_start") @db.Timestamptz(6)
+  periodEnd             DateTime  @map("period_end") @db.Timestamptz(6)
+  customerNameSnapshot  String    @map("customer_name_snapshot")
+  customerEmailSnapshot String?   @map("customer_email_snapshot")
+  customerGstinSnapshot String?   @map("customer_gstin_snapshot")
+  planNameSnapshot      String    @map("plan_name_snapshot")
+  currency              String    @default("INR")
+  subtotalAmount        Decimal   @default(0.00) @map("subtotal_amount") @db.Decimal(12, 2)
+  discountAmount        Decimal   @default(0.00) @map("discount_amount") @db.Decimal(12, 2)
+  taxableAmount         Decimal   @default(0.00) @map("taxable_amount") @db.Decimal(12, 2)
+  cgstRatePercent       Decimal   @default(9.00) @map("cgst_rate_percent") @db.Decimal(5, 2)
+  sgstRatePercent       Decimal   @default(9.00) @map("sgst_rate_percent") @db.Decimal(5, 2)
+  cgstAmount            Decimal   @default(0.00) @map("cgst_amount") @db.Decimal(12, 2)
+  sgstAmount            Decimal   @default(0.00) @map("sgst_amount") @db.Decimal(12, 2)
+  igstAmount            Decimal   @default(0.00) @map("igst_amount") @db.Decimal(12, 2)
+  taxAmount             Decimal   @default(0.00) @map("tax_amount") @db.Decimal(12, 2)
+  totalAmount           Decimal   @default(0.00) @map("total_amount") @db.Decimal(12, 2)
+  amountPaid            Decimal   @default(0.00) @map("amount_paid") @db.Decimal(12, 2)
+  status                String    @default("issued")
+  issuedAt              DateTime  @default(now()) @map("issued_at") @db.Timestamptz(6)
+  dueAt                 DateTime  @default(now()) @map("due_at") @db.Timestamptz(6)
+  paidAt                DateTime? @map("paid_at") @db.Timestamptz(6)
+  gatewayReference      String?   @map("gateway_reference")
+  notes                 String?   @db.Text
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  subscription OwnerSubscription        @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  plan         SubscriptionPlan         @relation(fields: [planId], references: [id], onDelete: Restrict)
+  coupon       PromotionalCoupon?       @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  transactions SaasPaymentTransaction[]
+
+  @@index([organizationId, issuedAt(sort: Desc)], map: "idx_subscription_invoices_org_issued")
+  @@index([subscriptionId], map: "idx_subscription_invoices_sub")
+  @@map("subscription_invoices")
+}
+
+model SaasPaymentTransaction {
+  id                  String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId      String    @map("organization_id") @db.Uuid
+  subscriptionId      String    @map("subscription_id") @db.Uuid
+  invoiceId           String?   @map("invoice_id") @db.Uuid
+  targetPlanId        String    @map("target_plan_id") @db.Uuid
+  targetBillingCycle  String    @default("monthly") @map("target_billing_cycle")
+  couponId            String?   @map("coupon_id") @db.Uuid
+  gatewayProvider     String    @default("razorpay") @map("gateway_provider")
+  gatewayMode         String    @default("test") @map("gateway_mode")
+  gatewayOrderId      String    @unique(map: "payment_transactions_order_unique") @map("gateway_order_id")
+  gatewayPaymentId    String?   @unique(map: "payment_transactions_payment_unique") @map("gateway_payment_id")
+  gatewayRefundId     String?   @map("gateway_refund_id")
+  paymentMethod       String?   @map("payment_method")
+  currency            String    @default("INR")
+  amount              Decimal   @db.Decimal(12, 2)
+  refundedAmount      Decimal   @default(0.00) @map("refunded_amount") @db.Decimal(12, 2)
+  status              String    @default("created")
+  signatureVerified   Boolean   @default(false) @map("signature_verified")
+  idempotencyKey      String    @unique(map: "payment_transactions_idem_unique") @map("idempotency_key")
+  webhookEventId      String?   @unique(map: "payment_transactions_webhook_unique") @map("webhook_event_id")
+  failureCode         String?   @map("failure_code")
+  failureReason       String?   @map("failure_reason") @db.Text
+  rawPayload          Json      @default("{}") @map("raw_payload")
+  initiatedByUserId   String?   @map("initiated_by_user_id") @db.Uuid
+  verifiedAt          DateTime? @map("verified_at") @db.Timestamptz(6)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization    Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  subscription    OwnerSubscription    @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  invoice         SubscriptionInvoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  targetPlan      SubscriptionPlan     @relation(fields: [targetPlanId], references: [id], onDelete: Restrict)
+  coupon          PromotionalCoupon?   @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  initiatedByUser User?                @relation("SaasTxInitiator", fields: [initiatedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt(sort: Desc)], map: "idx_payment_transactions_org_created")
+  @@index([status, createdAt(sort: Desc)], map: "idx_payment_transactions_status")
+  @@map("payment_transactions")
+}
+
+model SubscriptionUsage {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId  String   @unique(map: "subscription_usage_org_unique") @map("organization_id") @db.Uuid
+  propertiesCount Int      @default(0) @map("properties_count")
+  roomsCount      Int      @default(0) @map("rooms_count")
+  bedsCount       Int      @default(0) @map("beds_count")
+  tenantsCount    Int      @default(0) @map("tenants_count")
+  staffCount      Int      @default(0) @map("staff_count")
+  lastComputedAt  DateTime @default(now()) @map("last_computed_at") @db.Timestamptz(6)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("subscription_usage")
+}
+
+model SubscriptionEvent {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  subscriptionId String   @map("subscription_id") @db.Uuid
+  actorUserId    String?  @map("actor_user_id") @db.Uuid
+  eventType      String   @map("event_type")
+  fromPlanCode   String?  @map("from_plan_code")
+  toPlanCode     String?  @map("to_plan_code")
+  metadata       Json     @default("{}")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  subscription OwnerSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  actorUser    User?             @relation("SubscriptionEventActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt(sort: Desc)], map: "idx_subscription_events_org_created")
+  @@index([subscriptionId, createdAt(sort: Desc)], map: "idx_subscription_events_sub_created")
+  @@map("subscription_events")
 }

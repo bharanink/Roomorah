@@ -261,6 +261,27 @@ import type {
   MarketplaceSitemapEntry,
   ModerateListingInput,
   ModerateReviewInput,
+  AdminExtendSubscriptionInput,
+  AdminRefundSubscriptionTxInput,
+  CancelSubscriptionInput,
+  CouponPreviewResult,
+  CreateOrUpdateSubscriptionPlanInput,
+  CreatePromotionalCouponInput,
+  CreateSubscriptionCheckoutInput,
+  CreateSubscriptionCheckoutResult,
+  DowngradeSubscriptionInput,
+  OwnerSubscriptionDashboardPayload,
+  OwnerSubscriptionSummaryData,
+  PromotionalCouponData,
+  RecordSubscriptionPaymentFailureInput,
+  SaasPaymentTransactionData,
+  SaasPaymentTransactionStatus,
+  SubscriptionBillingCycle,
+  SubscriptionInvoiceData,
+  SubscriptionPlanData,
+  SubscriptionStatus,
+  SuperAdminRevenueAnalyticsData,
+  VerifySubscriptionPaymentInput,
   OwnerPgListingData,
   OwnerReferralData,
   PgListingPhotoData,
@@ -3169,6 +3190,250 @@ export class RoomorahApiClient {
     ApiSuccessResponse<{ analytics: MarketplaceAdminAnalyticsData }>
   > {
     return this.request('/api/v1/marketplace/admin/analytics');
+  }
+
+  // ===========================================================================
+  // Phase 18: SaaS Subscription Management, Billing, Checkout & Super Admin
+  // ===========================================================================
+
+  getPublicSubscriptionPlans(): Promise<
+    ApiSuccessResponse<{ plans: readonly SubscriptionPlanData[] }>
+  > {
+    return this.request('/api/v1/subscriptions/plans');
+  }
+
+  getOwnerSubscriptionDashboard(): Promise<ApiSuccessResponse<OwnerSubscriptionDashboardPayload>> {
+    return this.request('/api/v1/subscriptions/current');
+  }
+
+  previewSubscriptionCoupon(input: {
+    planCode: string;
+    billingCycle: SubscriptionBillingCycle;
+    couponCode: string;
+  }): Promise<ApiSuccessResponse<{ preview: CouponPreviewResult }>> {
+    return this.request('/api/v1/subscriptions/coupons/preview', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  createSubscriptionCheckout(
+    input: CreateSubscriptionCheckoutInput,
+  ): Promise<ApiSuccessResponse<CreateSubscriptionCheckoutResult>> {
+    return this.request('/api/v1/subscriptions/checkout', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  verifySubscriptionPayment(input: VerifySubscriptionPaymentInput): Promise<
+    ApiSuccessResponse<{
+      subscription: OwnerSubscriptionSummaryData;
+      transaction: SaasPaymentTransactionData;
+      invoice: SubscriptionInvoiceData;
+      duplicate: boolean;
+    }>
+  > {
+    return this.request('/api/v1/subscriptions/payments/verify', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  recordSubscriptionPaymentFailure(
+    input: RecordSubscriptionPaymentFailureInput,
+  ): Promise<ApiSuccessResponse<{ transaction: SaasPaymentTransactionData }>> {
+    return this.request('/api/v1/subscriptions/payments/fail', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  renewCurrentSubscription(preferredMethod?: 'upi' | 'card' | 'netbanking' | 'wallet'): Promise<
+    ApiSuccessResponse<{
+      reactivated?: boolean;
+      checkout?: CreateSubscriptionCheckoutResult;
+    }>
+  > {
+    return this.request('/api/v1/subscriptions/renew', {
+      method: 'POST',
+      body: JSON.stringify({ preferredMethod }),
+    });
+  }
+
+  downgradeSubscription(
+    input: DowngradeSubscriptionInput,
+  ): Promise<ApiSuccessResponse<{ subscription: OwnerSubscriptionSummaryData }>> {
+    return this.request('/api/v1/subscriptions/downgrade', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  cancelSubscription(
+    input?: CancelSubscriptionInput,
+  ): Promise<ApiSuccessResponse<{ subscription: OwnerSubscriptionSummaryData }>> {
+    return this.request('/api/v1/subscriptions/cancel', {
+      method: 'POST',
+      body: JSON.stringify(input ?? {}),
+    });
+  }
+
+  listSubscriptionInvoices(params?: { page?: number; limit?: number }): Promise<
+    ApiSuccessResponse<{
+      items: readonly SubscriptionInvoiceData[];
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
+    }>
+  > {
+    return this.request(`/api/v1/subscriptions/invoices${this.buildQueryString(params)}`);
+  }
+
+  getSubscriptionInvoiceDetail(
+    invoiceId: string,
+  ): Promise<ApiSuccessResponse<{ invoice: SubscriptionInvoiceData }>> {
+    return this.request(`/api/v1/subscriptions/invoices/${encodeURIComponent(invoiceId)}`);
+  }
+
+  getSubscriptionInvoicePdfUrl(invoiceId: string): string {
+    return `${this.baseUrl}/api/v1/subscriptions/invoices/${encodeURIComponent(invoiceId)}/pdf`;
+  }
+
+  async downloadSubscriptionInvoicePdf(invoiceId: string): Promise<Blob> {
+    const fetchFn = this.fetchImpl ?? fetch;
+    const token = this.getAccessToken?.() ?? null;
+    const response = await fetchFn(this.getSubscriptionInvoicePdfUrl(invoiceId), {
+      method: 'GET',
+      credentials: this.credentials ?? 'include',
+      headers: {
+        ...this.defaultHeaders,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(this.clientType ? { 'X-Client-Type': this.clientType } : {}),
+      },
+    });
+    if (!response.ok) {
+      throw new Error(`Failed to download subscription invoice PDF (${response.status})`);
+    }
+    return response.blob();
+  }
+
+  getSuperAdminSubscriptionAnalytics(): Promise<
+    ApiSuccessResponse<{ analytics: SuperAdminRevenueAnalyticsData }>
+  > {
+    return this.request('/api/v1/subscriptions/admin/analytics');
+  }
+
+  listAdminSubscriptionPlans(): Promise<
+    ApiSuccessResponse<{ plans: readonly SubscriptionPlanData[] }>
+  > {
+    return this.request('/api/v1/subscriptions/admin/plans');
+  }
+
+  createAdminSubscriptionPlan(
+    input: CreateOrUpdateSubscriptionPlanInput,
+  ): Promise<ApiSuccessResponse<{ plan: SubscriptionPlanData }>> {
+    return this.request('/api/v1/subscriptions/admin/plans', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  updateAdminSubscriptionPlan(
+    planId: string,
+    input: Partial<CreateOrUpdateSubscriptionPlanInput>,
+  ): Promise<ApiSuccessResponse<{ plan: SubscriptionPlanData }>> {
+    return this.request(`/api/v1/subscriptions/admin/plans/${encodeURIComponent(planId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  }
+
+  listAdminSubscriptions(params?: {
+    status?: SubscriptionStatus;
+    planCode?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<
+    ApiSuccessResponse<{
+      items: readonly OwnerSubscriptionSummaryData[];
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
+    }>
+  > {
+    return this.request(
+      `/api/v1/subscriptions/admin/subscriptions${this.buildQueryString(params)}`,
+    );
+  }
+
+  extendAdminSubscription(
+    subscriptionId: string,
+    input: AdminExtendSubscriptionInput,
+  ): Promise<ApiSuccessResponse<{ subscription: OwnerSubscriptionSummaryData }>> {
+    return this.request(
+      `/api/v1/subscriptions/admin/subscriptions/${encodeURIComponent(subscriptionId)}/extend`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+    );
+  }
+
+  listAdminPromotionalCoupons(): Promise<
+    ApiSuccessResponse<{ coupons: readonly PromotionalCouponData[] }>
+  > {
+    return this.request('/api/v1/subscriptions/admin/coupons');
+  }
+
+  createAdminPromotionalCoupon(
+    input: CreatePromotionalCouponInput,
+  ): Promise<ApiSuccessResponse<{ coupon: PromotionalCouponData }>> {
+    return this.request('/api/v1/subscriptions/admin/coupons', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  toggleAdminPromotionalCoupon(
+    couponId: string,
+    isActive: boolean,
+  ): Promise<ApiSuccessResponse<{ coupon: PromotionalCouponData }>> {
+    return this.request(`/api/v1/subscriptions/admin/coupons/${encodeURIComponent(couponId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ isActive }),
+    });
+  }
+
+  listAdminSubscriptionTransactions(params?: {
+    status?: SaasPaymentTransactionStatus;
+    page?: number;
+    limit?: number;
+  }): Promise<
+    ApiSuccessResponse<{
+      items: readonly SaasPaymentTransactionData[];
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
+    }>
+  > {
+    return this.request(`/api/v1/subscriptions/admin/transactions${this.buildQueryString(params)}`);
+  }
+
+  refundAdminSubscriptionTransaction(
+    transactionId: string,
+    input: AdminRefundSubscriptionTxInput,
+  ): Promise<ApiSuccessResponse<{ transaction: SaasPaymentTransactionData }>> {
+    return this.request(
+      `/api/v1/subscriptions/admin/transactions/${encodeURIComponent(transactionId)}/refund`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+    );
   }
 
   // Helper type references used in public API signatures

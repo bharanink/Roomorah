@@ -35,6 +35,7 @@ import { registerPaymentRoutes } from './routes/v1/payment.routes.js';
 import { registerReportsRoutes } from './routes/v1/reports.routes.js';
 import { registerRoomRoutes } from './routes/v1/rooms.routes.js';
 import { registerStaffRoutes } from './routes/v1/staff.routes.js';
+import { registerSubscriptionRoutes } from './routes/v1/subscriptions.routes.js';
 import { registerSystemRoutes } from './routes/v1/system.routes.js';
 import { registerTenantRoutes } from './routes/v1/tenants.routes.js';
 import { AllocationService } from './services/allocation.service.js';
@@ -55,6 +56,7 @@ import { RbacService } from './services/rbac.service.js';
 import { ReportsService } from './services/reports.service.js';
 import { RoomInventoryService } from './services/room-inventory.service.js';
 import { StaffService } from './services/staff.service.js';
+import { SubscriptionService } from './services/subscription.service.js';
 import { TenantService } from './services/tenant.service.js';
 import { SystemService } from './services/system.service.js';
 
@@ -346,6 +348,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
             description:
               'Public PG discovery search, SEO pages, owner publishing, enquiries, verified reviews, referrals & admin console',
           },
+          {
+            name: 'Subscriptions',
+            description:
+              'SaaS subscription plans, usage tracking, Razorpay checkout, GST invoices, coupons & Super Admin revenue console',
+          },
         ],
       },
     });
@@ -385,11 +392,13 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const reportsService = new ReportsService(prisma, env);
   const complaintService = new ComplaintService(prisma, env, logoStorage);
   const marketplaceService = new MarketplaceService(prisma, env, logoStorage);
+  const subscriptionService = new SubscriptionService(prisma, env, razorpayAdapter, emailAdapter);
   const billingScheduler = createBillingScheduler(
     billingService,
     app.log,
     60 * 60 * 1000,
     expenseService,
+    subscriptionService,
   );
   const authenticate = createAuthMiddleware(prisma, env);
 
@@ -591,6 +600,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       await registerMarketplaceRoutes(v1, {
         env,
         marketplaceService,
+        authenticate,
+      });
+      await registerSubscriptionRoutes(v1, {
+        env,
+        subscriptionService,
         authenticate,
       });
     },

@@ -34,11 +34,12 @@ function DistributionBars({
   labelResolver?: (key: string) => string;
   accentClass: string;
 }) {
+  const safeItems = Array.isArray(items) ? items : [];
   return (
     <div className="space-y-3">
       <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">{title}</p>
       <div className="space-y-2.5">
-        {items.map((item) => (
+        {safeItems.map((item) => (
           <div key={item.label} className="space-y-1">
             <div className="flex items-center justify-between text-xs">
               <span className="font-medium text-ink-primary">

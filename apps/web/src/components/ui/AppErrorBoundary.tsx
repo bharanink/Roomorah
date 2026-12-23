@@ -25,9 +25,7 @@ class InnerErrorBoundary extends Component<InnerProps, InnerState> {
   }
 
   override componentDidCatch(error: Error, info: ErrorInfo): void {
-    if (import.meta.env.DEV) {
-      console.error('Roomorah UI boundary captured error:', error, info.componentStack);
-    }
+    console.error('Roomorah UI boundary captured error:', error.message, info.componentStack);
   }
 
   private handleReset = (): void => {

@@ -244,6 +244,9 @@ export const ALL_PERMISSION_KEYS = [
   'reviews.create',
   'referrals.manage',
   'marketplace.admin',
+  'subscriptions.view',
+  'subscriptions.manage',
+  'subscriptions.admin',
   'reports.view',
   'reports.export',
   'reports.financial.view',
@@ -724,7 +727,10 @@ export type NotificationCategory =
   | 'booking'
   | 'complaint'
   | 'maintenance'
-  | 'announcement';
+  | 'announcement'
+  | 'marketplace'
+  | 'enquiry'
+  | 'subscription';
 
 export type NotificationSeverity = 'info' | 'warning' | 'error' | 'success';
 
@@ -4817,4 +4823,316 @@ export interface MarketplaceSitemapEntry {
   urlPath: string;
   lastModified: string;
   type: 'listing' | 'city' | 'locality';
+}
+
+// =============================================================================
+// Phase 18: SaaS Subscription Management, Monetisation & Payment Automation
+// =============================================================================
+
+export type SubscriptionBillingCycle = 'monthly' | 'yearly';
+
+export type SubscriptionStatus =
+  'active' | 'trialing' | 'past_due' | 'grace_period' | 'expired' | 'cancelled';
+
+export type SubscriptionInvoiceStatus =
+  'draft' | 'issued' | 'paid' | 'partially_paid' | 'failed' | 'refunded' | 'void';
+
+export type SaasPaymentTransactionStatus =
+  'created' | 'pending' | 'captured' | 'failed' | 'refunded' | 'partially_refunded';
+
+export type PromotionalCouponDiscountType = 'percentage' | 'fixed';
+
+export interface SubscriptionFeatureFlags {
+  advancedReports?: boolean;
+  paymentTracking?: boolean;
+  expenseManagement?: boolean;
+  emailNotifications?: boolean;
+  automatedReminders?: boolean;
+  prioritySupport?: boolean;
+  advancedRoleManagement?: boolean;
+  customConfig?: boolean;
+  apiExports?: boolean;
+}
+
+export interface SubscriptionPlanData {
+  id: string;
+  code: string;
+  name: string;
+  tagline: string;
+  description: string;
+  billingCycleDefault: SubscriptionBillingCycle;
+  monthlyPriceInr: string;
+  yearlyPriceInr: string;
+  taxRatePercent: string;
+  maxProperties: number | null;
+  maxRooms: number | null;
+  maxBeds: number | null;
+  maxTenants: number | null;
+  maxStaffAccounts: number | null;
+  featureFlags: SubscriptionFeatureFlags;
+  gracePeriodDays: number;
+  trialDays: number;
+  sortOrder: number;
+  isDefaultFree: boolean;
+  isActive: boolean;
+  isPublic: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SubscriptionUsageData {
+  propertiesCount: number;
+  roomsCount: number;
+  bedsCount: number;
+  tenantsCount: number;
+  staffCount: number;
+  lastComputedAt: string;
+}
+
+export interface OwnerSubscriptionSummaryData {
+  id: string;
+  organizationId: string;
+  organizationName: string;
+  plan: SubscriptionPlanData;
+  billingCycle: SubscriptionBillingCycle;
+  status: SubscriptionStatus;
+  autoRenew: boolean;
+  currentPeriodStart: string;
+  currentPeriodEnd: string | null;
+  gracePeriodEndsAt: string | null;
+  remainingDays: number | null;
+  isInGracePeriod: boolean;
+  isExpired: boolean;
+  cancelAtPeriodEnd: boolean;
+  cancelledAt: string | null;
+  cancellationReason: string | null;
+  pendingPlan: { id: string; code: string; name: string } | null;
+  pendingBillingCycle: SubscriptionBillingCycle | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SubscriptionInvoiceData {
+  id: string;
+  organizationId: string;
+  subscriptionId: string;
+  invoiceNumber: string;
+  billingCycle: SubscriptionBillingCycle;
+  periodStart: string;
+  periodEnd: string;
+  customerNameSnapshot: string;
+  customerEmailSnapshot: string | null;
+  customerGstinSnapshot: string | null;
+  planNameSnapshot: string;
+  currency: string;
+  subtotalAmount: string;
+  discountAmount: string;
+  taxableAmount: string;
+  cgstRatePercent: string;
+  sgstRatePercent: string;
+  cgstAmount: string;
+  sgstAmount: string;
+  igstAmount: string;
+  taxAmount: string;
+  totalAmount: string;
+  amountPaid: string;
+  status: SubscriptionInvoiceStatus;
+  issuedAt: string;
+  dueAt: string;
+  paidAt: string | null;
+  gatewayReference: string | null;
+  notes: string | null;
+  createdAt: string;
+}
+
+export interface SaasPaymentTransactionData {
+  id: string;
+  organizationId: string;
+  organizationName?: string;
+  subscriptionId: string;
+  invoiceId: string | null;
+  invoiceNumber: string | null;
+  targetPlanCode: string;
+  targetPlanName: string;
+  targetBillingCycle: SubscriptionBillingCycle;
+  gatewayProvider: string;
+  gatewayMode: 'test' | 'live';
+  gatewayOrderId: string;
+  gatewayPaymentId: string | null;
+  gatewayRefundId: string | null;
+  paymentMethod: string | null;
+  currency: string;
+  amount: string;
+  refundedAmount: string;
+  status: SaasPaymentTransactionStatus;
+  signatureVerified: boolean;
+  failureCode: string | null;
+  failureReason: string | null;
+  verifiedAt: string | null;
+  createdAt: string;
+}
+
+export interface SubscriptionEventData {
+  id: string;
+  eventType: string;
+  fromPlanCode: string | null;
+  toPlanCode: string | null;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface OwnerSubscriptionDashboardPayload {
+  subscription: OwnerSubscriptionSummaryData;
+  usage: SubscriptionUsageData;
+  overLimitFields: readonly ('properties' | 'rooms' | 'beds' | 'tenants' | 'staff')[];
+  availablePlans: readonly SubscriptionPlanData[];
+  recentInvoices: readonly SubscriptionInvoiceData[];
+  recentTransactions: readonly SaasPaymentTransactionData[];
+  recentEvents: readonly SubscriptionEventData[];
+}
+
+export interface PromotionalCouponData {
+  id: string;
+  code: string;
+  description: string;
+  discountType: PromotionalCouponDiscountType;
+  discountValue: string;
+  maxDiscountInr: string | null;
+  minAmountInr: string;
+  applicablePlanCodes: readonly string[] | null;
+  maxRedemptions: number | null;
+  redemptionCount: number;
+  validFrom: string;
+  validUntil: string | null;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface CouponPreviewResult {
+  couponCode: string;
+  description: string;
+  subtotalAmount: string;
+  discountAmount: string;
+  taxableAmount: string;
+  cgstAmount: string;
+  sgstAmount: string;
+  taxAmount: string;
+  totalAmount: string;
+}
+
+export interface CreateSubscriptionCheckoutInput {
+  planCode: string;
+  billingCycle: SubscriptionBillingCycle;
+  couponCode?: string | null;
+  preferredMethod?: 'upi' | 'card' | 'netbanking' | 'wallet';
+  idempotencyKey?: string;
+}
+
+export interface CreateSubscriptionCheckoutResult {
+  transaction: SaasPaymentTransactionData;
+  invoice: SubscriptionInvoiceData;
+  razorpayOrder: {
+    orderId: string;
+    amountPaise: number;
+    currency: string;
+    keyId: string | null;
+    mode: 'test' | 'live';
+    customerName: string;
+    customerEmail: string | null;
+  };
+}
+
+export interface VerifySubscriptionPaymentInput {
+  razorpayOrderId: string;
+  razorpayPaymentId: string;
+  razorpaySignature: string;
+  paymentMethod?: 'upi' | 'card' | 'netbanking' | 'wallet';
+}
+
+export interface RecordSubscriptionPaymentFailureInput {
+  razorpayOrderId: string;
+  failureCode?: string;
+  failureReason: string;
+}
+
+export interface DowngradeSubscriptionInput {
+  targetPlanCode: string;
+  billingCycle?: SubscriptionBillingCycle;
+  immediate?: boolean;
+  reason?: string;
+}
+
+export interface CancelSubscriptionInput {
+  immediate?: boolean;
+  reason?: string;
+}
+
+export interface CreateOrUpdateSubscriptionPlanInput {
+  code?: string;
+  name: string;
+  tagline?: string;
+  description?: string;
+  billingCycleDefault?: SubscriptionBillingCycle;
+  monthlyPriceInr: number;
+  yearlyPriceInr: number;
+  taxRatePercent?: number;
+  maxProperties?: number | null;
+  maxRooms?: number | null;
+  maxBeds?: number | null;
+  maxTenants?: number | null;
+  maxStaffAccounts?: number | null;
+  featureFlags?: SubscriptionFeatureFlags;
+  gracePeriodDays?: number;
+  trialDays?: number;
+  sortOrder?: number;
+  isActive?: boolean;
+  isPublic?: boolean;
+}
+
+export interface CreatePromotionalCouponInput {
+  code: string;
+  description?: string;
+  discountType: PromotionalCouponDiscountType;
+  discountValue: number;
+  maxDiscountInr?: number | null;
+  minAmountInr?: number;
+  applicablePlanCodes?: readonly string[] | null;
+  maxRedemptions?: number | null;
+  validUntil?: string | null;
+  isActive?: boolean;
+}
+
+export interface AdminExtendSubscriptionInput {
+  extendDays: number;
+  targetPlanCode?: string;
+  reason: string;
+}
+
+export interface AdminRefundSubscriptionTxInput {
+  amountInr?: number;
+  reason: string;
+}
+
+export interface SuperAdminRevenueAnalyticsData {
+  totalRegisteredOwners: number;
+  totalOrganizations: number;
+  totalProperties: number;
+  freeSubscribers: number;
+  paidSubscribers: number;
+  activeSubscriptions: number;
+  graceSubscriptions: number;
+  expiredSubscriptions: number;
+  cancelledSubscriptions: number;
+  mrrInr: string;
+  arrInr: string;
+  totalSuccessfulPayments: number;
+  totalCollectedRevenueInr: string;
+  failedPaymentsCount: number;
+  conversionRatePct: number;
+  planBreakdown: readonly {
+    planCode: string;
+    planName: string;
+    monthlyPriceInr: string;
+    subscriberCount: number;
+  }[];
 }

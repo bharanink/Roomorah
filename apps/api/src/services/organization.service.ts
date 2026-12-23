@@ -13,6 +13,7 @@ import { createOrganizationSlug, signAccessToken } from '../lib/security.js';
 import { writeAuditLog } from './audit.service.js';
 import { buildAuthSessionData, type RequestMetadata } from './auth.service.js';
 import { loadActiveMembershipContext } from './rbac.service.js';
+import { ensureFreeSubscriptionInTx } from './subscription.service.js';
 
 export class OrganizationService {
   constructor(
@@ -59,6 +60,8 @@ export class OrganizationService {
             status: 'active',
           },
         });
+
+        await ensureFreeSubscriptionInTx(tx, organization.id, userId);
 
         if (sessionId) {
           await tx.refreshSession.updateMany({

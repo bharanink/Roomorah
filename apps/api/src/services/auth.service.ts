@@ -27,6 +27,7 @@ import {
   verifyPassword,
 } from '../lib/security.js';
 import { writeAuditLog } from './audit.service.js';
+import { ensureFreeSubscriptionInTx } from './subscription.service.js';
 
 export interface RequestMetadata {
   ipAddress?: string;
@@ -230,6 +231,8 @@ export class AuthService {
           status: 'active',
         },
       });
+
+      await ensureFreeSubscriptionInTx(tx, organization.id, user.id);
 
       await tx.emailVerificationToken.create({
         data: {

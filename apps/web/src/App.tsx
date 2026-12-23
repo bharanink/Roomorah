@@ -49,6 +49,7 @@ import { ExpensesHubPage } from './pages/workspace/ExpensesHubPage';
 import { InvoiceDetailPage } from './pages/workspace/InvoiceDetailPage';
 import { OnboardingWizardPage } from './pages/workspace/OnboardingWizardPage';
 import { OrganizationsPage } from './pages/workspace/OrganizationsPage';
+import { OwnerSubscriptionPage } from './pages/workspace/OwnerSubscriptionPage';
 import { PaymentDetailPage } from './pages/workspace/PaymentDetailPage';
 import { PaymentsHubPage } from './pages/workspace/PaymentsHubPage';
 import { PreferencesPage } from './pages/workspace/PreferencesPage';
@@ -65,6 +66,7 @@ import { RoomsOverviewPage } from './pages/workspace/RoomsOverviewPage';
 import { StaffHubPage } from './pages/workspace/StaffHubPage';
 import { StaffProfilePage } from './pages/workspace/StaffProfilePage';
 import { StructuresManagementPage } from './pages/workspace/StructuresManagementPage';
+import { SuperAdminSubscriptionsPage } from './pages/workspace/SuperAdminSubscriptionsPage';
 import { TeamPage } from './pages/workspace/TeamPage';
 import { TenantFormPage } from './pages/workspace/TenantFormPage';
 import { TenantProfilePage } from './pages/workspace/TenantProfilePage';
@@ -663,6 +665,22 @@ function renderLocalizedRoutes(prefix = '') {
         element={
           <ProtectedRoute requiredPermission="marketplace.admin">
             <MarketplaceAdminPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/subscription')}
+        element={
+          <ProtectedRoute requiredPermission="subscriptions.view">
+            <OwnerSubscriptionPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path={path('/app/admin/subscriptions')}
+        element={
+          <ProtectedRoute requiredPermission="subscriptions.admin">
+            <SuperAdminSubscriptionsPage />
           </ProtectedRoute>
         }
       />

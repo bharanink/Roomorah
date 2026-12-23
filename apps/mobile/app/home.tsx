@@ -429,6 +429,14 @@ export function HomeWorkspaceScreen({ client = mobileApiClient }: { client?: Roo
                       variant="outline"
                       onPress={() => router.push('/marketplace')}
                     />
+                    {hasPermission('subscriptions.view') ? (
+                      <MobileButton
+                        testID="mobile-nav-subscription-btn"
+                        label={t('workspace.nav.subscription')}
+                        variant="outline"
+                        onPress={() => router.push('/subscription')}
+                      />
+                    ) : null}
                     {overview.availableQuickActions.includes('edit_business_profile') ? (
                       <MobileButton
                         testID="mobile-nav-business-btn"

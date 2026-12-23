@@ -411,7 +411,8 @@ describe('Phase 17 Web Marketplace, Discovery Search, PG Public Pages, Owner Enq
     adminView.unmount();
   });
 
-  it('renders /for-pg-owners and /for-tenants acquisition pages cleanly in RTL Arabic', () => {
+  it('renders /for-pg-owners and /for-tenants acquisition pages cleanly in RTL Arabic', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse({}, 401));
     const view = render(
       <MemoryRouter initialEntries={['/ar/for-pg-owners']}>
         <AppProviders>
@@ -421,6 +422,10 @@ describe('Phase 17 Web Marketplace, Discovery Search, PG Public Pages, Owner Enq
     );
     expect(document.documentElement.dir).toBe('rtl');
     expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(spy).toHaveBeenCalled();
+    });
     view.unmount();
+    spy.mockRestore();
   });
 });

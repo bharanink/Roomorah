@@ -2653,3 +2653,124 @@ export const createMarketplaceLocationSchema = z.object({
   seoTitle: optionalTrimmedString(180),
   seoDescription: optionalTrimmedString(320),
 });
+
+// =============================================================================
+// Phase 18: SaaS Subscription Management, Coupons, Checkouts & Super Admin
+// =============================================================================
+
+export const subscriptionBillingCycleSchema = z.enum(['monthly', 'yearly']);
+
+export const subscriptionStatusSchema = z.enum([
+  'active',
+  'trialing',
+  'past_due',
+  'grace_period',
+  'expired',
+  'cancelled',
+]);
+
+export const createSubscriptionCheckoutSchema = z.object({
+  planCode: z.string().trim().min(2).max(40),
+  billingCycle: subscriptionBillingCycleSchema.default('monthly'),
+  couponCode: optionalTrimmedString(40),
+  preferredMethod: z.enum(['upi', 'card', 'netbanking', 'wallet']).optional(),
+  idempotencyKey: z.string().trim().min(6).max(120).optional(),
+});
+
+export const previewCouponSchema = z.object({
+  planCode: z.string().trim().min(2).max(40),
+  billingCycle: subscriptionBillingCycleSchema.default('monthly'),
+  couponCode: z.string().trim().min(2).max(40),
+});
+
+export const verifySubscriptionPaymentSchema = z.object({
+  razorpayOrderId: z.string().trim().min(4).max(120),
+  razorpayPaymentId: z.string().trim().min(4).max(120),
+  razorpaySignature: z.string().trim().min(16).max(256),
+  paymentMethod: z.enum(['upi', 'card', 'netbanking', 'wallet']).optional(),
+});
+
+export const recordSubscriptionPaymentFailureSchema = z.object({
+  razorpayOrderId: z.string().trim().min(4).max(120),
+  failureCode: optionalTrimmedString(80),
+  failureReason: z.string().trim().min(2).max(500),
+});
+
+export const downgradeSubscriptionSchema = z.object({
+  targetPlanCode: z.string().trim().min(2).max(40),
+  billingCycle: subscriptionBillingCycleSchema.optional(),
+  immediate: z.boolean().default(false),
+  reason: optionalTrimmedString(500),
+});
+
+export const cancelSubscriptionSchema = z.object({
+  immediate: z.boolean().default(false),
+  reason: optionalTrimmedString(500),
+});
+
+export const upsertSubscriptionPlanSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .regex(/^[a-z][a-z0-9_-]{1,40}$/)
+    .optional(),
+  name: z.string().trim().min(2).max(80),
+  tagline: z.string().trim().max(160).default(''),
+  description: z.string().trim().max(1000).default(''),
+  billingCycleDefault: subscriptionBillingCycleSchema.default('monthly'),
+  monthlyPriceInr: z.coerce.number().min(0).max(1000000),
+  yearlyPriceInr: z.coerce.number().min(0).max(10000000),
+  taxRatePercent: z.coerce.number().min(0).max(50).default(18),
+  maxProperties: z.coerce.number().int().min(1).max(10000).nullish(),
+  maxRooms: z.coerce.number().int().min(1).max(100000).nullish(),
+  maxBeds: z.coerce.number().int().min(1).max(500000).nullish(),
+  maxTenants: z.coerce.number().int().min(1).max(500000).nullish(),
+  maxStaffAccounts: z.coerce.number().int().min(1).max(10000).nullish(),
+  featureFlags: z
+    .object({
+      advancedReports: z.boolean().optional(),
+      paymentTracking: z.boolean().optional(),
+      expenseManagement: z.boolean().optional(),
+      emailNotifications: z.boolean().optional(),
+      automatedReminders: z.boolean().optional(),
+      prioritySupport: z.boolean().optional(),
+      advancedRoleManagement: z.boolean().optional(),
+      customConfig: z.boolean().optional(),
+      apiExports: z.boolean().optional(),
+    })
+    .optional(),
+  gracePeriodDays: z.coerce.number().int().min(0).max(60).default(7),
+  trialDays: z.coerce.number().int().min(0).max(90).default(0),
+  sortOrder: z.coerce.number().int().min(0).max(1000).default(10),
+  isActive: z.boolean().default(true),
+  isPublic: z.boolean().default(true),
+});
+
+export const createPromotionalCouponSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .min(3)
+    .max(40)
+    .transform((s) => s.toUpperCase()),
+  description: z.string().trim().max(500).default(''),
+  discountType: z.enum(['percentage', 'fixed']),
+  discountValue: z.coerce.number().positive().max(100000),
+  maxDiscountInr: z.coerce.number().positive().max(100000).nullish(),
+  minAmountInr: z.coerce.number().min(0).max(1000000).default(0),
+  applicablePlanCodes: z.array(z.string().trim().min(2).max(40)).nullish(),
+  maxRedemptions: z.coerce.number().int().min(1).max(1000000).nullish(),
+  validUntil: z.string().trim().max(64).nullish(),
+  isActive: z.boolean().default(true),
+});
+
+export const adminExtendSubscriptionSchema = z.object({
+  extendDays: z.coerce.number().int().min(1).max(1095),
+  targetPlanCode: z.string().trim().min(2).max(40).optional(),
+  reason: z.string().trim().min(4).max(500),
+});
+
+export const adminRefundSubscriptionTxSchema = z.object({
+  amountInr: z.coerce.number().positive().max(10000000).optional(),
+  reason: z.string().trim().min(4).max(500),
+});

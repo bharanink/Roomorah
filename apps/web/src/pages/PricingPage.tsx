@@ -1,4 +1,6 @@
+import type { SubscriptionPlanData } from '@roomorah/shared-types';
 import { Check } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Badge,
@@ -10,12 +12,31 @@ import {
   buttonClassName,
 } from '../components/ui';
 import { useLocale } from '../contexts/LocaleContext';
+import { apiClient } from '../lib/api';
 import { SeoHead, buildBreadcrumbJsonLd, buildCanonicalUrl } from '../seo/SeoHead';
 
 export function PricingPage() {
   const { locale, t, localizedPath, formatCurrency } = useLocale();
+  const [livePlans, setLivePlans] = useState<readonly SubscriptionPlanData[] | null>(null);
 
-  const tiers = [
+  useEffect(() => {
+    let mounted = true;
+    void apiClient
+      .getPublicSubscriptionPlans()
+      .then((res) => {
+        if (mounted && res.data.plans.length > 0) {
+          setLivePlans(res.data.plans);
+        }
+      })
+      .catch(() => {
+        // Fallback to static i18n tiers cleanly when offline or in static preview
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const fallbackTiers = [
     {
       id: 'starter',
       name: t('pricing.starter.name'),
@@ -45,6 +66,25 @@ export function PricingPage() {
       popular: false,
     },
   ];
+
+  const tiers = livePlans
+    ? livePlans.map((plan) => ({
+        id: plan.code,
+        name: plan.name,
+        price: Number(plan.monthlyPriceInr),
+        desc: plan.tagline || plan.description,
+        features: [
+          plan.maxProperties
+            ? `Up to ${plan.maxProperties} PG properties`
+            : 'Unlimited PG properties',
+          plan.maxBeds ? `Up to ${plan.maxBeds} beds` : 'Unlimited beds & tenants',
+          plan.maxStaffAccounts
+            ? `Up to ${plan.maxStaffAccounts} staff accounts`
+            : 'Unlimited staff & custom RBAC',
+        ],
+        popular: plan.code === 'professional',
+      }))
+    : fallbackTiers;
 
   return (
     <>

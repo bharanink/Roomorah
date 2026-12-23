@@ -89,6 +89,7 @@ import { ReportsMobileScreen } from '../../app/reports/index';
 import { ComplaintsMobileScreen } from '../../app/complaints/index';
 import { ComplaintDetailMobileScreen } from '../../app/complaints/[complaintId]';
 import { MarketplaceMobileScreen } from '../../app/marketplace/index';
+import { MobileSubscriptionScreen } from '../../app/subscription/index';
 import RegisterScreen from '../../app/register';
 
 const sampleAuthSession: AuthSessionData = {
@@ -3065,6 +3066,195 @@ describe('Roomorah Mobile Application (Expo)', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('mobile-enquiry-receipt')).toBeTruthy();
+    });
+  });
+
+  it('Phase 18: renders mobile SaaS Subscription screen, displays Free plan usage, and starts UPI Razorpay checkout', async () => {
+    const apiFetch = jest.fn(async (input: string, init?: RequestInit) => {
+      const ok = (data: unknown) =>
+        new Response(
+          JSON.stringify({
+            success: true,
+            data,
+            meta: { requestId: 'm-p18', timestamp: '2026-12-23T12:00:00.000Z', version: '0.1.0' },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+
+      if (input.includes('/api/v1/auth/me')) {
+        return ok({
+          ...sampleAuthSession,
+          activeWorkspace: {
+            ...sampleAuthSession.activeWorkspace!,
+            permissions: [
+              'dashboard.view',
+              'organization.view',
+              'subscriptions.view',
+              'subscriptions.manage',
+            ],
+          },
+        });
+      }
+      if (input.includes('/api/v1/subscriptions/current')) {
+        return ok({
+          subscription: {
+            id: 'sub-m-1',
+            organizationId: 'org-1',
+            organizationName: 'Roomorah Demo PG',
+            plan: {
+              id: 'p-free',
+              code: 'free',
+              name: 'Free Plan',
+              tagline: '1 PG included',
+              description: '',
+              billingCycleDefault: 'monthly',
+              monthlyPriceInr: '0.00',
+              yearlyPriceInr: '0.00',
+              taxRatePercent: '0.00',
+              maxProperties: 1,
+              maxRooms: 25,
+              maxBeds: 75,
+              maxTenants: 75,
+              maxStaffAccounts: 2,
+              featureFlags: {},
+              gracePeriodDays: 7,
+              trialDays: 0,
+              sortOrder: 1,
+              isDefaultFree: true,
+              isActive: true,
+              isPublic: true,
+              createdAt: '2026-12-01T00:00:00.000Z',
+              updatedAt: '2026-12-01T00:00:00.000Z',
+            },
+            billingCycle: 'monthly',
+            status: 'active',
+            autoRenew: false,
+            currentPeriodStart: '2026-12-01T00:00:00.000Z',
+            currentPeriodEnd: null,
+            gracePeriodEndsAt: null,
+            remainingDays: null,
+            isInGracePeriod: false,
+            isExpired: false,
+            cancelAtPeriodEnd: false,
+            cancelledAt: null,
+            cancellationReason: null,
+            pendingPlan: null,
+            pendingBillingCycle: null,
+            createdAt: '2026-12-01T00:00:00.000Z',
+            updatedAt: '2026-12-01T00:00:00.000Z',
+          },
+          usage: {
+            propertiesCount: 1,
+            roomsCount: 4,
+            bedsCount: 12,
+            tenantsCount: 10,
+            staffCount: 1,
+            lastComputedAt: '2026-12-23T12:00:00.000Z',
+          },
+          overLimitFields: [],
+          availablePlans: [
+            {
+              id: 'p-free',
+              code: 'free',
+              name: 'Free Plan',
+              tagline: '1 PG included',
+              description: '',
+              billingCycleDefault: 'monthly',
+              monthlyPriceInr: '0.00',
+              yearlyPriceInr: '0.00',
+              taxRatePercent: '0.00',
+              maxProperties: 1,
+              maxRooms: 25,
+              maxBeds: 75,
+              maxTenants: 75,
+              maxStaffAccounts: 2,
+              featureFlags: {},
+              gracePeriodDays: 7,
+              trialDays: 0,
+              sortOrder: 1,
+              isDefaultFree: true,
+              isActive: true,
+              isPublic: true,
+              createdAt: '2026-12-01T00:00:00.000Z',
+              updatedAt: '2026-12-01T00:00:00.000Z',
+            },
+            {
+              id: 'p-starter',
+              code: 'starter',
+              name: 'Starter Plan',
+              tagline: 'Up to 3 PGs',
+              description: '',
+              billingCycleDefault: 'monthly',
+              monthlyPriceInr: '499.00',
+              yearlyPriceInr: '4990.00',
+              taxRatePercent: '18.00',
+              maxProperties: 3,
+              maxRooms: 100,
+              maxBeds: 300,
+              maxTenants: 300,
+              maxStaffAccounts: 10,
+              featureFlags: {},
+              gracePeriodDays: 7,
+              trialDays: 0,
+              sortOrder: 2,
+              isDefaultFree: false,
+              isActive: true,
+              isPublic: true,
+              createdAt: '2026-12-01T00:00:00.000Z',
+              updatedAt: '2026-12-01T00:00:00.000Z',
+            },
+          ],
+          recentInvoices: [],
+          recentTransactions: [],
+          recentEvents: [],
+        });
+      }
+      if (input.includes('/api/v1/subscriptions/checkout') && init?.method === 'POST') {
+        return ok({
+          transaction: { id: 'm-tx-1' },
+          invoice: { id: 'm-inv-1', invoiceNumber: 'SUB-2026-MOB', totalAmount: '588.82' },
+          razorpayOrder: {
+            orderId: 'order_mobile_18',
+            amountPaise: 58882,
+            currency: 'INR',
+            keyId: 'rzp_test',
+            mode: 'test',
+            customerName: 'Roomorah Demo PG',
+            customerEmail: 'owner@roomorah.in',
+          },
+        });
+      }
+      return ok({});
+    });
+
+    mockSecureStoreMap.set('roomorah_access_token', 'tok-m-18');
+    mockSecureStoreMap.set('roomorah_refresh_token', 'ref-m-18');
+
+    const client = createApiClient({
+      baseUrl: 'http://localhost:4000',
+      fetchImpl: apiFetch as unknown as typeof fetch,
+      getAccessToken: () => mockSecureStoreMap.get('roomorah_access_token') ?? null,
+    });
+
+    render(
+      <MobileThemeProvider initialTheme="light">
+        <MobileLocaleProvider initialLocale="en">
+          <MobileAuthProvider client={client}>
+            <MobileSubscriptionScreen client={client} />
+          </MobileAuthProvider>
+        </MobileLocaleProvider>
+      </MobileThemeProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Free Plan (ACTIVE)')).toBeTruthy();
+      expect(screen.getByTestId('mobile-sub-upgrade-starter')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByTestId('mobile-sub-upgrade-starter'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('mobile-sub-checkout-info')).toBeTruthy();
     });
   });
 });

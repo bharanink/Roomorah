@@ -1,6 +1,7 @@
 import type { FastifyBaseLogger } from 'fastify';
 import type { BillingService } from './billing.service.js';
 import type { ExpenseService } from './expense.service.js';
+import type { SubscriptionService } from './subscription.service.js';
 
 export interface BillingSchedulerController {
   start: () => void;
@@ -10,19 +11,21 @@ export interface BillingSchedulerController {
     invoicesCreated: number;
     lateFeesApplied: number;
     recurringExpensesCreated?: number;
+    subscriptionsEvaluated?: number;
   }>;
 }
 
 /**
  * Lightweight background scheduler executing periodic monthly invoice generation,
- * overdue late-fee evaluation, recurring expense creation, and accounting reminders
- * without requiring external paid Redis/worker queues.
+ * overdue late-fee evaluation, recurring expense creation, SaaS subscription
+ * expiration/grace reminders, and accounting reminders without paid worker queues.
  */
 export function createBillingScheduler(
   billingService: BillingService,
   logger?: FastifyBaseLogger,
   intervalMs = 60 * 60 * 1000,
   expenseService?: ExpenseService,
+  subscriptionService?: SubscriptionService,
 ): BillingSchedulerController {
   let timer: NodeJS.Timeout | null = null;
   let running = false;
@@ -34,6 +37,7 @@ export function createBillingScheduler(
         invoicesCreated: 0,
         lateFeesApplied: 0,
         recurringExpensesCreated: 0,
+        subscriptionsEvaluated: 0,
       };
     }
     running = true;
@@ -44,16 +48,24 @@ export function createBillingScheduler(
         const expResult = await expenseService.runScheduledAccountingTick();
         recurringExpensesCreated = expResult.recurringCreated;
       }
+      let subscriptionsEvaluated = 0;
+      if (subscriptionService) {
+        const subResult = await subscriptionService.runScheduledSubscriptionTick();
+        subscriptionsEvaluated = subResult.evaluated;
+      }
       if (
         logger &&
-        (result.invoicesCreated > 0 || result.lateFeesApplied > 0 || recurringExpensesCreated > 0)
+        (result.invoicesCreated > 0 ||
+          result.lateFeesApplied > 0 ||
+          recurringExpensesCreated > 0 ||
+          subscriptionsEvaluated > 0)
       ) {
         logger.info(
-          { ...result, recurringExpensesCreated },
-          'Roomorah scheduled billing & accounting tick completed',
+          { ...result, recurringExpensesCreated, subscriptionsEvaluated },
+          'Roomorah scheduled billing, accounting & SaaS subscription tick completed',
         );
       }
-      return { ...result, recurringExpensesCreated };
+      return { ...result, recurringExpensesCreated, subscriptionsEvaluated };
     } catch (err) {
       logger?.error({ err }, 'Roomorah scheduled billing & accounting tick failed');
       throw err;

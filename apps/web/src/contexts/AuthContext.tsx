@@ -17,6 +17,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -47,11 +48,20 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
+  const isMountedRef = useRef(true);
   const [status, setStatus] = useState<AuthStatus>('loading');
   const [sessionExpired, setSessionExpired] = useState(false);
   const [session, setSession] = useState<AuthSessionData | null>(null);
 
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
   const applySession = useCallback((next: AuthSessionData | null) => {
+    if (!isMountedRef.current) return;
     setSession(next);
     setInMemoryCsrfToken(next?.csrfToken ?? null);
     setStatus(next ? 'authenticated' : 'unauthenticated');

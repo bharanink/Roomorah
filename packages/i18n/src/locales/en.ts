@@ -1774,6 +1774,8 @@ export const en = {
   'workspace.nav.enquiries': 'Tenant Enquiries',
   'workspace.nav.referrals': 'Refer & Grow',
   'workspace.nav.marketplaceAdmin': 'Marketplace Admin',
+  'workspace.nav.subscription': 'Subscription & Billing',
+  'workspace.nav.adminSubscriptions': 'SaaS Revenue & Plans',
   'seo.marketplace.title': 'Find Verified PG Accommodations Across India — Roomorah',
   'seo.marketplace.description':
     'Search Boys, Girls, and Co-living PG homes across Indian cities with live bed availability, clear rent, facilities, and direct owner enquiry.',
@@ -1886,6 +1888,31 @@ export const en = {
   'adminMarketplace.title': 'Marketplace Moderation & Growth Console',
   'adminMarketplace.subtitle':
     'Review PG listings, moderate tenant reviews, resolve reported content, manage cities, and view marketplace growth.',
+  'subscriptions.title': 'Subscription & Plan Management',
+  'subscriptions.subtitle':
+    'Manage your Roomorah PG plan, view property and bed usage, upgrade or renew safely with Razorpay, and download GST tax invoices.',
+  'subscriptions.currentPlan': 'Current Plan',
+  'subscriptions.status.active': 'Active',
+  'subscriptions.status.trialing': 'Trialing',
+  'subscriptions.status.past_due': 'Past Due',
+  'subscriptions.status.grace_period': 'Grace Period',
+  'subscriptions.status.expired': 'Expired',
+  'subscriptions.status.cancelled': 'Cancelled',
+  'subscriptions.usageTitle': 'Plan Resource Usage',
+  'subscriptions.remainingDays': '{{days}} days remaining',
+  'subscriptions.noExpiry': 'Free forever — no expiry',
+  'subscriptions.upgradeBtn': 'Upgrade Plan',
+  'subscriptions.downgradeBtn': 'Downgrade Plan',
+  'subscriptions.renewBtn': 'Renew Subscription',
+  'subscriptions.cancelBtn': 'Cancel Subscription',
+  'subscriptions.downloadPdf': 'Download GST Invoice PDF',
+  'subscriptions.billingHistory': 'Billing Invoices & Tax Breakdown',
+  'subscriptions.transactionsHistory': 'Gateway Payment History',
+  'subscriptions.couponPlaceholder': 'Enter promo code (e.g. WELCOME20)',
+  'subscriptions.applyCoupon': 'Apply Coupon',
+  'subscriptions.adminTitle': 'Super Admin SaaS Revenue & Plan Control',
+  'subscriptions.adminSubtitle':
+    'Configure plan pricing and limits, manage promotional coupons, monitor MRR/ARR, issue manual extensions, and process verified refunds.',
 } as const;
 
 export type TranslationKey = keyof typeof en;
